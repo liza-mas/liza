@@ -43,7 +43,7 @@ func TestStateLockHoldOrchestratorMechanicalRecovery(t *testing.T) {
 				observed := false
 				orchestratorWaitForWorkDetector = func(_ string, state *models.State, _ []models.TaskStatus, _ map[string]bool, _ []ops.ManyToOneTransitionInfo) OrchestratorWakeResult {
 					observed = true
-					if state.FindTask("hold").Status != models.TaskStatusReady || ops.CountActionableBlockedTasks(state) != 0 {
+					if state.FindTask("hold").Status != models.TaskStatusReady || ops.CountActionableBlockedTasks(state, nil) != 0 {
 						t.Error("detector received unrecovered contention hold")
 					}
 					cancel()

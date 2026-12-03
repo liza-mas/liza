@@ -167,7 +167,7 @@ func TestReleaseBlockedChainRecordsMaskedReleaseWithoutPausing(t *testing.T) {
 		t.Fatal(err)
 	}
 	before = readReleaseState(t, statePath)
-	if slices.Contains(ActionableBlockedTaskIDs(before), "c") {
+	if slices.Contains(ActionableBlockedTaskIDs(before, nil), "c") {
 		t.Fatal("assessed capped task already actionable before release")
 	}
 	breakerBefore, _ := yaml.Marshal(before.CircuitBreaker)
@@ -203,7 +203,7 @@ func TestReleaseBlockedChainRecordsMaskedReleaseWithoutPausing(t *testing.T) {
 	if breakerAfter, _ := yaml.Marshal(after.CircuitBreaker); !bytes.Equal(breakerBefore, breakerAfter) {
 		t.Fatalf("circuit breaker changed:\n%s\nwant\n%s", breakerAfter, breakerBefore)
 	}
-	if !slices.Contains(ActionableBlockedTaskIDs(after), "c") {
+	if !slices.Contains(ActionableBlockedTaskIDs(after, nil), "c") {
 		t.Fatal("release did not make the held task actionable for the orchestrator")
 	}
 

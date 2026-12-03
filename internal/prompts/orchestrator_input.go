@@ -142,6 +142,9 @@ type OrchestratorDashboardInput struct {
 	// ActionableBlockedIDs are the BLOCKED tasks the wake must assess, in state
 	// order. The displayed Blocked count stays raw.
 	ActionableBlockedIDs []string
+	// IdleRecheckIDs are the actionable BLOCKED tasks due only an idle-run
+	// re-check; when they are all of them, a pending hand-off ranks first.
+	IdleRecheckIDs []string
 	// ActionableHypothesisExhausted counts the exhausted tasks worth a wake.
 	// The displayed Hypothesis exhausted count stays raw.
 	ActionableHypothesisExhausted int
@@ -170,7 +173,11 @@ func SelectOrchestratorWake(in *OrchestratorDashboardInput) WakeTrigger {
 	} else {
 		sprintComplete := state.AllPlannedTasksTerminalWith(in.SprintTerminals) && in.WakeOpen && !in.HeldPlan
 		codingComplete := state.Goal.BaseCommit != nil && !hasIntegrationTaskInSprint(state)
-		trigger = determineWakeTrigger(len(state.Tasks), len(in.ActionableBlockedIDs), in.ActionableHypothesisExhausted,
+		blocked := len(in.ActionableBlockedIDs)
+		if blocked > 0 && len(in.IdleRecheckIDs) == blocked && (len(in.PlanningTasks) > 0 || in.ReadyManyToOne > 0) {
+			blocked = 0
+		}
+		trigger = determineWakeTrigger(len(state.Tasks), blocked, in.ActionableHypothesisExhausted,
 			countImmediateDiscoveries(state.Discovered), len(in.UnseenNotes), sprintComplete, codingComplete,
 			in.PlanningTasks, in.ReadyManyToOne)
 	}

@@ -237,7 +237,7 @@ func TestBlockAcceptanceRefusedTask_ContentRefusalBlocksOnce(t *testing.T) {
 	if err := statevalidate.ValidateTaskLifecycle(task); err != nil || task.RepairRequest != nil {
 		t.Fatalf("blocked lifecycle = %v, repair_request = %v; want a valid lifecycle and no partial repair request", err, task.RepairRequest)
 	}
-	if CountActionableBlockedTasks(state) != 1 {
+	if CountActionableBlockedTasks(state, nil) != 1 {
 		t.Fatal("blocked task does not wake the orchestrator")
 	}
 

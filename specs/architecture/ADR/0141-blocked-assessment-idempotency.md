@@ -4,6 +4,9 @@
 
 ACCEPTED — records issue #157, amended for outcome-based provider identity.
 Amended by ADR-0157: a declared awaited set replaces the `descendants` input.
+Amended (2026-11-20): the first assessment after the newest past merge always
+records, and an idle run wakes a `BLOCKED` task assessed before that merge once
+([idle-run re-check](../../protocols/blocked-assessment-idempotency.md#readwrite-relationship)).
 
 ## Context
 

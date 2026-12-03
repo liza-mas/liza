@@ -38,8 +38,8 @@ func TestActionableBlockedTaskIDsMatchesWakeSelection(t *testing.T) {
 	refused.StateLockHold.RefusedReason = "unblock_domain_refused"
 	refused.StateLockHold.RefusedFingerprint = stateLockHoldMaterial(state, refused, refused.StateLockHold.RefusedReason)
 
-	ids := ActionableBlockedTaskIDs(state)
-	if got := CountActionableBlockedTasks(state); got != len(ids) {
+	ids := ActionableBlockedTaskIDs(state, nil)
+	if got := CountActionableBlockedTasks(state, nil); got != len(ids) {
 		t.Fatalf("count %d disagrees with named set %v", got, ids)
 	}
 	for _, id := range []string{"unassessed", "published-hold"} {

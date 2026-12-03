@@ -11,22 +11,25 @@ import (
 
 // CountActionableBlockedTasks counts BLOCKED tasks that the orchestrator should
 // wake up for.
-func CountActionableBlockedTasks(state *models.State) int {
-	return len(ActionableBlockedTaskIDs(state))
+func CountActionableBlockedTasks(state *models.State, pr models.PipelineResolver) int {
+	return len(ActionableBlockedTaskIDs(state, pr))
 }
 
 // ActionableBlockedTaskIDs returns, in state order, the BLOCKED tasks that the
 // orchestrator should wake up for. A blocked task is actionable when its
-// current assessment fingerprint differs from the recorded one, or no valid
-// baseline exists. The BLOCKED_TASKS wake names exactly these tasks (D-66).
-func ActionableBlockedTaskIDs(state *models.State) []string {
+// current assessment fingerprint differs from the recorded one, no valid
+// baseline exists, or it is due an idle-run re-check (IdleRecheckTaskIDs). The
+// BLOCKED_TASKS wake names exactly these tasks (D-66). A nil resolver judges
+// no run idle.
+func ActionableBlockedTaskIDs(state *models.State, pr models.PipelineResolver) []string {
+	cutoff := idleRecheckCutoff(state, pr)
 	var ids []string
 	for i := range state.Tasks {
 		task := &state.Tasks[i]
 		if models.CurrentStateLockHold(task) {
 			// Mechanical wait handling retries health checks; an unchanged
 			// refusal must never spend another provider turn on old evidence.
-			if task.StateLockHold.RefusedFingerprint == stateLockHoldMaterial(state, task, task.StateLockHold.RefusedReason) {
+			if holdRefusalStands(state, task) {
 				continue
 			}
 			if stateLockHoldReady(state, task, nil) {
@@ -34,11 +37,98 @@ func ActionableBlockedTaskIDs(state *models.State) []string {
 			}
 			continue
 		}
-		if task.Status == models.TaskStatusBlocked && isTaskActionableSinceAssessment(task, state) {
+		if task.Status == models.TaskStatusBlocked && (isTaskActionableSinceAssessment(task, state) || idleRecheckDue(task, cutoff)) {
 			ids = append(ids, task.ID)
 		}
 	}
 	return ids
+}
+
+// IdleRecheckTaskIDs returns, in state order, the actionable BLOCKED tasks due
+// only an idle-run re-check: the run is idle and some task merged after the
+// task's last assessment. Merged work can settle a hold no depends_on edge
+// records (a human ask the merge answered), which the fingerprint never sees.
+// Nothing can merge while the run is idle, and AssessBlocked records the
+// re-check even when it is unchanged, so the next assessment ends the wake
+// until another merge.
+func IdleRecheckTaskIDs(state *models.State, pr models.PipelineResolver) []string {
+	cutoff := idleRecheckCutoff(state, pr)
+	var ids []string
+	for i := range state.Tasks {
+		task := &state.Tasks[i]
+		if task.Status == models.TaskStatusBlocked && !models.CurrentStateLockHold(task) && idleRecheckDue(task, cutoff) && !isTaskActionableSinceAssessment(task, state) {
+			ids = append(ids, task.ID)
+		}
+	}
+	return ids
+}
+
+// idleRecheckDue reports whether task's last assessment predates cutoff; the
+// zero cutoff makes nothing due.
+func idleRecheckDue(task *models.Task, cutoff time.Time) bool {
+	last := lastOrchestratorAssessment(task)
+	return last != nil && last.Time.Before(cutoff)
+}
+
+// idleRecheckCutoff is newestMergeTime when the run is idle, else the zero time.
+func idleRecheckCutoff(state *models.State, pr models.PipelineResolver) time.Time {
+	if pr == nil || !runIdle(state, pr) {
+		return time.Time{}
+	}
+	return newestMergeTime(state)
+}
+
+// newestMergeTime is the newest past MERGED event time, or the zero time when
+// none is past. A merge stamped in the future (clock skew) waits until it is
+// past, or every assessment would predate it and the wake would repeat.
+func newestMergeTime(state *models.State) time.Time {
+	var merged time.Time
+	now := time.Now()
+	for i := range state.Tasks {
+		for _, entry := range state.Tasks[i].History {
+			if entry.Event == models.TaskEventMerged && !entry.Time.After(now) && entry.Time.After(merged) {
+				merged = entry.Time
+			}
+		}
+	}
+	return merged
+}
+
+// holdRefusalStands reports whether task's state lock hold was refused on its
+// current material: recovery will not retry it, so it is not in flight.
+func holdRefusalStands(state *models.State, task *models.Task) bool {
+	return task.StateLockHold.RefusedFingerprint == stateLockHoldMaterial(state, task, task.StateLockHold.RefusedReason)
+}
+
+// runIdle reports whether the run is in progress with nothing claimable,
+// reviewable or in flight: every task is operationally terminal, BLOCKED, or unowned at its
+// pair's initial status and not claimable by its doer.
+func runIdle(state *models.State, pr models.PipelineResolver) bool {
+	// A checkpoint, a finished or an aborted sprint waits on its own hand-off, not on a re-check.
+	if state.Sprint.Status != models.SprintStatusInProgress {
+		return false
+	}
+	for i := range state.Tasks {
+		task := &state.Tasks[i]
+		if models.IsOperationallyTerminal(task, pr) {
+			continue
+		}
+		// A state lock hold is retried mechanically, work in flight, until its
+		// refusal stands.
+		if models.CurrentStateLockHold(task) && !holdRefusalStands(state, task) {
+			return false
+		}
+		if task.Status == models.TaskStatusBlocked {
+			continue
+		}
+		initial, initialErr := pr.InitialStatus(task.RolePair)
+		doer, doerErr := pr.DoerRole(task.RolePair)
+		if initialErr != nil || doerErr != nil || task.Status != initial ||
+			optionalValue(task.AssignedTo) != "" || task.IsClaimable(doer, state.Tasks, pr) {
+			return false
+		}
+	}
+	return true
 }
 
 // isTaskActionableSinceAssessment determines whether a task should trigger an

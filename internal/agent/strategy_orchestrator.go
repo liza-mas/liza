@@ -352,8 +352,8 @@ func checkpointPassedPlans(projectRoot string, trigger OrchestratorWakeTrigger) 
 }
 
 // observeBlockedTurn alerts once when consecutive BLOCKED_TASKS turns leave the
-// blocker material exactly as before: the wake carried no new blocker input, so
-// the orchestrator is looping. A hold whose inputs changed has a new identity.
+// blocker material exactly as before: the turns resolved nothing, so the
+// orchestrator is looping. A hold whose inputs changed has a new identity.
 func (s *orchestratorStrategy) observeBlockedTurn(bb *db.Blackboard, projectRoot string, stateBefore *models.State) {
 	stateAfter, err := bb.ReadCached()
 	if err != nil {
@@ -370,7 +370,7 @@ func (s *orchestratorStrategy) observeBlockedTurn(bb *db.Blackboard, projectRoot
 		return
 	}
 	if identity == s.unresolvedBlocked && identity != s.alertedBlocked {
-		message := fmt.Sprintf("consecutive BLOCKED_TASKS turns ended with unchanged blocker state for %s; the wake carried no new blocker input — blocks may require human intervention",
+		message := fmt.Sprintf("consecutive BLOCKED_TASKS turns ended with unchanged blocker state for %s; the turns resolved nothing — blocks may require human intervention",
 			strings.Join(blocked, ", "))
 		if err := providersignal.LogAlert(projectRoot, alertLevelWarning, alertCategoryBlockedTasksUnresolved, message); err != nil {
 			GetLogger().Warn("Failed to write blocked-turn alert", "error", err)

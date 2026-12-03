@@ -27,6 +27,14 @@ func PlanningPairsOnly(planningPairs map[string]bool) PlanHandoffDomain {
 	return PlanHandoffDomain{planningPairs: planningPairs}
 }
 
+// Resolver returns the domain's pipeline resolver, or nil when it has none.
+func (d PlanHandoffDomain) Resolver() models.PipelineResolver {
+	if d.resolver == nil {
+		return nil
+	}
+	return d.resolver
+}
+
 // NewPlanHandoffDomain derives the reviewed hand-off domain from the pipeline.
 func NewPlanHandoffDomain(resolver *pipeline.Resolver) PlanHandoffDomain {
 	domain := PlanHandoffDomain{

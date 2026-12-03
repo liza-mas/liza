@@ -51,7 +51,7 @@ func TestAddHumanNoteWakesOnlyTargetsAndPreservesState(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if CountActionableBlockedTasks(before) != 0 {
+			if CountActionableBlockedTasks(before, nil) != 0 {
 				t.Fatal("fixture must be assessed")
 			}
 			message := "Reviewed recovery evidence is available at docs/recovery.md.\n"
@@ -67,7 +67,7 @@ func TestAddHumanNoteWakesOnlyTargetsAndPreservesState(t *testing.T) {
 			if target == "all" {
 				wantCount = 2
 			}
-			if got := CountActionableBlockedTasks(after); got != wantCount {
+			if got := CountActionableBlockedTasks(after, nil); got != wantCount {
 				t.Fatalf("actionable = %d, want %d", got, wantCount)
 			}
 			if target != "all" && isTaskActionableSinceAssessment(after.FindTask("unrelated"), after) {

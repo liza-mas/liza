@@ -73,7 +73,8 @@ func resolveOrchestratorDashboardInput(state *models.State, projectRoot, agentID
 	if len(in.PlanningTasks) > 0 {
 		in.BlockedAwaitPlanningHandoff = ops.BlockedTasksAwaitPlanningHandoff(state, domain)
 	}
-	in.ActionableBlockedIDs = ops.ActionableBlockedTaskIDs(state)
+	in.ActionableBlockedIDs = ops.ActionableBlockedTaskIDs(state, domain.Resolver())
+	in.IdleRecheckIDs = ops.IdleRecheckTaskIDs(state, domain.Resolver())
 	in.ActionableHypothesisExhausted = ops.CountActionableHypothesisExhaustedTasks(state)
 	return in
 }

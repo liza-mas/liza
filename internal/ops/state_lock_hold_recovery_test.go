@@ -114,7 +114,7 @@ func TestStateLockHoldRecoveryRefusalsDoNotRepeat(t *testing.T) {
 				t.Fatalf("refusal recovered: %d %v", count, err)
 			}
 			state := readStateForTest(t, path)
-			if state.FindTask("target").Status != models.TaskStatusBlocked || state.FindTask("target").StateLockHold.RefusedReason == "" || CountActionableBlockedTasks(state) != 0 {
+			if state.FindTask("target").Status != models.TaskStatusBlocked || state.FindTask("target").StateLockHold.RefusedReason == "" || CountActionableBlockedTasks(state, nil) != 0 {
 				t.Fatal("refusal failed to retain block and suppress provider wake")
 			}
 			before, _ := os.ReadFile(path)
@@ -231,7 +231,7 @@ func TestStateLockHoldAssessmentExplicitAdoptionAndPayloadIdentity(t *testing.T)
 	}
 	state = readStateForTest(t, path)
 	task := state.FindTask("target")
-	if !models.CurrentStateLockHold(task) || task.StateLockHold.AfterSequence != state.MutationSequence || CountActionableBlockedTasks(state) != 0 {
+	if !models.CurrentStateLockHold(task) || task.StateLockHold.AfterSequence != state.MutationSequence || CountActionableBlockedTasks(state, nil) != 0 {
 		t.Fatal("adoption did not bind its own publication/episode/blocker")
 	}
 	result, err = AssessBlockedWithOptions(root, "target", "wait for healthy publication", "orchestrator-1", AssessBlockedOptions{StateLockTimeout: true})
@@ -291,7 +291,7 @@ func TestStateLockHoldRecoveryUnblockRefusalRecordedOnce(t *testing.T) {
 		t.Fatalf("conflicting unblock request recovered: %d %v", count, err)
 	}
 	state := readStateForTest(t, path)
-	if state.FindTask("target").Status != models.TaskStatusBlocked || state.FindTask("target").StateLockHold.RefusedReason != "unblock_domain_refused" || CountActionableBlockedTasks(state) != 0 {
+	if state.FindTask("target").Status != models.TaskStatusBlocked || state.FindTask("target").StateLockHold.RefusedReason != "unblock_domain_refused" || CountActionableBlockedTasks(state, nil) != 0 {
 		t.Fatal("actual unblock refusal did not suppress wake")
 	}
 	before, _ := os.ReadFile(path)
@@ -333,7 +333,7 @@ func TestStateLockHoldMarkBlockedInstallsOwnPublication(t *testing.T) {
 	}
 	state := readStateForTest(t, path)
 	task := state.FindTask("target")
-	if !models.CurrentStateLockHold(task) || task.StateLockHold.AfterSequence != state.MutationSequence || task.AssignedTo != nil || task.Iteration != 4 || CountActionableBlockedTasks(state) != 0 {
+	if !models.CurrentStateLockHold(task) || task.StateLockHold.AfterSequence != state.MutationSequence || task.AssignedTo != nil || task.Iteration != 4 || CountActionableBlockedTasks(state, nil) != 0 {
 		t.Fatal("typed block was not bound to its own successful publication")
 	}
 }

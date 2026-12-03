@@ -234,7 +234,7 @@ func RenderOrchestratorDashboard(in *OrchestratorDashboardInput, decision Orches
 func renderOrchestratorDashboard(in *OrchestratorDashboardInput, decision OrchestratorWakeDecision) (dashboard, wakeInstruction string, err error) {
 	wakeData := in.wakeTemplateData(decision.Integration)
 	if decision.Trigger == WakeBlockedTasks {
-		wakeData.BlockedScope = &blockedScopeData{TaskIDs: in.ActionableBlockedIDs}
+		wakeData.BlockedScope = &blockedScopeData{TaskIDs: in.ActionableBlockedIDs, IdleRechecks: in.IdleRecheckIDs}
 	}
 	wakeInstructions, instrErr := buildInstructionsForWakeTrigger(decision.Trigger, in.AgentID, wakeData, in.PlanningTasks, in.UnseenNotes)
 	if instrErr != nil {

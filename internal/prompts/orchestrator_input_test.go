@@ -48,6 +48,12 @@ func TestSelectOrchestratorWake(t *testing.T) {
 		{"hand-off exception needs a planning task", merged("a"), func(in *OrchestratorDashboardInput) {
 			in.ActionableBlockedIDs, in.BlockedAwaitPlanningHandoff = []string{"a"}, true
 		}, WakeBlockedTasks},
+		{"idle re-checks yield to a hand-off", merged("a"), func(in *OrchestratorDashboardInput) {
+			in.ActionableBlockedIDs, in.IdleRecheckIDs, in.ReadyManyToOne = []string{"a"}, []string{"a"}, 1
+		}, WakeManyToOneReady},
+		{"idle re-checks alone stay blocked", merged("a"), func(in *OrchestratorDashboardInput) {
+			in.ActionableBlockedIDs, in.IdleRecheckIDs = []string{"a"}, []string{"a"}
+		}, WakeBlockedTasks},
 		{"actionable hypothesis exhaustion", merged("a"), func(in *OrchestratorDashboardInput) { in.ActionableHypothesisExhausted = 1 }, WakeHypothesisExhausted},
 		{"unseen note", merged("a"), func(in *OrchestratorDashboardInput) { in.UnseenNotes = []models.HumanNote{{Message: "m"}} }, WakeHumanNote},
 		{"planning tasks", merged("a"), func(in *OrchestratorDashboardInput) { in.PlanningTasks = plan }, WakePlanningComplete},

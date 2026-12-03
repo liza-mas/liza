@@ -215,7 +215,7 @@ func TestStaleDraftOutputWakesAssessedBlockedConsumer(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if ids := ActionableBlockedTaskIDs(readClaimStateForTest(t, statePath)); slices.Contains(ids, consumer.ID) {
+			if ids := ActionableBlockedTaskIDs(readClaimStateForTest(t, statePath), nil); slices.Contains(ids, consumer.ID) {
 				t.Fatalf("precondition: assessed consumer already actionable: %v", ids)
 			}
 
@@ -245,7 +245,7 @@ func TestStaleDraftOutputWakesAssessedBlockedConsumer(t *testing.T) {
 			}
 
 			// AND the BLOCKED_TASKS wake names it
-			if ids := ActionableBlockedTaskIDs(state); !slices.Contains(ids, consumer.ID) {
+			if ids := ActionableBlockedTaskIDs(state, nil); !slices.Contains(ids, consumer.ID) {
 				t.Fatalf("stale blocked draft not actionable: %v", ids)
 			}
 		})

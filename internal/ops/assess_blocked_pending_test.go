@@ -28,17 +28,17 @@ func TestAssessmentPendingProgressDoesNotWake(t *testing.T) {
 				provider := state.FindTask(id)
 				provider.Status = status
 				provider.History = append(provider.History, models.TaskHistoryEntry{Event: "progress"})
-				if got := CountActionableBlockedTasks(state); got != 0 {
+				if got := CountActionableBlockedTasks(state, nil); got != 0 {
 					t.Errorf("%s at %s woke %d already-assessed consumers", id, status, got)
 				}
 			}
 			state.HumanNotes = append(state.HumanNotes, models.HumanNote{For: consumer.ID})
-			if got := CountActionableBlockedTasks(state); got != 1 {
+			if got := CountActionableBlockedTasks(state, nil); got != 1 {
 				t.Errorf("targeted human note after pending churn must wake consumer, got %d", got)
 			}
 			state.HumanNotes = nil // Isolate the independent merge control below.
 			state.FindTask(id).Status = models.TaskStatusMerged
-			if got := CountActionableBlockedTasks(state); got != 1 {
+			if got := CountActionableBlockedTasks(state, nil); got != 1 {
 				t.Errorf("provider outcome must wake the consumer, got %d", got)
 			}
 		})
@@ -129,7 +129,7 @@ func TestAssessmentArchitectureProgressDoesNotWakeOrAppend(t *testing.T) {
 				t.Run(string(step.status), func(t *testing.T) {
 					advance(step.status, step.fixture)
 					state := readStateForTest(t, stateFile)
-					if got := CountActionableBlockedTasks(state); got != 0 {
+					if got := CountActionableBlockedTasks(state, nil); got != 0 {
 						t.Errorf("pending architecture progress woke %d consumers", got)
 					}
 					before := metadataArtifactSnapshot(t, root)
@@ -138,14 +138,14 @@ func TestAssessmentArchitectureProgressDoesNotWakeOrAppend(t *testing.T) {
 				})
 			}
 			advance(models.TaskStatusMerged, models.TaskStatusMerged)
-			if got := CountActionableBlockedTasks(readStateForTest(t, stateFile)); got != 1 {
+			if got := CountActionableBlockedTasks(readStateForTest(t, stateFile), nil); got != 1 {
 				t.Fatalf("architecture merge must wake consumer, got %d", got)
 			}
 			result, err := AssessBlocked(root, "target", "await architecture provider", "orchestrator-1")
 			if err != nil || result.Outcome != models.LifecycleCompleted {
 				t.Fatalf("architecture merge assessment: %+v, %v", result, err)
 			}
-			if got := CountActionableBlockedTasks(readStateForTest(t, stateFile)); got != 0 {
+			if got := CountActionableBlockedTasks(readStateForTest(t, stateFile), nil); got != 0 {
 				t.Fatalf("assessed merge remains actionable: %d", got)
 			}
 		})

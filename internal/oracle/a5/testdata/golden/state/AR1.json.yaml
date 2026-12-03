@@ -418,6 +418,7 @@ agents:
         status: REVIEWING
         generation: generation-1
         current_task: task-1
+        lease_expires: <lease:+30m>
         heartbeat: <TIME>
         terminal: test
         provider: test

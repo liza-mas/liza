@@ -152,7 +152,7 @@ func TestStateLockHoldWake(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := CountActionableBlockedTasks(state); got != tc.want {
+			if got := CountActionableBlockedTasks(state, nil); got != tc.want {
 				t.Fatalf("actionable blocked tasks = %d, want %d (publication=%d, hold=%d, guard=%q, stale=%q)", got, tc.want, tc.sequence, tc.after, tc.guard, tc.stale)
 			}
 		})

@@ -56,7 +56,7 @@ func (c *assessBlockedCall) mutate(state *models.State) (callbackErr error) {
 	if err != nil {
 		return err
 	}
-	if err := c.suppressUnchanged(task, request, episode); err != nil {
+	if err := c.suppressUnchanged(state, task, request, episode); err != nil {
 		return err
 	}
 	return c.record(state, task, request, episode)
@@ -187,9 +187,11 @@ func (c *assessBlockedCall) historyEntry(fingerprint string, effective []string,
 
 // suppressUnchanged aborts the transaction with errAssessmentNoChange when the
 // previous assessment already recorded this fingerprint and no hold is adopted.
-func (c *assessBlockedCall) suppressUnchanged(task *models.Task, request LifecycleRequest, episode *assessedEpisode) error {
+// The first assessment after a merge always records, idle or not: an idle-run
+// re-check ends only on an entry newer than the merge.
+func (c *assessBlockedCall) suppressUnchanged(state *models.State, task *models.Task, request LifecycleRequest, episode *assessedEpisode) error {
 	previous := lastOrchestratorAssessment(task)
-	if previous == nil {
+	if previous == nil || idleRecheckDue(task, newestMergeTime(state)) {
 		return nil
 	}
 	recorded, valid := IsAssessmentFingerprint(previous.Extra[AssessmentFingerprintExtraKey])

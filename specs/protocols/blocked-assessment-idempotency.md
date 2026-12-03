@@ -1,7 +1,9 @@
 # Blocked-Assessment Idempotency
 
 `assess-blocked` records an `orchestrator_assessment` only when its effective
-content differs from the latest assessment of that `BLOCKED` task. Comparison
+content differs from the latest assessment of that `BLOCKED` task, or that
+assessment predates the newest past `MERGED` event ([idle-run
+re-check](#readwrite-relationship)). Comparison
 and append occur inside the same exclusive state transaction, so concurrent
 equivalent calls and process restarts cannot restart an unchanged append loop.
 Authorization, generation fencing and lifecycle request checks still apply.
@@ -139,7 +141,9 @@ identities are unchanged; a carried set is derived from state and never is.
 After eligibility and request checks, the writer compares the candidate digest
 with the latest assessment's valid digest before changing canonical blocker
 metadata, pruning old cursor fields, appending history or completing a lifecycle
-request. Equality returns successful JSON (`ok=true`) with:
+request. Equality returns successful JSON (`ok=true`) with the fields below,
+except when the latest assessment predates the newest past `MERGED` event, which
+always records (see [idle-run re-check](#readwrite-relationship)):
 
 | Field | Value |
 |---|---|
@@ -192,6 +196,26 @@ assessment must declare a changed set or clear it. There is one comparison basel
 write cursors.
 This contract applies to `BLOCKED`; hypothesis-exhaustion wake behavior remains
 separate.
+
+**Idle-run re-check.** The fingerprint sees only recorded edges, so a
+hold that merged work settled without a `depends_on` edge (a human ask answered
+by another task's output) never changes its digest. When the run is idle (sprint
+`IN_PROGRESS`, so not at a checkpoint, completed or aborted; every task operationally
+terminal, `BLOCKED`, or unowned at its pair's initial status and not claimable
+by its doer, judged with the pipeline resolver; no state lock hold in flight, a
+refused one on unchanged material is not), a `BLOCKED` task not itself under a
+current state lock hold whose latest assessment predates the newest past
+`MERGED` event of any task is also actionable. Without a resolver no run is judged idle. Nothing can
+merge while the run is idle, and the recorded re-check postdates the newest
+merge, so this fires at most once per merge. The writer
+does not depend on idleness: the first assessment after a merge never returns
+`NO_CHANGE`, even if work became claimable since the wake, and the entry it
+appends postdates the merge and ends the wake until another merge. A merge
+stamped later than the clock (skew) counts for neither side until it is past, so
+re-checks do not keep predating it. A pending plan hand-off or ready many-to-one cohort is orchestrator work, so wake
+selection runs it first when the `BLOCKED_TASKS` wake rests only on these
+re-checks. The prompt names the tasks due such a re-check and says that only a
+recorded assessment ends it.
 
 Typed `state_lock_hold` readiness is a separate mechanical signal: its own
 publication does not wake, but a strictly later mutation can restore an otherwise

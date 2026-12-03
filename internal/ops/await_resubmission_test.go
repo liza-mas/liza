@@ -176,10 +176,10 @@ func TestAwaitResubmission_Resubmitted(t *testing.T) {
 		Agent: strPtr("reviewer-1"),
 	})
 	state.Tasks = []models.Task{task}
-	state.Agents["reviewer-1"] = models.Agent{
-		Role:   "code-reviewer",
-		Status: models.AgentStatusIdle,
-	}
+	// A registered reviewer whose lease lapsed while it waited, as on a live run.
+	reviewer := testhelpers.RegisteredTestAgent("code-reviewer")
+	reviewer.Status, reviewer.LeaseExpires = models.AgentStatusIdle, nil
+	state.Agents["reviewer-1"] = reviewer
 	bb := testhelpers.WriteInitialState(t, stateFile, state)
 
 	wait := startResubmissionWait(t, tmpDir, 10*time.Second)
@@ -241,6 +241,14 @@ func TestAwaitResubmission_Resubmitted(t *testing.T) {
 	}
 	if agent.CurrentTask == nil || *agent.CurrentTask != "task-1" {
 		t.Error("agent CurrentTask should be task-1 after reclaim")
+	}
+	// The reclaimed reviewer holds its own lease, as a first claim gives it;
+	// without it state validation raised INVALID STATE.
+	if agent.LeaseExpires == nil || !agent.LeaseExpires.Equal(*tk.ReviewLeaseExpires) || agent.Heartbeat.IsZero() {
+		t.Errorf("agent lease = %v heartbeat = %v, want the review lease and a heartbeat", agent.LeaseExpires, agent.Heartbeat)
+	}
+	if err := statevalidate.ValidateState(s, tmpDir, true, io.Discard); err != nil {
+		t.Errorf("state should validate after reclaim: %v", err)
 	}
 }
 

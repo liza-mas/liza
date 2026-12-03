@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -271,5 +273,72 @@ func TestRevalidateOrchestratorWake_SelectedBlockedIsRetained(t *testing.T) {
 
 	if result.Trigger != WakeTriggerBlocked {
 		t.Fatalf("revalidated wake = %s, want the selected BLOCKED_TASKS while its predicate holds", result.Trigger)
+	}
+}
+
+// GIVEN a BLOCKED task with no depends_on, assessed before another
+// task merged, and nothing claimable, reviewable or in flight
+// WHEN the orchestrator wake is selected for the project
+// THEN BLOCKED_TASKS wakes for it, unless a plan hand-off or a ready
+// many-to-one cohort is pending, which goes first.
+func TestDetectOrchestratorWakeTriggers_IdleRunRechecksSettledBlockedTask(t *testing.T) {
+	root := t.TempDir()
+	testhelpers.SetupLizaDir(t, root)
+	ctx, err := ops.LoadDetectionContext(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detect := func(state *models.State) OrchestratorWakeResult {
+		return DetectOrchestratorWakeTriggersForProject(root, state, ctx.SprintTerminals, ctx.PlanningPairs, ctx.ManyToOneTransitions)
+	}
+	idleState := func(extra ...models.Task) *models.State {
+		settler := testhelpers.BuildTaskByStatus("settler", models.TaskStatusMerged, planningPreferenceMergedAt.Add(-time.Hour))
+		settler.History = append(settler.History, models.TaskHistoryEntry{Time: planningPreferenceMergedAt, Event: models.TaskEventMerged})
+		state := planningPreferenceState(append([]models.Task{settler, blockedConsumer("consumer")}, extra...)...)
+		orchestrator := "orchestrator-1"
+		consumer := &state.Tasks[1]
+		candidate := ops.AssessmentFingerprintCandidate{Reason: *consumer.BlockedReason, Questions: consumer.BlockedQuestions}
+		consumer.History = append(consumer.History, models.TaskHistoryEntry{
+			Time: planningPreferenceMergedAt.Add(-30 * time.Minute), Event: models.TaskEventOrchestratorAssessment, Agent: &orchestrator,
+			Extra: map[string]any{ops.AssessmentFingerprintExtraKey: ops.BuildAssessmentFingerprint(state, consumer, candidate)},
+		})
+		return state
+	}
+
+	if result := detect(idleState()); result.Trigger != WakeTriggerBlocked || result.Count != 1 {
+		t.Fatalf("wake = %s/%d, want BLOCKED_TASKS/1 for the idle re-check", result.Trigger, result.Count)
+	}
+	if in := resolveOrchestratorDashboardInput(idleState(), root, "orchestrator-1"); !slices.Equal(in.IdleRecheckIDs, []string{"consumer"}) ||
+		!slices.Equal(in.ActionableBlockedIDs, []string{"consumer"}) {
+		t.Fatalf("dashboard re-checks %v of %v, want consumer of consumer", in.IdleRecheckIDs, in.ActionableBlockedIDs)
+	}
+	if _, wake, err := RenderOrchestratorDashboard(idleState(), root, "orchestrator-1"); err != nil || !strings.Contains(wake, "Idle-run re-checks") || !strings.Contains(wake, "consumer") {
+		t.Fatalf("the rendered wake must name the idle re-check (err %v):\n%s", err, wake)
+	}
+	if result := DetectOrchestratorWakeTriggers(idleState(), nil, nil, nil); result.Trigger == WakeTriggerBlocked {
+		t.Fatal("without a pipeline resolver no run is judged idle")
+	}
+	if result := detect(idleState(mergedPlanner("provider-plan"))); result.Trigger != WakeTriggerPlanningComplete {
+		t.Fatalf("wake = %s, want PLANNING_COMPLETE before the idle re-check", result.Trigger)
+	}
+	handoff, err := ops.LoadPlanHandoffDomain(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := OrchestratorWakeResult{Trigger: WakeTriggerBlocked, Count: 1}
+	if result, _ := revalidateOrchestratorWake(idleState(mergedPlanner("provider-plan")), selected, ctx.SprintTerminals, ctx.PlanningPairs, handoff, ctx.ManyToOneTransitions, nil); result.Trigger != WakeTriggerPlanningComplete {
+		t.Fatalf("revalidated wake = %s, want PLANNING_COMPLETE: a selected re-check yields to the hand-off", result.Trigger)
+	}
+
+	fresh := blockedConsumer("fresh")
+	if result := detect(idleState(mergedPlanner("provider-plan"), fresh)); result.Trigger != WakeTriggerBlocked {
+		t.Fatalf("wake = %s, want BLOCKED_TASKS: a never-assessed blocker does not yield", result.Trigger)
+	}
+
+	parent := "epic-1"
+	story := testhelpers.BuildTaskByStatus("us-1", models.TaskStatusMerged, planningPreferenceMergedAt.Add(-time.Hour))
+	story.RolePair, story.ParentTask = "us-writing-pair", &parent
+	if result := detect(idleState(story)); result.Trigger != WakeTriggerManyToOneReady {
+		t.Fatalf("wake = %s, want MANY_TO_ONE_READY before the idle re-check", result.Trigger)
 	}
 }

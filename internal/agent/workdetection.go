@@ -54,14 +54,15 @@ func (result OrchestratorWakeResult) ShouldWake() bool {
 type orchestratorWakeTriggerSpec struct {
 	Trigger     OrchestratorWakeTrigger
 	Description string
-	Count       func(state *models.State) int
+	// Count reads the pipeline resolver only where a predicate needs one.
+	Count func(state *models.State, pr models.PipelineResolver) int
 }
 
 var orchestratorWakeTriggerSpecs = []orchestratorWakeTriggerSpec{
 	{
 		Trigger:     WakeTriggerInitialPlanning,
 		Description: "No tasks exist yet, so initial planning is required.",
-		Count: func(state *models.State) int {
+		Count: func(state *models.State, _ models.PipelineResolver) int {
 			if len(state.Tasks) == 0 {
 				return 1
 			}
@@ -76,17 +77,19 @@ var orchestratorWakeTriggerSpecs = []orchestratorWakeTriggerSpec{
 	{
 		Trigger:     WakeTriggerHypothesisExhausted,
 		Description: "Tasks with repeated coder failures need orchestrator intervention.",
-		Count:       ops.CountActionableHypothesisExhaustedTasks,
+		Count: func(state *models.State, _ models.PipelineResolver) int {
+			return ops.CountActionableHypothesisExhaustedTasks(state)
+		},
 	},
 	{
 		Trigger:     WakeTriggerImmediateDiscovery,
 		Description: "Immediate discoveries need orchestrator triage.",
-		Count:       countImmediateDiscoveries,
+		Count:       func(state *models.State, _ models.PipelineResolver) int { return countImmediateDiscoveries(state) },
 	},
 	{
 		Trigger:     WakeTriggerHumanNote,
 		Description: "Operator notes not yet rendered in a completed orchestrator turn.",
-		Count:       ops.CountUnseenHumanNotes,
+		Count:       func(state *models.State, _ models.PipelineResolver) int { return ops.CountUnseenHumanNotes(state) },
 	},
 	// WakeTriggerSprintComplete is handled separately in DetectOrchestratorWakeTriggers
 	// because it requires pipeline-aware terminal state checking.
@@ -101,7 +104,9 @@ var orchestratorWakeTriggerSpecs = []orchestratorWakeTriggerSpec{
 // Priority order:
 //  1. No tasks (initial planning)
 //  2. Blocked tasks — or planning complete instead, when an actionable blocked
-//     task waits on a planner's untransitioned output (ops.BlockedTasksAwaitPlanningHandoff)
+//     task waits on a planner's untransitioned output (ops.BlockedTasksAwaitPlanningHandoff).
+//     Blocked tasks due only an idle-run re-check (ops.IdleRecheckTaskIDs) yield
+//     to a pending plan hand-off or many-to-one cohort.
 //  3. Hypothesis exhausted (2+ failed_by)
 //  4. Immediate discoveries (not yet converted to tasks)
 //  5. Operator notes not yet rendered in a completed turn
@@ -156,7 +161,7 @@ func detectOrchestratorWakeTriggers(state *models.State, pipelineTerminals []mod
 		if only != WakeTriggerNone && only != triggerSpec.Trigger {
 			continue
 		}
-		if count := triggerSpec.Count(state); count > 0 {
+		if count := triggerSpec.Count(state, handoff.Resolver()); count > 0 {
 			// Revalidation (only set) keeps the selected predicate instead.
 			if triggerSpec.Trigger == WakeTriggerBlocked && only == WakeTriggerNone &&
 				ops.BlockedTasksAwaitPlanningHandoff(state, handoff) {
@@ -164,6 +169,13 @@ func detectOrchestratorWakeTriggers(state *models.State, pipelineTerminals []mod
 					Trigger: WakeTriggerPlanningComplete,
 					Count:   countMergedPlanningTasksWithOutput(state, handoff),
 				}
+			}
+			// The run is not idle of a pending hand-off: run it first, so the
+			// re-check is not spent before the children it creates. Under
+			// revalidation this drops the retained wake for the fresh one.
+			if triggerSpec.Trigger == WakeTriggerBlocked &&
+				len(ops.IdleRecheckTaskIDs(state, handoff.Resolver())) == count && pendingOrchestratorHandoff(state, handoff, m2oTransitions) {
+				continue
 			}
 			return OrchestratorWakeResult{
 				Trigger: triggerSpec.Trigger,
@@ -265,6 +277,14 @@ func projectIntegrationWakeResult(projection prompts.EffectiveIntegrationComplet
 		Count:       count,
 		Integration: projection,
 	}
+}
+
+// pendingOrchestratorHandoff reports whether a plan hand-off or a ready
+// many-to-one cohort waits for the orchestrator, as the partial hand-off
+// branch below selects them.
+func pendingOrchestratorHandoff(state *models.State, handoff ops.PlanHandoffDomain, m2oTransitions []ops.ManyToOneTransitionInfo) bool {
+	return state.Sprint.Status != models.SprintStatusCheckpoint && state.Sprint.Status != models.SprintStatusCompleted &&
+		(countMergedPlanningTasksWithOutput(state, handoff) > 0 || countReadyManyToOneCohorts(state, m2oTransitions) > 0)
 }
 
 func countImmediateDiscoveries(state *models.State) int {

@@ -36,6 +36,8 @@ type wakeTemplateData struct {
 
 type blockedScopeData struct {
 	TaskIDs []string
+	// IdleRechecks are the listed tasks due only an idle-run re-check.
+	IdleRechecks []string
 }
 
 // EffectiveIntegrationCompletion is the read-only wake projection of the

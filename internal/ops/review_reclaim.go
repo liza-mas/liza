@@ -54,7 +54,7 @@ func reclaimForReview(projectRoot string, bb *db.Blackboard, taskID, agentID str
 		reservation: reservation,
 		reviewing:   reviewing,
 		transitions: BuildPipelineTransitions(resolver),
-		now:         time.Now(),
+		now:         time.Now().UTC(),
 	}
 	if err := r.snapshotCandidate(); err != nil {
 		return finishAwaitResubmission(bb, agentID, taskID, authority, reservation, nil, err)
@@ -172,6 +172,9 @@ func (r *reclaimTransaction) assign(s *models.State, task *models.Task) error {
 	}
 	agent.Status = models.AgentStatusReviewing
 	agent.CurrentTask = &r.taskID
+	// A reviewing agent needs its own lease, as a first claim sets it.
+	agent.Heartbeat = r.now
+	agent.LeaseExpires = &r.freshLease
 	s.Agents[r.agentID] = agent
 	return nil
 }

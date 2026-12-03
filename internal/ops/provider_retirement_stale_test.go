@@ -811,7 +811,7 @@ func TestStaleTaskLevelDeclarationOnUnstartedDraftDoesNotBlockRetirement(t *test
 			}
 
 			// AND the orchestrator is woken for it
-			if CountActionableBlockedTasks(state) < 1 || !isTaskActionableSinceAssessment(consumer, state) {
+			if CountActionableBlockedTasks(state, nil) < 1 || !isTaskActionableSinceAssessment(consumer, state) {
 				t.Fatal("stale draft block does not wake the orchestrator")
 			}
 

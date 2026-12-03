@@ -144,7 +144,7 @@ func (p acceptanceRefusalProject) requireEscalatedToOrchestrator(t *testing.T, p
 	if err := statevalidate.ValidateState(state, p.root, true, io.Discard); err != nil {
 		t.Fatalf("blocked state is invalid: %v", err)
 	}
-	if got := ops.CountActionableBlockedTasks(state); got != 1 {
+	if got := ops.CountActionableBlockedTasks(state, nil); got != 1 {
 		t.Fatalf("CountActionableBlockedTasks = %d, want 1 so the orchestrator wakes", got)
 	}
 	if models.IsDoerClaimableByAgent(state, task, models.RoleCoder, p.config.AgentID, loadResolver(p.root), time.Now().UTC()) {
