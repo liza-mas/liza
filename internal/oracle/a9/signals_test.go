@@ -2,7 +2,7 @@ package a9
 
 import (
 	"bytes"
-	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,8 +50,10 @@ func signalLaunch(t *testing.T, p *scenario, bin string, args []string) *running
 	}
 	go func() {
 		err := a.cmd.Wait()
-		if cancelled.Load() && !signalReap(a.cmd.Process.Pid) && launchAwaitsExit {
-			err = errors.New("scenario processes survived cancellation")
+		if cancelled.Load() {
+			if reapErr := signalReap(a.cmd.Process.Pid); reapErr != nil && launchAwaitsExit {
+				err = fmt.Errorf("scenario processes survived cancellation: %w", reapErr)
+			}
 		}
 		a.done <- err
 		close(a.done)
@@ -59,8 +61,8 @@ func signalLaunch(t *testing.T, p *scenario, bin string, args []string) *running
 	t.Cleanup(func() {
 		a.cancel()
 		<-a.done
-		if !signalReap(a.cmd.Process.Pid) {
-			t.Errorf("A9 %s cleanup: a started process outlived the test", p.name)
+		if err := signalReap(a.cmd.Process.Pid); err != nil {
+			t.Errorf("A9 %s cleanup: a started process outlived the test: %v", p.name, err)
 		}
 	})
 	return a

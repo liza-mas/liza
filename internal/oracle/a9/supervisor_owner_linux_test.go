@@ -39,7 +39,7 @@ func ownerHold(t *testing.T) (*scenario, *runningAgent, []int) {
 	})
 	below, err := signalChildrenOf(a.cmd.Process.Pid)
 	if err != nil || len(below) == 0 {
-		t.Fatal("A9 owner: the held provider must be a child of the supervisor")
+		t.Fatalf("A9 owner: the held provider must be a child of the supervisor (err %v)", err)
 	}
 	pids := []int{a.cmd.Process.Pid}
 	for _, child := range below {

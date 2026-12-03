@@ -1520,6 +1520,18 @@ there, load rather than sharding is implicated.
 - If sharding is the cause, fix the helper so a9 can be split again. If load
   is the cause, fix the helper at the shared boundary.
 
+**Resolved (2026-11-20):** the cause is the `signalChildrenOf` read
+error the entry suspected. Once a process listed in `/proc` is reaped, reading
+its already-open `stat` fails with `ESRCH`, not `ENOENT`. A Go scan racing four
+goroutines that exec `/bin/true` saw 10,340 `ESRCH` reads in 20 s; the earlier
+single-threaded probe never did. CI's oracle job runs a9 beside other oracle
+packages (`-p 2`), which is the load that creates that churn. The scan now
+skips `ESRCH` too, as `launchChildren` already did, and `signalReap` returns its
+error, so cleanup messages carry it. `TestOracleA9QuotaRaise` under
+`/bin/true` churn failed 7 of 30 runs before and 0 of 30 after.
+`TestSignalChildrenSkipsVanished` stubs the read to prove the skip. Close this
+entry once `make test-par` runs a9 sharded again without these failures.
+
 ## Claim-loss fence test probes the process group with no grace
 
 **What:** `runClaimLossDuringValidation` (`internal/ops/acceptance_ownership_fence_test.go`)

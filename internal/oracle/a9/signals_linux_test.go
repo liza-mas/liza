@@ -4,6 +4,7 @@ package a9
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"strconv"
@@ -28,12 +29,19 @@ func signalSubreaper() error {
 	return signalSubreaperErr
 }
 
+// signalReadStat reads a /proc/<pid>/stat file; a test stubs it to inject a
+// read failure that the kernel only produces in a race.
+var signalReadStat = os.ReadFile
+
 type signalChild struct {
 	pid, pgid int
 }
 
 // signalChildrenOf lists the processes whose parent is ppid, zombies included,
 // from /proc. A failed observation is an error: it never reads as no children.
+// A process that exits between the listing and its stat read is gone, not
+// unobserved: the open then fails with ENOENT, or, once it is reaped, the read
+// fails with ESRCH.
 func signalChildrenOf(ppid int) ([]signalChild, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
@@ -45,8 +53,8 @@ func signalChildrenOf(ppid int) ([]signalChild, error) {
 		if err != nil {
 			continue
 		}
-		raw, err := os.ReadFile("/proc/" + entry.Name() + "/stat")
-		if errors.Is(err, fs.ErrNotExist) {
+		raw, err := signalReadStat("/proc/" + entry.Name() + "/stat")
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, unix.ESRCH) {
 			continue // exited since the listing
 		}
 		if err != nil {
@@ -75,15 +83,16 @@ func signalChildrenOf(ppid int) ([]signalChild, error) {
 // every child belongs to this test. No session, environment or
 // prior observation is needed, including for already-dead adopted children.
 // The supervisor has already been waited by exec.Cmd before this is called.
-func signalReap(_ int) bool {
+// It returns nil once no child is left, else why one may remain.
+func signalReap(_ int) error {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		kids, err := signalChildrenOf(os.Getpid())
 		if err != nil {
-			return false
+			return fmt.Errorf("children unobservable: %w", err)
 		}
 		if len(kids) == 0 {
-			return true
+			return nil
 		}
 		pids := make([]int, 0, len(kids))
 		for _, c := range kids {
@@ -93,8 +102,8 @@ func signalReap(_ int) bool {
 			_ = unix.Kill(c.pid, unix.SIGKILL)
 			pids = append(pids, c.pid)
 		}
-		if launchAwaitExit(pids, time.Until(deadline)) != len(pids) {
-			return false
+		if n := launchAwaitExit(pids, time.Until(deadline)); n != len(pids) {
+			return fmt.Errorf("reaped %d of %d children before the deadline", n, len(pids))
 		}
 	}
 }

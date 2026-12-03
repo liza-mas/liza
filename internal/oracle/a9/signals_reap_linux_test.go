@@ -6,9 +6,11 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -39,8 +41,8 @@ func TestSignalGroupReap(t *testing.T) {
 	}
 	supervisor := cmd.Process.Pid
 	t.Cleanup(func() {
-		if !signalReap(supervisor) {
-			t.Error("A9 signal group: cleanup left a child")
+		if err := signalReap(supervisor); err != nil {
+			t.Errorf("A9 signal group: cleanup left a child: %v", err)
 		}
 	})
 	if line, _ := bufio.NewReader(out).ReadString('\n'); line != "ready\n" {
@@ -48,7 +50,7 @@ func TestSignalGroupReap(t *testing.T) {
 	}
 	below, err := signalChildrenOf(supervisor)
 	if err != nil || len(below) != 1 {
-		t.Fatal("A9 signal group: expected one descendant")
+		t.Fatalf("A9 signal group: expected one descendant, got %d (err %v)", len(below), err)
 	}
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal("A9 signal group: leader kill failed")
@@ -56,10 +58,10 @@ func TestSignalGroupReap(t *testing.T) {
 	_ = cmd.Wait()
 	mine, err := signalChildrenOf(os.Getpid())
 	if err != nil || !signalHasChild(mine, below[0].pid) {
-		t.Fatal("A9 signal group: the orphaned descendant must reparent to the test process")
+		t.Fatalf("A9 signal group: the orphaned descendant must reparent to the test process (err %v)", err)
 	}
-	if !signalReap(supervisor) || !signalGone(below[0].pid) {
-		t.Fatal("A9 signal group: reap must remove and reap the descendant")
+	if err := signalReap(supervisor); err != nil || !signalGone(below[0].pid) {
+		t.Fatalf("A9 signal group: reap must remove and reap the descendant (err %v)", err)
 	}
 }
 
@@ -80,8 +82,46 @@ func TestSignalUnattributedReap(t *testing.T) {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 		_, _ = syscall.Wait4(pid, nil, 0, nil)
 	})
-	if !signalReap(pid) || !signalGone(pid) {
-		t.Fatal("A9 signal child: a child without scenario attribution survived")
+	if err := signalReap(pid); err != nil || !signalGone(pid) {
+		t.Fatalf("A9 signal child: a child without scenario attribution survived (err %v)", err)
+	}
+}
+
+// TestSignalChildrenSkipsVanished: a process that exits between
+// the /proc listing and its stat read fails the read with ESRCH once reaped. It
+// is gone, so the scan skips it; any other read failure stays an error. The
+// kernel only produces ESRCH in that race, so the read is stubbed.
+func TestSignalChildrenSkipsVanished(t *testing.T) {
+	cmd := exec.Command("/bin/sleep", "300")
+	cmd.Env = []string{}
+	if err := cmd.Start(); err != nil {
+		t.Fatal("A9 signal scan: start failed")
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	t.Cleanup(func() { signalReadStat = os.ReadFile })
+	kids, err := signalChildrenOf(os.Getpid())
+	if err != nil || !signalHasChild(kids, cmd.Process.Pid) {
+		t.Fatalf("A9 signal scan: the live child must be listed (err %v)", err)
+	}
+	vanished := filepath.Join("/proc", strconv.Itoa(cmd.Process.Pid), "stat")
+	for _, errno := range []syscall.Errno{unix.ESRCH, unix.EIO} {
+		signalReadStat = func(path string) ([]byte, error) {
+			if path == vanished {
+				return nil, &fs.PathError{Op: "read", Path: path, Err: errno}
+			}
+			return os.ReadFile(path)
+		}
+		kids, err := signalChildrenOf(os.Getpid())
+		switch errno {
+		case unix.ESRCH:
+			if err != nil || signalHasChild(kids, cmd.Process.Pid) {
+				t.Fatalf("A9 signal scan: a process reaped mid-scan must be skipped (err %v)", err)
+			}
+		default:
+			if !errors.Is(err, errno) {
+				t.Fatalf("A9 signal scan: a %v stat read must fail the scan, got err %v", errno, err)
+			}
+		}
 	}
 }
 
@@ -122,7 +162,7 @@ func TestSignalProviderReap(t *testing.T) {
 			detached := false
 			below, err := signalChildrenOf(supervisor)
 			if err != nil {
-				t.Fatal("A9 signal provider: processes unobservable")
+				t.Fatalf("A9 signal provider: processes unobservable: %v", err)
 			}
 			for _, c := range below {
 				started = append(started, c.pid)

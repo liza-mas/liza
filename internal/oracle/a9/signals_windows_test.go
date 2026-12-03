@@ -10,4 +10,4 @@ import (
 // The package skips on Windows (unixOnly), so none of this is reached.
 func signalIsolate(*exec.Cmd) *atomic.Bool { return new(atomic.Bool) }
 func signalSubreaper() error               { return nil }
-func signalReap(int) bool                  { return true }
+func signalReap(int) error                 { return nil }
