@@ -8,21 +8,17 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
-// launchAwaitsExit reports that launchAwaitExit cannot wait for the exit of a
-// scenario process on this platform.
+// launchAwaitsExit reports that the exit of a scenario process cannot be waited
+// for on this platform: a reparented descendant cannot be observed here without
+// polling (see launchReapChildren), so only Linux has launchAwaitExit.
 const launchAwaitsExit = false
 
 // launchSubreaper does nothing: only Linux lets a process adopt its orphaned
 // descendants (D45), so on other platforms a scenario process whose parent exits
 // leaves the test's reach and its exit cannot be waited for.
 func launchSubreaper() error { return nil }
-
-// launchAwaitExit waits for nothing: the exit of a reparented descendant cannot
-// be observed here without polling (see launchReapChildren).
-func launchAwaitExit([]int, time.Duration) int { return 0 }
 
 // awaitRefusalDecision adds nothing to the entry barrier (D50): only Linux
 // exposes the supervisor's inotify descriptor, the post-decision observable. The

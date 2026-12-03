@@ -40,6 +40,14 @@ func oracleA9CapacityRefused(t *testing.T) {
 	p.check(t, r)
 }
 
+// startNamedSupervisor runs the supervisor under the canonical binary name.
+// Process scans match supervisors by that name, so a scenario using it must not
+// overlap another supervisor.
+func (p *scenario) startNamedSupervisor(t *testing.T, args ...string) *runningAgent {
+	t.Helper()
+	return signalLaunch(t, p, p.named, args)
+}
+
 // TestOracleA9AuthorityLost is not parallel: its supervisor carries the
 // canonical binary name, which process scans of other scenarios would match.
 func TestOracleA9AuthorityLost(t *testing.T) {
