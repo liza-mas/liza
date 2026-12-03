@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liza-mas/liza/internal/log"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/paths"
@@ -159,6 +160,26 @@ func TestMASInitRuntimeFileFailuresCleanUp(t *testing.T) {
 			t.Fatalf("pre-existing path removed after layout failure: %v", statErr)
 		}
 	})
+}
+
+// A goal such as "Trip splitter: a web app" broke log.yaml, and the TUI watcher failed on every tick.
+func TestMASInitLogKeepsGoalWithColonReadable(t *testing.T) {
+	m := newMASInitForRoot(t)
+	goal := "Trip expense splitter: a small web app # for the team"
+	m.params.Description = goal
+	if err := m.createLayout(); err != nil {
+		t.Fatalf("createLayout: %v", err)
+	}
+	if err := m.writeLog(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)); err != nil {
+		t.Fatalf("writeLog: %v", err)
+	}
+	entries, err := log.New(m.lizaPaths.LogPath()).Read()
+	if err != nil {
+		t.Fatalf("log.yaml unreadable: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Detail != goal || entries[0].Action != "initialized" {
+		t.Fatalf("entries = %+v, want one initialized entry with detail %q", entries, goal)
+	}
 }
 
 func TestMASInitLogRecordsGoalAndTimestamp(t *testing.T) {

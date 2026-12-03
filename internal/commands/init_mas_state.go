@@ -9,10 +9,12 @@ import (
 
 	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/envgate"
+	"github.com/liza-mas/liza/internal/log"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/pairingindex"
 	"github.com/liza-mas/liza/internal/termutil"
+	"gopkg.in/yaml.v3"
 )
 
 // resolvePostWorktreeCmd takes --post-worktree-cmd, or auto-suggests one when it
@@ -121,13 +123,14 @@ func (m *masInit) writeState(in ops.InitialStateInputs) error {
 // writeLog writes the log file, the alerts log and the lock file. The log is a
 // simple file write since it is not managed by the blackboard.
 func (m *masInit) writeLog(timestamp time.Time) error {
-	logContent := fmt.Sprintf(`- timestamp: %s
-  agent: system
-  action: initialized
-  detail: %s
-`, timestamp.Format(time.RFC3339), m.params.Description)
+	// Encoded like log.Logger.Append, so a goal containing ": " or "#" stays one valid detail string.
+	logContent, err := yaml.Marshal([]log.Entry{{Timestamp: timestamp, Agent: "system", Action: "initialized", Detail: m.params.Description}})
+	if err != nil {
+		m.cleanupInit()
+		return fmt.Errorf("failed to encode log entry: %w", err)
+	}
 
-	if err := os.WriteFile(m.lizaPaths.LogPath(), []byte(logContent), initFileMode); err != nil {
+	if err := os.WriteFile(m.lizaPaths.LogPath(), logContent, initFileMode); err != nil {
 		m.cleanupInit()
 		return fmt.Errorf("failed to write log file: %w", err)
 	}
