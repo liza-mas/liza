@@ -26,6 +26,7 @@ import (
 	"github.com/liza-mas/liza/internal/rolemodels"
 	"github.com/liza-mas/liza/internal/scipsearch"
 	"github.com/liza-mas/liza/internal/semble"
+	"github.com/liza-mas/liza/internal/sessionvalidation"
 	"github.com/liza-mas/liza/internal/stacklit"
 	"github.com/liza-mas/liza/internal/testhelpers"
 	"gopkg.in/yaml.v3"
@@ -807,6 +808,82 @@ func TestInitCommandRequiresPreCommitExecutable(t *testing.T) {
 			for _, want := range []string{"pre-commit is not on PATH", brand.Command("toolchain", "install", "--include", "pre-commit")} {
 				if !strings.Contains(err.Error(), want) {
 					t.Fatalf("InitCommand() error = %v, want it to contain %q", err, want)
+				}
+			}
+			if !os.IsNotExist(statErr) {
+				t.Fatalf("project runtime directory state after failed init = %v, want not exist", statErr)
+			}
+		})
+	}
+}
+
+func TestInitCommandRequiresDefaultCLIsInstalled(t *testing.T) {
+	tests := []struct {
+		name          string
+		codexMissing  bool
+		codexPinned   bool
+		wantLooked    []string
+		wantErrSubstr []string
+	}{
+		{name: "reviewer cli missing", codexMissing: true, wantErrSubstr: []string{"--default-reviewer-cli codex", "codex is not installed on this computer", "Install it or choose another AI tool"}},
+		{name: "reviewer cli installed"},
+		{name: "pinned codex needs npm, not codex", codexMissing: true, codexPinned: true, wantLooked: []string{"claude", "npm"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// GIVEN a clean spec and an agent CLI lookup where codex may be absent
+			tmpDir := setupGitRepo(t)
+			defer os.RemoveAll(tmpDir)
+			setupGlobalLiza(t)
+			originalDir, err := os.Getwd()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer os.Chdir(originalDir)
+			if err := os.Chdir(tmpDir); err != nil {
+				t.Fatal(err)
+			}
+			testhelpers.CreateCommittedSpecFile(t, tmpDir, "vision.md", "# Vision\n")
+			if tt.codexPinned {
+				t.Setenv(brand.EnvName("CODEX_VERSION"), "0.1.0")
+			}
+			var looked []string
+			t.Cleanup(SetInitCLILookPathForTest(func(name, cwd string, env []string) (string, error) {
+				looked = append(looked, name)
+				if tt.codexMissing && name == "codex" {
+					return "", &sessionvalidation.Error{Code: sessionvalidation.CodeExecutableMissing, CommandIndex: -1, CheckIndex: -1}
+				}
+				return "/stub/" + name, nil
+			}))
+
+			// WHEN init sets claude for doers and codex for reviewers
+			err = InitCommandWithConfig(InitParams{Description: "Test goal", SpecRef: "specs/vision.md", DefaultDoerCLI: "claude", DefaultReviewerCLI: "codex"})
+
+			// THEN both executables were looked up, and init fails before writing
+			// state only when codex is absent
+			wantLooked := tt.wantLooked
+			if wantLooked == nil {
+				wantLooked = []string{"claude", "codex"}
+			}
+			if !slices.Equal(looked, wantLooked) {
+				t.Fatalf("CLI lookups = %q, want %q", looked, wantLooked)
+			}
+			_, statErr := os.Stat(paths.New(tmpDir).LizaDir())
+			if !tt.codexMissing || tt.codexPinned {
+				if err != nil {
+					t.Fatalf("InitCommandWithConfig() error = %v, want success with codex installed", err)
+				}
+				if statErr != nil {
+					t.Fatalf("project runtime directory after init: %v, want created", statErr)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("InitCommandWithConfig() succeeded with the reviewer CLI not installed")
+			}
+			for _, want := range tt.wantErrSubstr {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("InitCommandWithConfig() error = %v, want it to contain %q", err, want)
 				}
 			}
 			if !os.IsNotExist(statErr) {

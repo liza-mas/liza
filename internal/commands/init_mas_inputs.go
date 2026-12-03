@@ -2,10 +2,12 @@ package commands
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/liza-mas/liza/internal/agentlaunch"
 	"github.com/liza-mas/liza/internal/brand"
@@ -173,6 +175,45 @@ func (m *masInit) resolveProject() error {
 	// they would discover the gap only when a hook-driven validation fails.
 	if _, err := initPreCommitLookPath("pre-commit"); err != nil {
 		return fmt.Errorf("pre-commit is not on PATH; agents need it to run the committed .pre-commit-config.yaml. Install it (%s) or add it to PATH, then re-run %s", brand.Command("toolchain", "install", "--include", "pre-commit"), brand.Command("init"))
+	}
+	return nil
+}
+
+// requireDefaultCLIsInstalled refuses a --default-*-cli whose executables an
+// agent start would not find: every agent of that role would otherwise fail its
+// launch with executable_missing and the run would stall. It reads this
+// shell's PATH; an agent env file that changes PATH is not seen here.
+// A pinned codex package version (<ENV_PREFIX>_CODEX_VERSION) runs codex
+// through npm, so npm is required instead of a global codex.
+// Not checked here: a role CLI reached without these flags, through the
+// <ENV_PREFIX>_DEFAULT_*_CLI env vars or the claude fallback; it still fails
+// only at agent start.
+func (m *masInit) requireDefaultCLIsInstalled() error {
+	root := m.lizaPaths.ProjectRoot()
+	registry := agentlaunch.AgentToolRegistry(models.Config{})
+	for _, flag := range []struct{ name, cli string }{
+		{"default-cli", m.params.DefaultCLI},
+		{"default-doer-cli", m.params.DefaultDoerCLI},
+		{"default-reviewer-cli", m.params.DefaultReviewerCLI},
+	} {
+		if flag.cli == "" {
+			continue
+		}
+		tool := registry[flag.cli]
+		// The launch executable defaults to the CLI name (agentlaunch.resolveLaunchBase).
+		launch := cmp.Or(strings.TrimSpace(tool.Executable), flag.cli)
+		if launch == "codex" && strings.TrimSpace(envgate.Value("CODEX_VERSION")) != "" {
+			launch = "npm"
+		}
+		for _, executable := range append([]string{launch}, tool.RequiredExecutables...) {
+			if _, err := initCLILookPath(executable, root, os.Environ()); err != nil {
+				hint := ""
+				if executable == "acpx" {
+					hint = " (npm install -g acpx)"
+				}
+				return fmt.Errorf("--%s %s: %s is not installed on this computer (not on PATH), so every agent using %s would fail to start (executable_missing). Install it%s or choose another AI tool, then re-run %s", flag.name, flag.cli, executable, flag.cli, hint, brand.Command("init"))
+			}
+		}
 	}
 	return nil
 }

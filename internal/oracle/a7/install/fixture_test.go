@@ -14,6 +14,7 @@ import (
 
 type fixture struct {
 	root, home, project, tmp string
+	bin                      string
 	env                      []string
 	git                      string
 	commit                   string
@@ -26,7 +27,8 @@ func newFixture(t *testing.T) *fixture {
 	f.home = filepath.Join(f.root, "home")
 	f.project = filepath.Join(f.root, "project")
 	f.tmp = filepath.Join(f.root, "tmp")
-	bin := filepath.Join(f.root, "bin")
+	f.bin = filepath.Join(f.root, "bin")
+	bin := f.bin
 	for _, dir := range []string{f.home, f.project, f.tmp, bin} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal("create disposable directory")

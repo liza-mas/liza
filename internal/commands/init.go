@@ -22,6 +22,7 @@ import (
 	"github.com/liza-mas/liza/internal/rolemodels"
 	"github.com/liza-mas/liza/internal/roles"
 	"github.com/liza-mas/liza/internal/semble"
+	"github.com/liza-mas/liza/internal/sessionvalidation"
 	"github.com/liza-mas/liza/internal/termutil"
 )
 
@@ -33,7 +34,19 @@ var (
 	initBashPolicyRunner   bashpolicycli.CommandRunner
 
 	initPreCommitLookPath = exec.LookPath
+
+	// initCLILookPath is the lookup an agent start runs on its CLI executable.
+	initCLILookPath = sessionvalidation.LookPath
 )
+
+// SetInitCLILookPathForTest replaces the agent CLI executable lookup so tests
+// run init with default CLIs that are not installed. It returns the restore
+// function.
+func SetInitCLILookPathForTest(lookPath func(name, cwd string, env []string) (string, error)) func() {
+	previous := initCLILookPath
+	initCLILookPath = lookPath
+	return func() { initCLILookPath = previous }
+}
 
 // SetInitPreCommitLookPathForTest replaces the pre-commit executable lookup so
 // tests outside this package run init without the tool on PATH. It returns the
@@ -269,6 +282,9 @@ func InitCommandWithConfig(params InitParams) error {
 		return err
 	}
 	if err := m.resolveProject(); err != nil {
+		return err
+	}
+	if err := m.requireDefaultCLIsInstalled(); err != nil {
 		return err
 	}
 	if err := m.requireGlobalConfig(); err != nil {
