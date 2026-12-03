@@ -470,8 +470,10 @@ See [Blackboard Schema — Lease Model](blackboard-schema.md#lease-model) for fi
 | State | Description | Valid Transitions |
 |-------|-------------|-------------------|
 | IN_PROGRESS | Goal active, sprints ongoing | → COMPLETED, ABORTED |
-| COMPLETED | All planned work done | Terminal |
+| COMPLETED | All planned work done; written by the goal-complete stop (clean integration evidence) | → IN_PROGRESS (that stop undone, or the system started again) |
 | ABORTED | Human stopped goal | Terminal |
+
+The goal-complete stop sets the goal COMPLETED in the same write as mode STOPPED. Auto-resume has already opened the next sprint by then; when that sprint has no planned tasks, the stop closes it as COMPLETED with recomputed metrics. Undoing the stop (failed post-check, later integration mutation) or any operator `start` while the goal is COMPLETED reopens both.
 
 Goals span sprints. Unlike sprints, goals have no CHECKPOINT state — checkpoint is a sprint-level concern.
 
@@ -491,6 +493,7 @@ Goals span sprints. Unlike sprints, goals have no CHECKPOINT state — checkpoin
 | Trigger | Target State | Notes |
 |---------|--------------|-------|
 | All planned tasks terminal | COMPLETED | Normal completion |
+| Goal-complete stop on a sprint with no planned tasks | COMPLETED | Reopened to IN_PROGRESS with the goal |
 | Calendar deadline reached | CHECKPOINT | Human decides continue/abort |
 | `liza sprint-checkpoint` | CHECKPOINT | Manual review request |
 | All non-terminal planned tasks BLOCKED | CHECKPOINT | Sprint stalled — human intervention needed |

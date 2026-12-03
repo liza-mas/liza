@@ -103,6 +103,10 @@ func StopForGoalCompletion(projectRoot, reason string) (*ModeChangeResult, error
 	if err != nil {
 		return nil, fmt.Errorf("encode goal-complete stop token: %w", err)
 	}
+	terminalStates, err := sprintTerminalStatesForMetrics(projectRoot)
+	if err != nil {
+		return nil, err
+	}
 	if afterGoalCompleteStopAuthorizationTestHook != nil {
 		afterGoalCompleteStopAuthorizationTestHook()
 	}
@@ -128,6 +132,7 @@ func StopForGoalCompletion(projectRoot, reason string) (*ModeChangeResult, error
 			state.Config.Mode = models.SystemModeStopped
 			state.Config.ModeChangedAt = &timestamp
 			state.Config.ModeChangedBy = &rawToken
+			completeGoalForStop(state, timestamp, terminalStates)
 			return nil
 		})
 	})
@@ -164,6 +169,38 @@ func goalCompleteStopAuthorizationMatches(
 		snapshot.mutationReceiptCount == authorization.mutationReceiptCount
 }
 
+// completeGoalForStop records the goal as COMPLETED. resumeSprint has already
+// opened the next sprint, so an empty one is closed with goal-wide metrics
+// instead of reading as an unstarted IN_PROGRESS sprint.
+func completeGoalForStop(state *models.State, timestamp time.Time, terminalStates []models.TaskStatus) {
+	if state.Goal.Status != models.GoalStatusInProgress {
+		return
+	}
+	state.Goal.Status = models.GoalStatusCompleted
+	if state.Sprint.Status != models.SprintStatusInProgress || len(state.Sprint.Scope.Planned) > 0 {
+		return
+	}
+	ended := timestamp
+	state.Sprint.Status = models.SprintStatusCompleted
+	state.Sprint.Timeline.Ended = &ended
+	metrics := state.ComputeSprintMetricsWithTerminalStates(terminalStates)
+	metrics.LifecycleOutcomes = state.Sprint.Metrics.LifecycleOutcomes
+	state.Sprint.Metrics = metrics
+}
+
+// reopenGoalForUndoneStop reverses completeGoalForStop when the goal-complete
+// stop is undone or an operator starts the system again. Metrics stay: they
+// are recomputed state.
+func reopenGoalForUndoneStop(state *models.State) {
+	if state.Goal.Status == models.GoalStatusCompleted {
+		state.Goal.Status = models.GoalStatusInProgress
+	}
+	if state.Sprint.Status == models.SprintStatusCompleted && len(state.Sprint.Scope.Planned) == 0 {
+		state.Sprint.Status = models.SprintStatusInProgress
+		state.Sprint.Timeline.Ended = nil
+	}
+}
+
 func restoreRunningForExactGoalCompleteStop(projectRoot, rawToken string) error {
 	return withEffectiveIntegrationCompletionLinearization(projectRoot, goalCompleteRestoreLinearization, func() error {
 		if beforeGoalCompleteStopStateWriteTestHook != nil {
@@ -183,6 +220,7 @@ func restoreRunningForExactGoalCompleteStop(projectRoot, rawToken string) error 
 			state.Config.Mode = models.SystemModeRunning
 			state.Config.ModeChangedAt = &timestamp
 			state.Config.ModeChangedBy = &changedBy
+			reopenGoalForUndoneStop(state)
 			return nil
 		})
 	})
@@ -206,6 +244,7 @@ func invalidateGoalCompleteStopForMutation(state *models.State, receipt models.I
 	state.Config.Mode = models.SystemModeRunning
 	state.Config.ModeChangedAt = &timestamp
 	state.Config.ModeChangedBy = &changedBy
+	reopenGoalForUndoneStop(state)
 	return nil
 }
 
@@ -298,6 +337,11 @@ func changeModeAllowingSame(projectRoot, reason, changedBy string, target models
 		}
 		if target == models.SystemModeRunning && hasActiveHaltResponse(s) {
 			return &PreconditionError{Reason: fmt.Sprintf("cannot start while an active HALT response is unresolved; use %q to acknowledge it", brand.Command(resumeOperation))}
+		}
+		// Only the goal-complete stop writes goal COMPLETED; a later ordinary stop may have
+		// replaced its token, so key on the goal itself. A start means work continues on it.
+		if target == models.SystemModeRunning && s.Goal.Status == models.GoalStatusCompleted {
+			reopenGoalForUndoneStop(s)
 		}
 
 		s.Config.Mode = target

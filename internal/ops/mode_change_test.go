@@ -415,6 +415,103 @@ func TestLinearizableGoalCompleteStop(t *testing.T) {
 		}
 	})
 
+	t.Run("clean stop completes the goal and closes the empty sprint it ends on", func(t *testing.T) {
+		fixture := newEffectiveCompletionFixture(t, true)
+		stoppedAt := time.Unix(1_700_000_005, 0).UTC()
+		installGoalCompleteStopTestSeams(t, stoppedAt, operationID1)
+		// resumeSprint leaves the finished goal on a fresh empty sprint before the stop.
+		fixture.mutateState(t, func(state *models.State) { state.Sprint.Scope.Planned = []string{} })
+
+		if _, err := StopForGoalCompletion(fixture.projectRoot, "goal complete"); err != nil {
+			t.Fatalf("StopForGoalCompletion() error = %v", err)
+		}
+		state := fixture.readState(t)
+		if state.Goal.Status != models.GoalStatusCompleted {
+			t.Fatalf("goal status = %s, want COMPLETED", state.Goal.Status)
+		}
+		if state.Sprint.Status != models.SprintStatusCompleted || state.Sprint.Timeline.Ended == nil ||
+			!state.Sprint.Timeline.Ended.Equal(stoppedAt) {
+			t.Fatalf("empty sprint status=%s ended=%v, want COMPLETED at %v", state.Sprint.Status, state.Sprint.Timeline.Ended, stoppedAt)
+		}
+		terminals, err := sprintTerminalStatesForMetrics(fixture.projectRoot)
+		if err != nil {
+			t.Fatalf("sprint terminal states: %v", err)
+		}
+		if want := state.ComputeSprintMetricsWithTerminalStates(terminals).TasksDone; want == 0 || state.Sprint.Metrics.TasksDone != want {
+			t.Fatalf("closed sprint tasks_done = %d, want %d (non-zero)", state.Sprint.Metrics.TasksDone, want)
+		}
+
+		if err := restoreRunningForExactGoalCompleteStop(fixture.projectRoot, *state.Config.ModeChangedBy); err != nil {
+			t.Fatalf("restoreRunningForExactGoalCompleteStop() error = %v", err)
+		}
+		requireGoalReopenedByUndo(t, fixture.readState(t))
+	})
+
+	t.Run("operator start after the goal-complete stop reopens the goal", func(t *testing.T) {
+		fixture := newEffectiveCompletionFixture(t, true)
+		installGoalCompleteStopTestSeams(t, time.Unix(1_700_000_007, 0).UTC(), operationID1)
+		fixture.mutateState(t, func(state *models.State) { state.Sprint.Scope.Planned = []string{} })
+		if _, err := StopForGoalCompletion(fixture.projectRoot, "goal complete"); err != nil {
+			t.Fatalf("StopForGoalCompletion() error = %v", err)
+		}
+		if _, err := Start(fixture.projectRoot, "more work", "operator-1"); err != nil {
+			t.Fatalf("Start() error = %v", err)
+		}
+		requireGoalReopenedByUndo(t, fixture.readState(t))
+	})
+
+	t.Run("operator start after an ordinary stop over the goal-complete stop still reopens the goal", func(t *testing.T) {
+		fixture := newEffectiveCompletionFixture(t, true)
+		installGoalCompleteStopTestSeams(t, time.Unix(1_700_000_009, 0).UTC(), operationID1)
+		fixture.mutateState(t, func(state *models.State) { state.Sprint.Scope.Planned = []string{} })
+		if _, err := StopForGoalCompletion(fixture.projectRoot, "goal complete"); err != nil {
+			t.Fatalf("StopForGoalCompletion() error = %v", err)
+		}
+		// An ordinary stop replaces the goal-complete token in ModeChangedBy.
+		fixture.mutateState(t, func(state *models.State) {
+			by := "operator-1"
+			state.Config.ModeChangedBy = &by
+		})
+		if _, err := Start(fixture.projectRoot, "more work", "operator-1"); err != nil {
+			t.Fatalf("Start() error = %v", err)
+		}
+		requireGoalReopenedByUndo(t, fixture.readState(t))
+	})
+
+	t.Run("operator start keeps a stop-closed sprint COMPLETED once planned work was added while stopped", func(t *testing.T) {
+		fixture := newEffectiveCompletionFixture(t, true)
+		installGoalCompleteStopTestSeams(t, time.Unix(1_700_000_008, 0).UTC(), operationID1)
+		fixture.mutateState(t, func(state *models.State) { state.Sprint.Scope.Planned = []string{} })
+		if _, err := StopForGoalCompletion(fixture.projectRoot, "goal complete"); err != nil {
+			t.Fatalf("StopForGoalCompletion() error = %v", err)
+		}
+		// proceed on the COMPLETED sprint appends its children to the planned scope while STOPPED.
+		fixture.mutateState(t, func(state *models.State) { state.Sprint.Scope.Planned = []string{"child-task"} })
+		if _, err := Start(fixture.projectRoot, "more work", "operator-1"); err != nil {
+			t.Fatalf("Start() error = %v", err)
+		}
+		state := fixture.readState(t)
+		if state.Config.Mode != models.SystemModeRunning || state.Goal.Status != models.GoalStatusInProgress ||
+			state.Sprint.Status != models.SprintStatusCompleted || state.Sprint.Timeline.Ended == nil {
+			t.Fatalf("mode=%s goal=%s sprint=%s ended=%v, want RUNNING, IN_PROGRESS goal, COMPLETED sprint left for auto-resume",
+				state.Config.Mode, state.Goal.Status, state.Sprint.Status, state.Sprint.Timeline.Ended)
+		}
+	})
+
+	t.Run("clean stop on a sprint with planned work completes only the goal", func(t *testing.T) {
+		fixture := newEffectiveCompletionFixture(t, true)
+		installGoalCompleteStopTestSeams(t, time.Unix(1_700_000_006, 0).UTC(), operationID1)
+
+		if _, err := StopForGoalCompletion(fixture.projectRoot, "goal complete"); err != nil {
+			t.Fatalf("StopForGoalCompletion() error = %v", err)
+		}
+		state := fixture.readState(t)
+		if state.Goal.Status != models.GoalStatusCompleted || state.Sprint.Status != models.SprintStatusInProgress || state.Sprint.Timeline.Ended != nil {
+			t.Fatalf("goal=%s sprint=%s ended=%v, want COMPLETED goal and untouched IN_PROGRESS sprint",
+				state.Goal.Status, state.Sprint.Status, state.Sprint.Timeline.Ended)
+		}
+	})
+
 	t.Run("generic stop rejects the reserved namespace", func(t *testing.T) {
 		validToken, err := encodeGoalCompleteStopToken(goalCompleteStopToken{
 			AnalysisKey: "global:1", Generation: 1, SourceCommit: "source-a", OperationID: operationID1,
@@ -505,6 +602,7 @@ func TestLinearizableGoalCompleteStop(t *testing.T) {
 	t.Run("mutation after a completed automatic stop reactivates running", func(t *testing.T) {
 		fixture := newEffectiveCompletionFixture(t, true)
 		installGoalCompleteStopTestSeams(t, time.Unix(1_700_000_004, 0).UTC(), operationID1)
+		fixture.mutateState(t, func(state *models.State) { state.Sprint.Scope.Planned = []string{} })
 		if _, err := StopForGoalCompletion(fixture.projectRoot, "goal complete"); err != nil {
 			t.Fatalf("StopForGoalCompletion() error = %v", err)
 		}
@@ -512,9 +610,11 @@ func TestLinearizableGoalCompleteStop(t *testing.T) {
 		if _, err := MergeWorktree(fixture.projectRoot, taskID, agentID); err != nil {
 			t.Fatalf("MergeWorktree() error = %v", err)
 		}
-		if state := fixture.readState(t); state.Config.Mode != models.SystemModeRunning {
+		state := fixture.readState(t)
+		if state.Config.Mode != models.SystemModeRunning {
 			t.Fatalf("post-completion mutation left mode %s", state.Config.Mode)
 		}
+		requireGoalReopenedByUndo(t, state)
 	})
 
 	t.Run("later mutation preserves an ordinary operator stop", func(t *testing.T) {
@@ -616,6 +716,15 @@ func TestLinearizableGoalCompleteStop(t *testing.T) {
 			t.Fatalf("stale post-check overwrote newer stop: mode=%s changed_by=%v want=%q", finalState.Config.Mode, finalState.Config.ModeChangedBy, secondToken)
 		}
 	})
+}
+
+func requireGoalReopenedByUndo(t *testing.T, state *models.State) {
+	t.Helper()
+	if state.Config.Mode != models.SystemModeRunning || state.Goal.Status != models.GoalStatusInProgress ||
+		state.Sprint.Status != models.SprintStatusInProgress || state.Sprint.Timeline.Ended != nil {
+		t.Fatalf("undone goal-complete stop: mode=%s goal=%s sprint=%s ended=%v, want RUNNING, IN_PROGRESS, IN_PROGRESS, nil",
+			state.Config.Mode, state.Goal.Status, state.Sprint.Status, state.Sprint.Timeline.Ended)
+	}
 }
 
 func installGoalCompleteStopTestSeams(t *testing.T, timestamp time.Time, operationIDs ...string) {
