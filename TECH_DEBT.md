@@ -1557,24 +1557,35 @@ a real fence gap if submit can return while the command still runs.
   then fix production (wait for the group) or the probe (bounded wait for
   teardown), whichever is the racing side.
 
-## Doctor checks presence, not content or every installed asset
+## Doctor checks presence, not content, of most installed files
 
 **What:** `doctor` (ADR-0248) checks that files and links exist and
-point where setup and init put them. It does not report: global files or
-index hooks that are present but stale (it runs `pairingindex.CheckInstalled`,
-not `CheckActivation`'s drift comparison); a prompt the user declined, which
-looks like a missing asset; bash-policy hooks; the Mistral prompt link and
-`config.toml` setting; the `.claudeignore` and `GUARDRAILS.md` templates.
+point where setup and init put them; it also compares provider
+hook scripts and system-prompt files with this release, the files
+`refresh-project` keeps. It does not report: global files or index hooks
+that are present but stale (it runs `pairingindex.CheckInstalled`, not
+`CheckActivation`'s drift comparison); other release-owned files init
+installs that are present but stale (the hook configs `.claude/settings.json`,
+`.codex/hooks.json`, `.codex/config.toml` and the Copilot hooks file, the
+OpenCode exec tool and result-budget plugin, the pi init gate); a prompt the
+user declined, which looks like a missing asset; bash-policy hooks; the
+Mistral prompt link and `config.toml` setting; the `.claudeignore` and
+`GUARDRAILS.md` templates.
 
 **Why deferred:** Drift needs the configuration each init used, which doctor
 does not hold for every repository, so a false "drifted" is likely; the
 orchestrator already repairs index-hook drift for MAS. Bash-policy hooks are
-owned by the external tool and opt-in. Mistral has no repo contract file. The templates are not functional.
+owned by the external tool and opt-in. Those other files are written by
+`init`, not kept by `refresh-project`, and the hook configs merge user
+entries, so there is no shared plan to compare through and "differs" would
+flag every user edit. Mistral has no repo contract file. The templates are not functional.
 
 **Payback trigger:**
 - A report of stale indexes from present-but-drifted hooks in a pairing repository.
 - A support case where a stale global file after an upgrade went unreported.
 - A support case where missing Mistral or bash-policy activation went unreported.
+- A support case where a stale hook config, OpenCode plugin or pi gate after
+  an upgrade went unreported, or `refresh-project` starting to refresh them.
 
 ## Doctor counts a contract link to a missing CORE.md as active
 

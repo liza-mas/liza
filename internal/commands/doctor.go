@@ -57,6 +57,11 @@ type DoctorOptions struct {
 	ContractProviders []string
 	// ProjectRoot enables the repository checks ("" = none).
 	ProjectRoot string
+	// WorkingTreeRoot is the root refresh-project refreshes: the working
+	// tree's own (git rev-parse --show-toplevel), which in a linked worktree
+	// is not ProjectRoot. The comparisons with refresh-project's plan run
+	// there ("" = ProjectRoot).
+	WorkingTreeRoot string
 	// Toolchain checks the tools of the configured toolchain profile.
 	Toolchain       bool
 	ToolchainRunner toolchain.Runner // nil = the real runner
@@ -112,7 +117,11 @@ func Doctor(opts DoctorOptions, report *jsonout.Report) error {
 		d.checkGlobalContract(provider)
 	}
 	if opts.ProjectRoot != "" {
-		d.checkRepo(opts.ProjectRoot, contractProviders)
+		workingTreeRoot := opts.WorkingTreeRoot
+		if workingTreeRoot == "" {
+			workingTreeRoot = opts.ProjectRoot
+		}
+		d.checkRepo(opts.ProjectRoot, workingTreeRoot, contractProviders)
 	}
 	return nil
 }
@@ -300,8 +309,9 @@ func (d doctorRun) checkGlobalContract(provider providers.Provider) {
 
 // checkRepo reports what init leaves in the repository for the providers it
 // activated: where each contract is active, the activation state, the
-// provider assets and the index lifecycle hooks.
-func (d doctorRun) checkRepo(projectRoot string, contractProviders []providers.Provider) {
+// provider assets and the index lifecycle hooks; and, in workingTreeRoot, the
+// files refresh-project would rewrite there.
+func (d doctorRun) checkRepo(projectRoot, workingTreeRoot string, contractProviders []providers.Provider) {
 	contractTarget := globalContractTarget(d.homeDir)
 	repoContract := false
 	for _, provider := range contractProviders {
@@ -314,8 +324,11 @@ func (d doctorRun) checkRepo(projectRoot string, contractProviders []providers.P
 	if repoContract {
 		d.report.Add(activationStateCheck(projectRoot))
 	}
-	for _, asset := range repoAssets(projectRoot, contractProviders) {
+	for _, asset := range repoAssets(projectRoot, workingTreeRoot, contractProviders) {
 		d.report.Add(asset)
+	}
+	for _, bundle := range systemPromptBundleChecks(workingTreeRoot) {
+		d.report.Add(bundle)
 	}
 	workspace := readWorkspaceState(projectRoot)
 	if workspace.mas {
@@ -396,41 +409,78 @@ func activationStateCheck(projectRoot string) jsonout.Check {
 }
 
 // repoAssets reports each file the providers' activation assets install, the
-// first provider declaring an asset owning its checks. Presence only: a
-// declined prompt and a failed write both leave a file missing.
-func repoAssets(projectRoot string, selected []providers.Provider) []jsonout.Check {
+// first provider declaring an asset owning its checks: missing (a declined
+// prompt and a failed write both leave a file missing), or present. Hook
+// scripts are also compared with this release's through refresh-project's own
+// plan for workingTreeRoot, so the two judge each file the same way:
+// one it would write differs from this release (or is missing), one
+// it would leave alone as a link to something else is customised, and a hook
+// config it cannot parse leaves its scripts unchecked. In a linked worktree, where refresh-project
+// refreshes the worktree and not projectRoot, those comparisons are separate
+// checks on the worktree's files. When the plan fails, the first named
+// provider declaring hook scripts owns that check; with none, no hook script
+// is compared and the failure is not reported.
+func repoAssets(projectRoot, workingTreeRoot string, selected []providers.Provider) []jsonout.Check {
 	assets := []struct {
 		declared func(providers.ActivationAssets) bool
 		files    func() ([]string, error)
+		hooks    bool // the files include hook scripts refresh-project refreshes
 	}{
 		{func(a providers.ActivationAssets) bool { return a.ClaudeSettings },
-			func() ([]string, error) { return embedded.ClaudeAssetPaths(projectRoot), nil }},
+			func() ([]string, error) { return embedded.ClaudeAssetPaths(projectRoot), nil }, true},
 		{func(a providers.ActivationAssets) bool { return a.CodexConfig || a.CodexHooks },
-			func() ([]string, error) { return embedded.CodexProjectAssetPaths(projectRoot), nil }},
+			func() ([]string, error) { return embedded.CodexProjectAssetPaths(projectRoot), nil }, true},
 		{func(a providers.ActivationAssets) bool { return a.CopilotHooks },
-			func() ([]string, error) { return embedded.CopilotProjectAssetPaths(projectRoot), nil }},
+			func() ([]string, error) { return embedded.CopilotProjectAssetPaths(projectRoot), nil }, true},
 		{func(a providers.ActivationAssets) bool { return a.OpenCodeExecTool },
-			func() ([]string, error) { return embedded.OpenCodeAssetPaths(projectRoot), nil }},
+			func() ([]string, error) { return embedded.OpenCodeAssetPaths(projectRoot), nil }, false},
 		{func(a providers.ActivationAssets) bool { return a.PiExtension },
 			func() ([]string, error) {
 				path, err := embedded.PiInitGatePath()
 				return []string{path}, err
-			}},
+			}, false},
 	}
 	var checks []jsonout.Check
 	fix := fmt.Sprintf("re-run %s", brand.Command("init"))
+	refresh := brand.Command("refresh-project")
+	plan, planErr := embedded.PlanHookRefresh(workingTreeRoot)
+	// inTree spells a project file as the plan does: under workingTreeRoot, so
+	// a project root spelled another way (a link, another case) still matches.
+	inTree := func(file string) string {
+		rel, err := filepath.Rel(projectRoot, file)
+		if err != nil || !filepath.IsLocal(rel) {
+			return file // not a project file (the pi init gate)
+		}
+		return filepath.Join(workingTreeRoot, rel)
+	}
+	sameTree := sameDirectory(projectRoot, workingTreeRoot)
 	for _, asset := range assets {
 		index := slices.IndexFunc(selected, func(p providers.Provider) bool { return asset.declared(p.Setup.ActivationAssets) })
 		if index < 0 {
 			continue
 		}
 		owner := selected[index].ID
+		if asset.hooks && planErr != nil {
+			checks = append(checks, doctorRepoAssetCheck.Check(jsonout.CheckFailed, owner, "",
+				fmt.Sprintf("cannot compare the hook scripts in %s with this release: %v", workingTreeRoot, planErr),
+				fmt.Sprintf("resolve the error, then run %s there", refresh)))
+			planErr = nil // reported once
+		}
 		files, err := asset.files()
 		if err != nil {
 			checks = append(checks, doctorRepoAssetCheck.Check(jsonout.CheckFailed, owner, "", err.Error(), fix))
 			continue
 		}
 		for _, file := range files {
+			// What refresh-project would do with a script comes first: a link
+			// may dangle, and a script it would write may be missing, which it
+			// repairs without init.
+			if sameTree {
+				if check, ok := comparePlannedScript(plan, owner, inTree(file), file); ok {
+					checks = append(checks, check)
+					continue
+				}
+			}
 			info, err := os.Stat(file)
 			switch {
 			case os.IsNotExist(err):
@@ -443,6 +493,80 @@ func repoAssets(projectRoot string, selected []providers.Provider) []jsonout.Che
 				checks = append(checks, doctorRepoAssetCheck.Check(jsonout.CheckOK, owner, file, fmt.Sprintf("%s is installed", file), ""))
 			}
 		}
+		if sameTree {
+			continue
+		}
+		for _, file := range files {
+			if worktreeFile := inTree(file); worktreeFile != file {
+				if check, ok := comparePlannedScript(plan, owner, worktreeFile, worktreeFile); ok {
+					checks = append(checks, check)
+				}
+			}
+		}
+	}
+	return checks
+}
+
+// comparePlannedScript reports file as refresh-project's plan judges it, when the plan
+// would act on it or reports it; the check names path.
+func comparePlannedScript(plan embedded.HookRefreshReport, owner, file, path string) (jsonout.Check, bool) {
+	refresh := brand.Command("refresh-project")
+	switch {
+	case slices.Contains(plan.MalformedConfigs, file):
+		return doctorRepoAssetCheck.Check(jsonout.CheckFailed, owner, path,
+			fmt.Sprintf("cannot parse %s (not valid JSON, or not a regular file); its hook scripts are not compared with this release", path),
+			fmt.Sprintf("make %s a regular file holding valid JSON, then run %s", path, refresh)), true
+	case slices.Contains(plan.Refreshed, file):
+		if _, err := os.Lstat(file); os.IsNotExist(err) {
+			return doctorRepoAssetCheck.Check(jsonout.CheckMissing, owner, path,
+				fmt.Sprintf("%s is missing", path), fmt.Sprintf("run %s", refresh)), true
+		}
+		return doctorRepoAssetCheck.Check(jsonout.CheckFailed, owner, path,
+			fmt.Sprintf("%s differs from this release", path),
+			fmt.Sprintf("run %s; to keep your edits, copy %s aside first", refresh, path)), true
+	case slices.Contains(plan.Pending, file):
+		return doctorRepoAssetCheck.Check(jsonout.CheckFailed, owner, path,
+			fmt.Sprintf("%s is a link to a script that differs from this release", path),
+			fmt.Sprintf("run %s", refresh)), true
+	case slices.Contains(plan.Skipped, file):
+		return doctorRepoAssetCheck.Check(jsonout.CheckFailed, owner, path,
+			fmt.Sprintf("%s is a link, not a regular file, or in a linked directory, and what it leads to differs from this release", path),
+			fmt.Sprintf("replace %s, or the linked directory it sits in, with a regular copy, or update what it leads to, then run %s", path, refresh)), true
+	}
+	return jsonout.Check{}, false
+}
+
+// sameDirectory reports whether a and b name the same directory, links
+// resolved; when either cannot be read, whether the cleaned paths are equal.
+func sameDirectory(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	if errA != nil || errB != nil {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	return os.SameFile(infoA, infoB)
+}
+
+// systemPromptBundleChecks reports, when system-prompt mode is enabled, each
+// file refresh-project rebuilds and whether it is out of date with the
+// contracts and project files it is built from.
+func systemPromptBundleChecks(projectRoot string) []jsonout.Check {
+	refresh := brand.Command("refresh-project")
+	files, err := embedded.CheckSystemPromptBundles(projectRoot)
+	if err != nil {
+		return []jsonout.Check{doctorRepoAssetCheck.Check(jsonout.CheckFailed, "", embedded.SystemPromptMarkerPath(projectRoot),
+			fmt.Sprintf("cannot compare the system-prompt files with this release: %v", err),
+			fmt.Sprintf("resolve the error, then run %s", refresh))}
+	}
+	var checks []jsonout.Check
+	for _, file := range files {
+		if file.Current {
+			checks = append(checks, doctorRepoAssetCheck.Check(jsonout.CheckOK, "", file.Path, fmt.Sprintf("%s is up to date", file.Path), ""))
+			continue
+		}
+		checks = append(checks, doctorRepoAssetCheck.Check(jsonout.CheckFailed, "", file.Path,
+			fmt.Sprintf("%s is out of date with the contracts and project files it is built from", file.Path),
+			fmt.Sprintf("run %s", refresh)))
 	}
 	return checks
 }

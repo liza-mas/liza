@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/commands"
+	"github.com/liza-mas/liza/internal/gitenv"
 	"github.com/liza-mas/liza/internal/jsonout"
 	"github.com/liza-mas/liza/internal/paths"
 	"github.com/spf13/cobra"
@@ -24,7 +26,10 @@ provider set up, the provider catalog cache, and the tools of the configured
 toolchain profile. --provider adds that provider's skill links and its global
 contract; the contract of a provider not named is never checked. --repo adds
 the current repository: where each named provider's contract is active, the
-activation state, the provider settings and hooks, and the index hooks.
+activation state, the provider settings and hooks, and the index hooks. The
+hook scripts and system-prompt files of the working tree (in a linked worktree,
+the worktree) are also compared with what refresh-project would write there:
+one it would rewrite is reported as differing from this release.
 
 Exit code 0 when every check is ok, 4 when any check is not, 1 when the checks
 cannot run.`, brand.NameTitle, brand.GlobalDirName),
@@ -43,6 +48,10 @@ cannot run.`, brand.NameTitle, brand.GlobalDirName),
 					return fmt.Errorf("--repo needs a git repository: %w", err)
 				}
 				opts.ProjectRoot = lizaPaths.ProjectRoot()
+				// refresh-project's root: in a linked worktree, the worktree.
+				if toplevel, err := gitenv.Output(".", "rev-parse", "--show-toplevel"); err == nil {
+					opts.WorkingTreeRoot = strings.TrimSpace(string(toplevel))
+				}
 			}
 			if err := commands.Doctor(opts, report); err != nil {
 				return err

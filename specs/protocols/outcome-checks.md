@@ -64,7 +64,7 @@ check, never a `warnings` string. Exit codes 2, 3 and 42 keep their meanings
 | `toolchain configure --project --agents` | The activation's `init` checks, under `result.checks` beside the configuration; exit 4 when degraded |
 | `toolchain doctor` | `toolchain.<tool-id>` per tool, all `warn`. Report-only: it keeps exit 0, because manual-only tools are never `ok` by design |
 | `doctor` | `doctor.*` and `toolchain.<tool-id>` checks of the end state `setup` and `init` leave ([Doctor](#doctor)); exit 0, 4 or 1 like `init` |
-| `refresh-project` | `refresh.asset` per release-owned project file: `ok` per file written (a missing `INVARIANTS.md` is created, an existing one never written), `failed` per hook script it did not write because it, or a directory above it in the project, is a link or not regular, unless what it leads to is already this release's script, or per hook config it cannot parse; `guardrails.invariant-pointer` (`manual`) as for `init`. In a repository `init` never prepared, no checks and exit 0. A hard failure's `error.message` names the path and the filesystem error, `INVARIANTS.md` included |
+| `refresh-project` | `refresh.asset` per release-owned project file: `ok` per file written (a missing `INVARIANTS.md` is created, an existing one never written), `failed` per hook script it did not write because it, or a directory above it in the project, is a link or not regular, unless what it leads to is already this release's script, or per hook config it cannot parse (one that is not a regular file, a FIFO or a device, is never read and counts as one; the other providers' hook sets are still refreshed); `guardrails.invariant-pointer` (`manual`) as for `init`. In a repository `init` never prepared, no checks and exit 0. A hard failure's `error.message` names the path and the filesystem error, `INVARIANTS.md` included |
 
 In-process callers read the same report through the optional `Report` field
 of the init and setup params.
@@ -106,16 +106,20 @@ placement, repair or the Semble model query (which writes a temporary fixture).
 | `doctor.global-contract` | `--provider` | the global contract location: `missing` when absent for a global-first provider (ok for a repo-first one), `failed` when occupied by a file or another link, or when it cannot be resolved | `warn` |
 | `doctor.repo-contract` | `--provider` and `--repo` | a named provider with a repo contract file: active at the repo file, local fallback or global location, else `missing` | `warn` |
 | `doctor.activation-state` | same | the provider activation state in the git directory: `missing`, or `failed` when untrusted | `warn` |
-| `doctor.repo-asset` | same | each file a named provider's assets install (Claude settings and hooks, Codex config, hooks.json and hook scripts, Copilot hooks file and scripts, OpenCode exec tool and plugin, pi init gate) | `warn` |
+| `doctor.repo-asset` | same; and `--repo` when system-prompt mode is enabled | each file a named provider's assets install (Claude settings and hooks, Codex config, hooks.json and hook scripts, Copilot hooks file and scripts, OpenCode exec tool and plugin, pi init gate): `missing`, or `failed` when not a regular file. A hook script `refresh-project` would rewrite is `failed`, "differs from this release", with `refresh-project` as the fix; one it would leave alone as a link to something else is `failed` too, and so is a link to another provider's copy it would rewrite (fixed by `refresh-project`); a hook config it cannot parse, or that is not a regular file, is `failed`. When that plan cannot be made, one `failed` check, owned by the first named provider declaring hook scripts, names the error; a run naming no such provider has none. With system-prompt mode, each mode file and the marker: `failed` when `refresh-project` would rebuild it | `warn` |
 | `doctor.workspace-state` | `--repo`, in a MAS workspace (MAS init's frozen `pipeline.yaml` or `models.yaml` is in the runtime directory; a pairing repository's runtime directory alone does not count) | `state.yaml`: `missing`, or `failed` when it cannot be read | `warn` |
 | `doctor.index-hooks` | `--repo`, when the index plan the matching init uses is active (a MAS workspace without a readable state has no known plan and is not checked) | the index script, dispatcher and managed lifecycle hooks: `missing` names the first absent file | `warn` |
 
-Checks are of presence and link targets, not content: a stale file or hook
-set, and a prompt the user declined, both look installed or missing as they
-are. Doctor writes no file itself; the toolchain probes run the user's
-installed tools with `--version` and `--help`. A new `setup` or `init` step
-that installs something adds its check here in the same change, reading its
-path through the function the writer uses. User-owned templates `init` creates
+Checks are of presence and link targets, not content, except the files
+`refresh-project` keeps (hook scripts and system-prompt files): those are
+compared through `refresh-project`'s own plan, in the working tree it
+refreshes (in a linked worktree, the worktree, not the main checkout), so the
+two judge each file the same way. Any other stale file, and a prompt the user
+declined, look installed or missing as they are. Doctor writes no file itself;
+the toolchain probes run the user's installed tools with `--version` and
+`--help`. A new `setup` or `init` step that installs something adds its check
+here in the same change, reading its path through the function the writer
+uses. User-owned templates `init` creates
 only when missing (`GUARDRAILS.md`, `INVARIANTS.md`) are not checked: the user
 may delete or move them.
 

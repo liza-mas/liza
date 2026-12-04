@@ -3,6 +3,7 @@ package embedded
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -123,20 +124,29 @@ func linkedScriptCurrent(path string, want []byte) bool {
 	return err == nil && scriptCurrent(info, content, want)
 }
 
-// HookRefreshReport describes what RefreshInstalledHooks did.
+// HookRefreshReport describes what RefreshInstalledHooks did, or what
+// PlanHookRefresh found it would do.
 type HookRefreshReport struct {
 	// Installed reports whether any hook set was found installed by init.
 	Installed bool
-	// Refreshed lists the hook scripts written: added, or rewritten because
-	// their content or mode (not on Windows) differed from this binary's.
+	// Refreshed lists the hook scripts written (by PlanHookRefresh: to be
+	// written): added, or rewritten because their content or mode (not on
+	// Windows) differed from this binary's.
 	Refreshed []string
 	// Skipped lists managed script paths not written because they, or a
 	// directory above them in the project, are not regular (a symlink to a
 	// user script or to a shared hooks directory, for instance), and what
 	// they lead to differs from this binary's script or is missing.
 	Skipped []string
-	// MalformedConfigs lists hook configs that could not be parsed; their hook
-	// set is treated as not installed.
+	// Pending (PlanHookRefresh only) lists linked scripts out of date now that
+	// the refresh brings up to date by writing what they lead to (a link to
+	// another provider's copy, for instance); RefreshInstalledHooks reports
+	// them in neither list.
+	Pending []string
+	// MalformedConfigs lists hook configs that could not be parsed, or that
+	// are not regular files and so are never read (a FIFO or a device); their
+	// hook set is treated as not installed and the other sets are still
+	// refreshed.
 	MalformedConfigs []string
 }
 
@@ -220,10 +230,18 @@ func walkJSONStrings(value any, visit func(string)) {
 // with a command init generates. A config that cannot be read or parsed
 // reports false; it is an error, or recorded in report, only when it sits
 // beside an asset of ours, since the command runs in every repository and a
-// user's own broken settings are not ours to report.
+// user's own broken settings are not ours to report. A config that is not a
+// regular file is recorded as one that cannot be parsed, as a read of it once
+// was, so it does not stop the other sets.
 func (s installedHookSet) installed(report *HookRefreshReport) (bool, error) {
-	data, err := os.ReadFile(s.config)
+	data, err := readRegularFile(s.config)
 	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if errors.Is(err, errNotRegularFile) {
+		if s.ownedAssetPresent() {
+			report.MalformedConfigs = append(report.MalformedConfigs, s.config)
+		}
 		return false, nil
 	}
 	if err != nil {
@@ -253,14 +271,29 @@ func (s installedHookSet) installed(report *HookRefreshReport) (bool, error) {
 // is never written: it is reported unless what it leads to is already this
 // binary's script.
 func RefreshInstalledHooks(projectRoot string) (HookRefreshReport, error) {
+	return refreshInstalledHooks(projectRoot, true)
+}
+
+// PlanHookRefresh reports what RefreshInstalledHooks would do, writing
+// nothing: Refreshed lists the scripts it would write, Skipped the linked
+// ones it would leave out of date and Pending the linked ones its writes
+// bring up to date. doctor reports from it, so the two judge each
+// script the same way.
+func PlanHookRefresh(projectRoot string) (HookRefreshReport, error) {
+	return refreshInstalledHooks(projectRoot, false)
+}
+
+func refreshInstalledHooks(projectRoot string, write bool) (HookRefreshReport, error) {
 	var report HookRefreshReport
 	// Linked scripts are judged once every regular script is written, so a
-	// link to a copy this run refreshed is not reported.
+	// link to a copy this run refreshed is not reported. A plan judges them
+	// as they will be then, from what it would write (plannedScript).
 	type linkedScript struct {
 		path string
 		want []byte
 	}
 	var linked []linkedScript
+	var planned []plannedScript
 	sets, err := projectHookSets(projectRoot)
 	if err != nil {
 		return report, err
@@ -294,17 +327,154 @@ func RefreshInstalledHooks(projectRoot string) (HookRefreshReport, error) {
 					continue
 				}
 			}
-			// Atomic: running sessions execute these scripts.
-			if err := writeFileAtomicMode(path, want, 0o755); err != nil {
-				return report, fmt.Errorf("write %s: %w", path, err)
+			if write {
+				// Atomic: running sessions execute these scripts.
+				if err := writeFileAtomicMode(path, want, 0o755); err != nil {
+					return report, fmt.Errorf("write %s: %w", path, err)
+				}
+			} else {
+				planned = append(planned, plannedScript{path, want})
 			}
 			report.Refreshed = append(report.Refreshed, path)
 		}
 	}
 	for _, script := range linked {
-		if !linkedScriptCurrent(script.path, script.want) {
+		current := linkedScriptCurrent(script.path, script.want)
+		if target, ok := plannedTarget(script.path, planned); ok {
+			// It will hold what the plan writes there, executable.
+			if bytes.Equal(target.want, script.want) {
+				if !current {
+					report.Pending = append(report.Pending, script.path)
+				}
+				continue
+			}
+			current = false
+		}
+		if !current {
 			report.Skipped = append(report.Skipped, script.path)
 		}
 	}
 	return report, nil
+}
+
+// plannedScript is a script a hook refresh plan would write and the bytes it
+// would hold.
+type plannedScript struct {
+	path string
+	want []byte
+}
+
+// plannedTarget returns the planned script a link at path leads to: the one
+// whose directory entry the link reaches. The write replaces that entry, so
+// a hard link of it elsewhere keeps the old bytes and is not a match.
+func plannedTarget(path string, planned []plannedScript) (plannedScript, bool) {
+	link, err := landingOf(path)
+	if err != nil {
+		return plannedScript{}, false
+	}
+	for _, script := range planned {
+		if target, err := landingOf(script.path); err == nil && link.same(target) {
+			return script, true
+		}
+	}
+	return plannedScript{}, false
+}
+
+// landing is the directory entry a write through a path lands on: the
+// deepest existing directory on the way (a write creates the rest), the
+// names below it, and the file there when there is one.
+type landing struct {
+	anchor os.FileInfo
+	rest   []string
+	file   os.FileInfo
+}
+
+// landingOf follows every link on path, a dangling last one too, to the
+// entry a write would land on.
+func landingOf(path string) (landing, error) {
+follow:
+	for range 32 {
+		info, err := os.Lstat(path)
+		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+			if path, err = linkTarget(path); err != nil {
+				return landing{}, err
+			}
+			continue
+		}
+		var l landing
+		if err == nil {
+			l.file, _ = os.Stat(path)
+		}
+		dir, rest := filepath.Dir(path), []string{filepath.Base(path)}
+		for {
+			if anchor, err := os.Stat(dir); err == nil {
+				l.anchor, l.rest = anchor, rest
+				return l, nil
+			}
+			if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeSymlink != 0 {
+				// A directory link whose target a write would create (a hooks
+				// directory linked to another provider's missing one).
+				target, err := linkTarget(dir)
+				if err != nil {
+					return landing{}, err
+				}
+				path = filepath.Join(append([]string{target}, rest...)...)
+				continue follow
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				return landing{}, fmt.Errorf("no directory above %s", path)
+			}
+			rest = append([]string{filepath.Base(dir)}, rest...)
+			dir = parent
+		}
+	}
+	return landing{}, fmt.Errorf("%s: too many links", path)
+}
+
+// linkTarget returns where the link at path points, a relative target taken
+// from the link's real directory, not its spelling.
+func linkTarget(path string) (string, error) {
+	target, err := os.Readlink(path)
+	if err != nil || filepath.IsAbs(target) {
+		return target, err
+	}
+	dir := filepath.Dir(path)
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	return filepath.Join(dir, target), nil
+}
+
+// same reports whether a and b are the same entry: the same directory and
+// names below it, or (a case-insensitive file system) another spelling of the
+// same existing file in that directory.
+func (a landing) same(b landing) bool {
+	if !os.SameFile(a.anchor, b.anchor) || len(a.rest) != len(b.rest) {
+		return false
+	}
+	if slices.Equal(a.rest, b.rest) {
+		return true
+	}
+	return a.file != nil && b.file != nil && os.SameFile(a.file, b.file)
+}
+
+// errNotRegularFile is readRegularFile's refusal to read a path.
+var errNotRegularFile = errors.New("not a regular file")
+
+// readRegularFile reads path, followed through its links, unless it is a
+// directory or something a read can block on or that holds no file content
+// (a FIFO, socket or device), so doctor never hangs. A file Windows
+// marks irregular for a reparse point that is not a link (OneDrive, a
+// compressed file) is read as before. A missing file keeps its
+// os.IsNotExist error.
+func readRegularFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode()&(os.ModeDir|os.ModeNamedPipe|os.ModeSocket|os.ModeDevice|os.ModeCharDevice) != 0 {
+		return nil, fmt.Errorf("%s is %w", path, errNotRegularFile)
+	}
+	return os.ReadFile(path)
 }

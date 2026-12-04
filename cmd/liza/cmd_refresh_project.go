@@ -74,9 +74,9 @@ func runRefreshProject(cmd *cobra.Command, report *jsonout.Report) error {
 
 	hooks, err := embedded.RefreshInstalledHooks(projectRoot)
 	for _, path := range hooks.MalformedConfigs {
-		message := fmt.Sprintf("cannot parse %s; its hook scripts were not refreshed", path)
+		message := fmt.Sprintf("cannot parse %s (not valid JSON, or not a regular file); its hook scripts were not refreshed", path)
 		fmt.Fprintf(errOut, "Warning: %s\n", message)
-		report.Add(refreshAssetCheck.Check(jsonout.CheckFailed, "", path, message, fmt.Sprintf("repair the JSON in %s, then %s", path, retry)))
+		report.Add(refreshAssetCheck.Check(jsonout.CheckFailed, "", path, message, fmt.Sprintf("make %s a regular file holding valid JSON, then %s", path, retry)))
 	}
 	for _, path := range hooks.Skipped {
 		message := fmt.Sprintf("left %s alone: it is a link, not a regular file, or in a linked directory, and what it leads to is not this release's script", path)

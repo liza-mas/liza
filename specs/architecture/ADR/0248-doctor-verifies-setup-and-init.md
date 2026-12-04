@@ -45,6 +45,13 @@ change the machine it inspects.
   uses.
 - Presence, not content: a hook set or global file that is present but stale,
   and a prompt the user declined, are not told apart from a correct install.
+  **Amended 2026-11-30:** in `doctor --repo`, provider hook scripts
+  and, with system-prompt mode enabled, its mode files and marker are compared
+  with this release through `refresh-project`'s own plan, run on the working
+  tree `refresh-project` refreshes; a file it would rewrite or leave alone as a
+  customised link, or a link to a copy it would rewrite, is a failed
+  `doctor.repo-asset` check. Index hooks, global files and the other files
+  init installs stay presence-only (`TECH_DEBT.md`).
 - Doctor statuses repeat `setup.*`, `init.*` and `contract.placement` step
   checks for the same paths only when both are run; nothing merges them.
 

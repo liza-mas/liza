@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/embedded"
 	"github.com/liza-mas/liza/internal/jsonout"
 	"github.com/liza-mas/liza/internal/pairingindex"
@@ -558,13 +559,232 @@ func TestDoctorNoWorkspaceStateCheckForPairingRuntimeDir(t *testing.T) {
 	f := newDoctorInit(t)
 	// Pairing repositories have a runtime directory too (system prompt mode,
 	// for instance), without MAS init's frozen pipeline or models file.
-	writeUserFile(t, filepath.Join(paths.New(f.project).LizaDir(), "system-prompt-mode.json"), "{}\n")
+	if _, err := embedded.EnableSystemPromptMode(f.project, false); err != nil {
+		t.Fatal(err)
+	}
 	report := f.doctor(t, f.fullOptions())
 	if slices.Contains(checkIDs(report), "doctor.workspace-state") {
 		t.Fatal("pairing repository got a workspace-state check")
 	}
 	if notOK := report.NotOK(); len(notOK) != 0 {
 		t.Fatalf("pairing repository with a runtime directory: %v", notOK)
+	}
+}
+
+// TestDoctorRepoAssetComparesHookScriptsUnderAnotherSpellingOfTheProject
+// covers this: the project root doctor gets and the working tree
+// refresh-project plans for can name the same checkout differently (here
+// through a link); an outdated script is still reported, under the project
+// root's spelling.
+func TestDoctorRepoAssetComparesHookScriptsUnderAnotherSpellingOfTheProject(t *testing.T) {
+	f := newDoctorInit(t)
+	alias := filepath.Join(t.TempDir(), "project-link")
+	if err := os.Symlink(f.project, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	outdated := filepath.Join(f.project, ".claude", "hooks", "git-guard.sh")
+	if err := os.WriteFile(outdated, []byte("#!/bin/bash\n# git-guard from an older release\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts := f.fullOptions()
+	opts.ProjectRoot, opts.WorkingTreeRoot = alias, f.project
+
+	report := f.doctor(t, opts)
+
+	check := findCheck(t, report, "doctor.repo-asset", filepath.Join(alias, ".claude", "hooks", "git-guard.sh"))
+	if check.Status != jsonout.CheckFailed || !strings.Contains(check.Message, "differs from this release") {
+		t.Fatalf("outdated script under the linked project root = %+v, want failed", check)
+	}
+}
+
+// TestDoctorRepoAssetComparesHookScriptsWithThisRelease covers this: a hook
+// script refresh-project would rewrite, one it would leave alone as a link to
+// a customised script, and a hook config it cannot parse are each a failed
+// doctor.repo-asset check, and after refresh-project doctor agrees again.
+func TestDoctorRepoAssetComparesHookScriptsWithThisRelease(t *testing.T) {
+	f := newDoctorInit(t)
+	hooks := filepath.Join(f.project, ".claude", "hooks")
+	outdated := filepath.Join(hooks, "git-guard.sh")
+	if err := os.WriteFile(outdated, []byte("#!/bin/bash\n# git-guard from an older release\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(hooks, "rtk-guard.sh")
+	mine := filepath.Join(f.project, "my-rtk-guard.sh")
+	writeUserFile(t, mine, "#!/bin/bash\n# mine\n")
+	if err := os.Remove(linked); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mine, linked); err != nil {
+		t.Fatal(err)
+	}
+
+	report := f.doctor(t, f.fullOptions())
+
+	check := findCheck(t, report, "doctor.repo-asset", outdated)
+	if check.Status != jsonout.CheckFailed || check.Severity != jsonout.SeverityWarn || check.Provider != "claude" ||
+		!strings.Contains(check.Message, "differs from this release") || !strings.Contains(check.Fix, "refresh-project") {
+		t.Fatalf("outdated script = %+v, want failed warn naming refresh-project", check)
+	}
+	check = findCheck(t, report, "doctor.repo-asset", linked)
+	if check.Status != jsonout.CheckFailed || !strings.Contains(check.Message, "is a link") {
+		t.Fatalf("linked customised script = %+v, want failed", check)
+	}
+	if !report.Degraded() {
+		t.Fatal("an outdated hook script leaves the run clean")
+	}
+
+	// AND once refresh-project ran, only the link it leaves alone is reported
+	refreshed, err := embedded.RefreshInstalledHooks(f.project)
+	if err != nil || !slices.Equal(refreshed.Refreshed, []string{outdated}) {
+		t.Fatalf("refresh-project refreshed %v err=%v", refreshed.Refreshed, err)
+	}
+	report = f.doctor(t, f.fullOptions())
+	if notOK := report.NotOK(); len(notOK) != 1 || notOK[0].Path != linked {
+		t.Fatalf("after refresh-project: %v, want only %s", notOK, linked)
+	}
+
+	// AND a link to a user script that no longer exists is reported as the
+	// link refresh-project leaves alone, not as missing (init cannot fix it)
+	dangling := filepath.Join(hooks, "worktree-path-guard.sh")
+	if err := os.Remove(dangling); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(f.project, "moved-away.sh"), dangling); err != nil {
+		t.Fatal(err)
+	}
+	check = findCheck(t, f.doctor(t, f.fullOptions()), "doctor.repo-asset", dangling)
+	if check.Status != jsonout.CheckFailed || !strings.Contains(check.Message, "is a link") || strings.Contains(check.Fix, "init") {
+		t.Fatalf("dangling link = %+v, want failed naming the link, not init", check)
+	}
+	// AND a script refresh-project would create is missing, fixed by it
+	missing := filepath.Join(hooks, "session-context.sh")
+	if err := os.Remove(missing); err != nil {
+		t.Fatal(err)
+	}
+	check = findCheck(t, f.doctor(t, f.fullOptions()), "doctor.repo-asset", missing)
+	if check.Status != jsonout.CheckMissing || !strings.Contains(check.Fix, "refresh-project") {
+		t.Fatalf("missing script = %+v, want missing fixed by refresh-project", check)
+	}
+
+	// AND a hook config it cannot parse is reported, not its scripts compared
+	settings := paths.New(f.project).ClaudeSettingsPath()
+	writeUserFile(t, settings, "{ not json\n")
+	check = findCheck(t, f.doctor(t, f.fullOptions()), "doctor.repo-asset", settings)
+	if check.Status != jsonout.CheckFailed || !strings.Contains(check.Message, "cannot parse") {
+		t.Fatalf("malformed settings = %+v, want failed", check)
+	}
+}
+
+// TestDoctorRepoAssetReportsAFailedPlanOnlyForAProviderWithHookScripts: when
+// refresh-project's plan fails (here on an unreadable Claude config beside our
+// scripts), the failure is a check of the first named provider that declares
+// hook scripts, and a run naming none reports nothing about it.
+func TestDoctorRepoAssetReportsAFailedPlanOnlyForAProviderWithHookScripts(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any file")
+	}
+	root := t.TempDir()
+	if err := embedded.WriteClaudeSettingsWithOptions(root, nil, embedded.ConfirmOptions{AutoConfirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	settings := paths.New(root).ClaudeSettingsPath()
+	if err := os.Chmod(settings, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(settings, 0o644) })
+	if _, err := embedded.PlanHookRefresh(root); err == nil {
+		t.Skip("the unreadable config did not fail the plan on this platform")
+	}
+	provider := func(id string, assets providers.ActivationAssets) providers.Provider {
+		return providers.Provider{ID: id, Setup: providers.Setup{ActivationAssets: assets}}
+	}
+	planChecks := func(selected ...providers.Provider) []jsonout.Check {
+		var found []jsonout.Check
+		for _, check := range repoAssets(root, root, selected) {
+			if strings.Contains(check.Message, "cannot compare the hook scripts") {
+				found = append(found, check)
+			}
+		}
+		return found
+	}
+
+	if found := planChecks(provider("opencode", providers.ActivationAssets{OpenCodeExecTool: true})); len(found) != 0 {
+		t.Fatalf("a provider without hook scripts got the plan failure: %+v", found)
+	}
+	found := planChecks(
+		provider("opencode", providers.ActivationAssets{OpenCodeExecTool: true}),
+		provider("claude", providers.ActivationAssets{ClaudeSettings: true}),
+		provider("copilot", providers.ActivationAssets{CopilotHooks: true}),
+	)
+	if len(found) != 1 || found[0].Provider != "claude" || found[0].Status != jsonout.CheckFailed {
+		t.Fatalf("plan failure checks = %+v, want one failed check owned by claude", found)
+	}
+}
+
+// TestDoctorRepoAssetReportsOutOfDateSystemPromptFiles covers this: with
+// system-prompt mode enabled, a mode file refresh-project would rebuild is a
+// failed doctor.repo-asset check until it ran.
+func TestDoctorRepoAssetReportsOutOfDateSystemPromptFiles(t *testing.T) {
+	f := newDoctorInit(t)
+	if _, err := embedded.EnableSystemPromptMode(f.project, false); err != nil {
+		t.Fatal(err)
+	}
+	modeFile := embedded.SystemPromptFilePath(f.project, embedded.SystemPromptModes[0])
+	if check := findCheck(t, f.doctor(t, f.fullOptions()), "doctor.repo-asset", modeFile); check.Status != jsonout.CheckOK {
+		t.Fatalf("freshly built mode file = %+v, want ok", check)
+	}
+	writeUserFile(t, modeFile, "contracts from an older release\n")
+
+	check := findCheck(t, f.doctor(t, f.fullOptions()), "doctor.repo-asset", modeFile)
+	if check.Status != jsonout.CheckFailed || check.Severity != jsonout.SeverityWarn || !strings.Contains(check.Fix, "refresh-project") {
+		t.Fatalf("out-of-date mode file = %+v, want failed naming refresh-project", check)
+	}
+
+	if _, err := embedded.RebuildSystemPromptBundles(f.project); err != nil {
+		t.Fatal(err)
+	}
+	if notOK := f.doctor(t, f.fullOptions()).NotOK(); len(notOK) != 0 {
+		t.Fatalf("after refresh-project: %v", notOK)
+	}
+}
+
+// A provider's hooks directory linked to another provider's copy runs that
+// copy's scripts: doctor for that provider alone (as the launch doctor runs
+// it) reports a stale one there, which refresh-project fixes by refreshing
+// the copy.
+func TestDoctorRepoAssetReportsAScriptLinkedToAnotherProvidersStaleCopy(t *testing.T) {
+	f := newDoctorSetup(t)
+	f.project = setupGitRepo(t)
+	t.Chdir(f.project)
+	if err := InitPairingCommand(InitPairingParams{Agents: []string{"claude", "codex"}, Stdin: strings.NewReader(""), AutoConfirm: true}); err != nil {
+		t.Fatalf("init: %v", err)
+	}
+	codexHooks := filepath.Join(f.project, ".codex", "hooks")
+	if err := os.RemoveAll(codexHooks); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", ".claude", "hooks"), codexHooks); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(f.project, ".claude", "hooks", "git-guard.sh"), []byte("#!/bin/bash\n# git-guard from an older release\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts := f.fullOptions()
+	opts.SkillProviders, opts.ContractProviders = []string{"codex"}, []string{"codex"}
+
+	linked := filepath.Join(codexHooks, "git-guard.sh")
+	check := findCheck(t, f.doctor(t, opts), "doctor.repo-asset", linked)
+	if check.Status != jsonout.CheckFailed || !strings.Contains(check.Message, "differs from this release") ||
+		check.Fix != "run "+brand.Command("refresh-project") {
+		t.Fatalf("script linked to a stale copy = %+v, want failed, fixed by refresh-project", check)
+	}
+
+	// AND refresh-project clears it
+	if _, err := embedded.RefreshInstalledHooks(f.project); err != nil {
+		t.Fatal(err)
+	}
+	if check := findCheck(t, f.doctor(t, opts), "doctor.repo-asset", linked); check.Status != jsonout.CheckOK {
+		t.Fatalf("after refresh-project: %+v, want ok", check)
 	}
 }
 

@@ -132,7 +132,7 @@ func BuildSystemPrompt(projectRoot, mode string) ([]byte, map[string]string, err
 		if part.global {
 			path = filepath.Join(globalDir, part.name)
 		}
-		content, err := os.ReadFile(path)
+		content, err := readRegularFile(path)
 		if err != nil {
 			if !part.global && os.IsNotExist(err) {
 				continue
@@ -332,27 +332,13 @@ func RebuildSystemPromptBundles(projectRoot string) ([]string, error) {
 	if marker, err := readSystemPromptMarker(projectRoot); err != nil || marker == nil {
 		return nil, err
 	}
-	contents, marker, err := buildSystemPromptBundles(projectRoot)
+	targets, err := systemPromptBundleTargets(projectRoot)
 	if err != nil {
 		return nil, err
 	}
-	markerContent, err := marshalSystemPromptMarker(marker)
-	if err != nil {
-		return nil, err
-	}
-	type target struct {
-		path    string
-		content []byte
-	}
-	// Mode files first, marker last: the marker records what the files hold.
-	var targets []target
-	for _, mode := range SystemPromptModes {
-		targets = append(targets, target{SystemPromptFilePath(projectRoot, mode), contents[mode]})
-	}
-	targets = append(targets, target{SystemPromptMarkerPath(projectRoot), markerContent})
 	var changed []string
 	for _, t := range targets {
-		if current, err := os.ReadFile(t.path); err == nil && bytes.Equal(current, t.content) {
+		if t.current() {
 			continue
 		}
 		if err := writeFileAtomic(t.path, t.content); err != nil {
@@ -361,6 +347,62 @@ func RebuildSystemPromptBundles(projectRoot string) ([]string, error) {
 		changed = append(changed, t.path)
 	}
 	return changed, nil
+}
+
+// SystemPromptBundleFile is one file RebuildSystemPromptBundles keeps: a
+// mode file or the marker.
+type SystemPromptBundleFile struct {
+	Path string
+	// Current reports whether it already holds what a rebuild would write.
+	Current bool
+}
+
+// CheckSystemPromptBundles reports, without writing, each file
+// RebuildSystemPromptBundles keeps and whether a rebuild would rewrite it:
+// the comparison refresh-project makes, read by doctor. Nil when
+// system-prompt mode is not enabled.
+func CheckSystemPromptBundles(projectRoot string) ([]SystemPromptBundleFile, error) {
+	if marker, err := readSystemPromptMarker(projectRoot); err != nil || marker == nil {
+		return nil, err
+	}
+	targets, err := systemPromptBundleTargets(projectRoot)
+	if err != nil {
+		return nil, err
+	}
+	files := make([]SystemPromptBundleFile, 0, len(targets))
+	for _, t := range targets {
+		files = append(files, SystemPromptBundleFile{Path: t.path, Current: t.current()})
+	}
+	return files, nil
+}
+
+// systemPromptBundleTarget is a file a rebuild writes and its content.
+type systemPromptBundleTarget struct {
+	path    string
+	content []byte
+}
+
+func (t systemPromptBundleTarget) current() bool {
+	current, err := readRegularFile(t.path)
+	return err == nil && bytes.Equal(current, t.content)
+}
+
+// systemPromptBundleTargets builds what a rebuild writes: mode files first,
+// marker last, since the marker records what the files hold.
+func systemPromptBundleTargets(projectRoot string) ([]systemPromptBundleTarget, error) {
+	contents, marker, err := buildSystemPromptBundles(projectRoot)
+	if err != nil {
+		return nil, err
+	}
+	markerContent, err := marshalSystemPromptMarker(marker)
+	if err != nil {
+		return nil, err
+	}
+	var targets []systemPromptBundleTarget
+	for _, mode := range SystemPromptModes {
+		targets = append(targets, systemPromptBundleTarget{SystemPromptFilePath(projectRoot, mode), contents[mode]})
+	}
+	return append(targets, systemPromptBundleTarget{SystemPromptMarkerPath(projectRoot), markerContent}), nil
 }
 
 // DisableSystemPromptMode removes the mode files and the marker.
@@ -390,7 +432,7 @@ func DisableSystemPromptMode(projectRoot string, dryRun bool) (SystemPromptModeR
 }
 
 func readSystemPromptMarker(projectRoot string) (*systemPromptMarker, error) {
-	data, err := os.ReadFile(SystemPromptMarkerPath(projectRoot))
+	data, err := readRegularFile(SystemPromptMarkerPath(projectRoot))
 	if os.IsNotExist(err) {
 		return nil, nil
 	}

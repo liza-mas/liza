@@ -208,8 +208,21 @@ func TestRefreshInstalledHooksConvergesRealInstallationsToFreshInit(t *testing.T
 			}
 			userScriptBefore := dirFiles(t, dir)["my-hook.sh"]
 
-			// WHEN refreshing
+			// WHEN planning, then refreshing
+			before := dirFiles(t, dir)
+			plan, planErr := PlanHookRefresh(root)
+			if planErr != nil {
+				t.Fatal(planErr)
+			}
+			if !maps.Equal(dirFiles(t, dir), before) {
+				t.Fatal("PlanHookRefresh wrote to the hooks directory")
+			}
 			report, err := RefreshInstalledHooks(root)
+
+			// THEN the plan named exactly what the refresh wrote
+			if !slices.Equal(plan.Refreshed, report.Refreshed) || len(plan.Skipped) != 0 {
+				t.Fatalf("plan = %+v, refresh = %+v", plan, report)
+			}
 
 			// THEN the managed scripts equal a fresh init, and only the changed ones are listed
 			if err != nil {
@@ -464,6 +477,18 @@ func TestRefreshInstalledHooksDoesNotReportLinkToRefreshedCopy(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
+	// WHEN planning: the link is judged as the refresh will leave it
+	plan, err := PlanHookRefresh(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(plan.Refreshed, codexGate) || len(plan.Skipped) != 0 || !slices.Equal(plan.Pending, []string{claudeGate}) {
+		t.Fatalf("plan = %+v, want %s to refresh, nothing skipped and %s pending", plan, codexGate, claudeGate)
+	}
+	if readFile(t, codexGate) != "#!/bin/bash\nexit 2\n" {
+		t.Fatal("PlanHookRefresh wrote the Codex copy")
+	}
+
 	// WHEN refreshing
 	report, err := RefreshInstalledHooks(root)
 
@@ -476,6 +501,110 @@ func TestRefreshInstalledHooksDoesNotReportLinkToRefreshedCopy(t *testing.T) {
 	}
 	if info, err := os.Lstat(claudeGate); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("claude link replaced: %v err=%v", info, err)
+	}
+}
+
+func TestPlanHookRefreshJudgesLinksAsTheRefreshLeavesThem(t *testing.T) {
+	cases := map[string]func(t *testing.T, root string){
+		// git-guard.sh links to a stale rtk-guard.sh: refreshed, it still holds
+		// rtk-guard's script, so the link stays out of date.
+		"link to another refreshed script": func(t *testing.T, root string) {
+			hooks := claudeHooksDir(root)
+			writeTestFile(t, filepath.Join(hooks, "rtk-guard.sh"), "#!/bin/bash\n# an older release\n", 0o755)
+			gitGuard := filepath.Join(hooks, "git-guard.sh")
+			if err := os.Remove(gitGuard); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("rtk-guard.sh", gitGuard); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+		},
+		// The Claude gate links to a Codex gate the refresh creates, in a
+		// hooks directory it creates too.
+		"dangling link into a created directory": func(t *testing.T, root string) {
+			if err := os.RemoveAll(codexHooksDir(root)); err != nil {
+				t.Fatal(err)
+			}
+			claudeGate := filepath.Join(claudeHooksDir(root), "enforce-init.sh")
+			if err := os.Remove(claudeGate); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join("..", "..", ".codex", "hooks", "enforce-init.sh"), claudeGate); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+		},
+		// The Claude gate links to a hard link of a stale Codex gate: the
+		// refresh replaces the Codex entry, so the hard link keeps old bytes.
+		"link to a hard link of a refreshed script": func(t *testing.T, root string) {
+			codexGate := filepath.Join(codexHooksDir(root), "enforce-init.sh")
+			writeTestFile(t, codexGate, "#!/bin/bash\nexit 2\n", 0o755)
+			shared := filepath.Join(root, "shared-gate.sh")
+			if err := os.Link(codexGate, shared); err != nil {
+				t.Skipf("hard links unavailable: %v", err)
+			}
+			claudeGate := filepath.Join(claudeHooksDir(root), "enforce-init.sh")
+			if err := os.Remove(claudeGate); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(shared, claudeGate); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+		},
+		// The Codex hooks directory links to the Claude one, which is missing:
+		// the refresh creates the Claude scripts the Codex ones lead to.
+		"hooks directory linked to a missing one": func(t *testing.T, root string) {
+			if err := os.RemoveAll(codexHooksDir(root)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join("..", ".claude", "hooks"), codexHooksDir(root)); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			if err := os.RemoveAll(claudeHooksDir(root)); err != nil {
+				t.Fatal(err)
+			}
+		},
+		// The Claude gate links to a Codex gate the refresh creates.
+		"dangling link to a created script": func(t *testing.T, root string) {
+			codexGate := filepath.Join(codexHooksDir(root), "enforce-init.sh")
+			if err := os.Remove(codexGate); err != nil {
+				t.Fatal(err)
+			}
+			claudeGate := filepath.Join(claudeHooksDir(root), "enforce-init.sh")
+			if err := os.Remove(claudeGate); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join("..", "..", ".codex", "hooks", "enforce-init.sh"), claudeGate); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+		},
+	}
+	for name, arrange := range cases {
+		t.Run(name, func(t *testing.T) {
+			// GIVEN Claude and Codex installs arranged as named
+			root := t.TempDir()
+			if err := WriteClaudeSettingsWithOptions(root, nil, ConfirmOptions{AutoConfirm: true}); err != nil {
+				t.Fatal(err)
+			}
+			if err := WriteCodexProjectHooksWithOptions(root, nil, ConfirmOptions{AutoConfirm: true}); err != nil {
+				t.Fatal(err)
+			}
+			arrange(t, root)
+
+			// WHEN planning, then refreshing
+			plan, err := PlanHookRefresh(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			report, err := RefreshInstalledHooks(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// THEN the plan names what the refresh writes and leaves out of date
+			if !slices.Equal(plan.Refreshed, report.Refreshed) || !slices.Equal(plan.Skipped, report.Skipped) || len(report.Pending) != 0 {
+				t.Fatalf("plan = %+v, refresh = %+v", plan, report)
+			}
+		})
 	}
 }
 
