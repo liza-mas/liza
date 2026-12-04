@@ -343,6 +343,142 @@ func TestRefreshInstalledHooksIgnoresBrokenConfigsItDoesNotOwn(t *testing.T) {
 	}
 }
 
+func TestRefreshInstalledHooksSkipsScriptsInLinkedHooksDir(t *testing.T) {
+	// GIVEN a Claude install whose .claude/hooks is a link to a hooks
+	// directory shared with other repositories, holding older scripts
+	root := t.TempDir()
+	if err := WriteClaudeSettingsWithOptions(root, nil, ConfirmOptions{AutoConfirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	shared := filepath.Join(t.TempDir(), "shared-hooks")
+	if err := os.MkdirAll(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(shared, "enforce-init.sh"), "#!/bin/bash\n# old\n", 0o755)
+	writeTestFile(t, filepath.Join(shared, "session-context.sh"), string(renderEmbeddedAsset(claudeHookContents["session-context.sh"])), 0o755)
+	if err := os.RemoveAll(claudeHooksDir(root)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(shared, claudeHooksDir(root)); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	sharedBefore := treeSnapshot(t, shared)
+
+	// WHEN refreshing
+	report, err := RefreshInstalledHooks(root)
+
+	// THEN every managed script below the link is skipped, and every one but
+	// the up-to-date session-context.sh is named, present or not; the shared
+	// directory is not written
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, name := range slices.Sorted(maps.Keys(claudeHookContents)) {
+		if name != "session-context.sh" {
+			want = append(want, filepath.Join(claudeHooksDir(root), name))
+		}
+	}
+	if !report.Installed || !slices.Equal(report.Skipped, want) || len(report.Refreshed) != 0 {
+		t.Fatalf("report = %+v, want %v skipped and nothing refreshed", report, want)
+	}
+	assertSnapshotUnchanged(t, shared, sharedBefore)
+}
+
+func TestClassifyProjectEntry(t *testing.T) {
+	cases := []struct {
+		name string
+		mode os.FileMode
+		leaf bool
+		want projectPathState
+	}{
+		{"regular file", 0o644, true, projectPathRegular},
+		{"symlinked file", os.ModeSymlink | 0o777, true, projectPathForeign},
+		{"irregular file", os.ModeIrregular | 0o644, true, projectPathForeign},
+		{"directory as leaf", os.ModeDir | 0o755, true, projectPathForeign},
+		{"directory", os.ModeDir | 0o755, false, projectPathDescend},
+		// Windows marks a directory reparse point that is not a link (a
+		// OneDrive folder) ModeDir|ModeIrregular: it is a real directory.
+		{"irregular directory", os.ModeDir | os.ModeIrregular | 0o755, false, projectPathDescend},
+		{"symlinked directory", os.ModeSymlink | 0o777, false, projectPathForeign},
+		// Windows reports a junction ModeIrregular without ModeDir.
+		{"junction", os.ModeIrregular, false, projectPathForeign},
+		{"file in the way", 0o644, false, projectPathAbsent},
+	}
+	for _, c := range cases {
+		if got := classifyProjectEntry(c.mode, c.leaf); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestIrregularLeafIsFile(t *testing.T) {
+	// GIVEN a file, another file, a directory and a link to the first file
+	dir := t.TempDir()
+	file := filepath.Join(dir, "enforce-init.sh")
+	other := filepath.Join(dir, "other.sh")
+	writeTestFile(t, file, "a", 0o755)
+	writeTestFile(t, other, "b", 0o755)
+	stat := func(path string) os.FileInfo {
+		t.Helper()
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+	fileInfo := stat(file)
+
+	// THEN only Stat landing on the same file, not a directory, counts
+	if !irregularLeafIsFile(fileInfo, stat(file), nil) {
+		t.Error("same file: want true")
+	}
+	if irregularLeafIsFile(fileInfo, stat(other), nil) {
+		t.Error("another file: want false")
+	}
+	if irregularLeafIsFile(fileInfo, stat(dir), nil) {
+		t.Error("a directory: want false")
+	}
+	if irregularLeafIsFile(fileInfo, nil, os.ErrNotExist) {
+		t.Error("stat error: want false")
+	}
+}
+
+func TestRefreshInstalledHooksDoesNotReportLinkToRefreshedCopy(t *testing.T) {
+	// GIVEN Claude and Codex installs whose Claude enforce-init.sh links to a
+	// stale Codex copy, refreshed later in the same run
+	root := t.TempDir()
+	if err := WriteClaudeSettingsWithOptions(root, nil, ConfirmOptions{AutoConfirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteCodexProjectHooksWithOptions(root, nil, ConfirmOptions{AutoConfirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	codexGate := filepath.Join(codexHooksDir(root), "enforce-init.sh")
+	writeTestFile(t, codexGate, "#!/bin/bash\nexit 2\n", 0o755)
+	claudeGate := filepath.Join(claudeHooksDir(root), "enforce-init.sh")
+	if err := os.Remove(claudeGate); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "..", ".codex", "hooks", "enforce-init.sh"), claudeGate); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	// WHEN refreshing
+	report, err := RefreshInstalledHooks(root)
+
+	// THEN the Codex copy is refreshed and the link to it is not reported
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(report.Refreshed, codexGate) || len(report.Skipped) != 0 {
+		t.Fatalf("report = %+v, want %s refreshed and nothing skipped", report, codexGate)
+	}
+	if info, err := os.Lstat(claudeGate); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("claude link replaced: %v err=%v", info, err)
+	}
+}
+
 func TestRefreshInstalledHooksSkipsSymlinkedScript(t *testing.T) {
 	// GIVEN a Claude install whose session-context.sh links to a user script
 	root := t.TempDir()

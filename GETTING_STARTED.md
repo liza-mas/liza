@@ -114,7 +114,8 @@ liza setup --agent-tools ~/my-agent-tools.md
 Then, in each repository you initialized, refresh the files `init` installed
 there: the hook scripts of each agent whose hook config registers the Liza gate,
 and the `system-prompts/` files when the project uses system-prompt mode. It
-lists every file it writes, leaves a hook script that is a symlink alone, never
+lists every file it writes, leaves a hook script that is a symlink or in a
+linked directory alone, never
 edits settings or hook configs, and writes nothing in a repository `init` never
 prepared:
 
@@ -282,7 +283,8 @@ already loads through its contract link) and the project `GUARDRAILS.md`
 (plus `REPOSITORY.md`/`docs/USAGE.md` for pairing), and the marker
 `.liza/system-prompt-mode.json`. It does not edit `.claude/settings.json` or
 `.codex/hooks.json`; it refreshes installed `enforce-init.sh`/`session-context.sh`
-scripts that predate the bypass. Each file's header gives the contracts the
+scripts that predate the bypass, except one that is a symlink or in a linked
+directory, which it names and leaves alone. Each file's header gives the contracts the
 weight of files read at session start: they do not outrank your own
 `CLAUDE.md`/`AGENTS.md`. `subagent.md` reaches Claude lane subagents through
 `--append-subagent-system-prompt-file` in headless (`-p`) lanes; a fork, which

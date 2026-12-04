@@ -39,7 +39,9 @@ form a prefix that is the same for every agent.
    prompt". Hook configuration is not edited, so ACPX, other providers, Codex
    on Windows and pairing sessions keep the forced reads. Installed copies of
    those two scripts that predate the bypass are refreshed on enable, because
-   they would still gate injected sessions. A pairing user may set
+   they would still gate injected sessions. A copy that is a symlink, or sits
+   in a linked directory, is left alone with its target and named in the
+   report when it still lacks the bypass. A pairing user may set
    the variable themself when they launch with `pairing.md`.
 4. **Same weight as read files.** The built file's header says the contracts
    carry the weight of files read at session start and do not take precedence

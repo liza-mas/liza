@@ -199,6 +199,180 @@ func TestEnableSystemPromptModeRefreshesStaleGateHooks(t *testing.T) {
 	}
 }
 
+func TestEnableSystemPromptModeLeavesSymlinkedLegacyGateAlone(t *testing.T) {
+	// GIVEN an init'd project whose enforce-init.sh links to a pre-bypass gate
+	// stored outside the repository, and whose session-context.sh is a regular
+	// pre-bypass copy
+	root := setupSystemPromptProject(t)
+	if err := WriteHooks(root); err != nil {
+		t.Fatal(err)
+	}
+	legacy := "#!/bin/bash\nexit 2\n"
+	target := filepath.Join(t.TempDir(), "shared-enforce-init.sh")
+	if err := os.WriteFile(target, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, ".claude", "hooks", "enforce-init.sh")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	regular := filepath.Join(root, ".claude", "hooks", "session-context.sh")
+	if err := os.WriteFile(regular, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	targetInfo, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, dryRun := range []bool{true, false} {
+		// WHEN enabling system-prompt mode
+		report, err := EnableSystemPromptMode(root, dryRun)
+		if err != nil {
+			t.Fatalf("dryRun=%v: %v", dryRun, err)
+		}
+
+		// THEN the link is reported, not refreshed; the regular copy is refreshed
+		if !slices.Equal(report.SkippedHooks, []string{link}) || !slices.Equal(report.RefreshedHooks, []string{regular}) {
+			t.Fatalf("dryRun=%v: skipped %v refreshed %v", dryRun, report.SkippedHooks, report.RefreshedHooks)
+		}
+		// AND the link is still a link and its target keeps its bytes and mode
+		if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("dryRun=%v: link replaced: %v err=%v", dryRun, info, err)
+		}
+		if dest, err := os.Readlink(link); err != nil || dest != target {
+			t.Fatalf("dryRun=%v: link retargeted to %q err=%v", dryRun, dest, err)
+		}
+		info, err := os.Stat(target)
+		if err != nil || readFile(t, target) != legacy || info.Mode() != targetInfo.Mode() {
+			t.Fatalf("dryRun=%v: target changed: %v err=%v", dryRun, info, err)
+		}
+	}
+	// AND the regular copy now holds this release's script, executable
+	if readFile(t, regular) != string(renderEmbeddedAsset(sessionContextHookContent)) {
+		t.Fatal("regular legacy gate not refreshed")
+	}
+	if info, err := os.Stat(regular); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm()&0o100 == 0) {
+		t.Fatalf("refreshed gate not executable: %v err=%v", info, err)
+	}
+}
+
+func TestEnableSystemPromptModeLeavesLinkedHooksDirAlone(t *testing.T) {
+	// GIVEN an init'd project whose .codex/hooks is a link to a shared
+	// directory holding a pre-bypass enforce-init.sh, and whose Claude
+	// session-context.sh links to an up-to-date script and enforce-init.sh
+	// dangles
+	root := setupSystemPromptProject(t)
+	if err := WriteHooks(root); err != nil {
+		t.Fatal(err)
+	}
+	legacy := "#!/bin/bash\nexit 2\n"
+	shared := filepath.Join(t.TempDir(), "shared-codex-hooks")
+	if err := os.MkdirAll(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sharedGate := filepath.Join(shared, "enforce-init.sh")
+	if err := os.WriteFile(sharedGate, []byte(legacy), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	codexHooks := filepath.Join(root, ".codex", "hooks")
+	if err := os.Symlink(shared, codexHooks); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	current := filepath.Join(t.TempDir(), "session-context.sh")
+	if err := os.WriteFile(current, renderEmbeddedAsset(sessionContextHookContent), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	claudeContext := filepath.Join(root, ".claude", "hooks", "session-context.sh")
+	claudeGate := filepath.Join(root, ".claude", "hooks", "enforce-init.sh")
+	for link, target := range map[string]string{claudeContext: current, claudeGate: filepath.Join(t.TempDir(), "gone.sh")} {
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// WHEN enabling system-prompt mode
+	report, err := EnableSystemPromptMode(root, false)
+
+	// THEN only the stale script below the linked directory is named, nothing
+	// is refreshed, and the shared directory keeps its one legacy script
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{filepath.Join(codexHooks, "enforce-init.sh")}; !slices.Equal(report.SkippedHooks, want) || len(report.RefreshedHooks) != 0 {
+		t.Fatalf("skipped %v refreshed %v, want %v skipped", report.SkippedHooks, report.RefreshedHooks, want)
+	}
+	if readFile(t, sharedGate) != legacy {
+		t.Fatal("shared gate rewritten")
+	}
+	if entries, err := os.ReadDir(shared); err != nil || len(entries) != 1 {
+		t.Fatalf("shared dir entries %v err=%v", entries, err)
+	}
+}
+
+func TestEnableSystemPromptModeDoesNotReportLinkToRefreshedCopy(t *testing.T) {
+	// GIVEN a regular pre-bypass Claude gate and a Codex gate linking to it
+	root := setupSystemPromptProject(t)
+	if err := WriteHooks(root); err != nil {
+		t.Fatal(err)
+	}
+	claudeGate := filepath.Join(root, ".claude", "hooks", "enforce-init.sh")
+	if err := os.WriteFile(claudeGate, []byte("#!/bin/bash\nexit 2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	codexGate := filepath.Join(root, ".codex", "hooks", "enforce-init.sh")
+	if err := os.MkdirAll(filepath.Dir(codexGate), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "..", ".claude", "hooks", "enforce-init.sh"), codexGate); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	for _, dryRun := range []bool{true, false} {
+		// WHEN enabling system-prompt mode
+		report, err := EnableSystemPromptMode(root, dryRun)
+
+		// THEN the copy is refreshed and the link to it is not reported
+		if err != nil || !slices.Equal(report.RefreshedHooks, []string{claudeGate}) || len(report.SkippedHooks) != 0 {
+			t.Fatalf("dryRun=%v: refreshed %v skipped %v err=%v", dryRun, report.RefreshedHooks, report.SkippedHooks, err)
+		}
+	}
+	if info, err := os.Lstat(codexGate); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("codex link replaced: %v err=%v", info, err)
+	}
+}
+
+func TestWriteFileAtomicModeRemovesTempFileWhenRenameFails(t *testing.T) {
+	// GIVEN a destination the temp file cannot be renamed onto: a non-empty
+	// directory
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "enforce-init.sh")
+	if err := os.MkdirAll(filepath.Join(dest, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// WHEN writing it atomically
+	err := writeFileAtomicMode(dest, []byte("x"), 0o755)
+
+	// THEN the write fails and leaves no temp file beside it
+	if err == nil {
+		t.Fatal("want an error renaming onto a non-empty directory")
+	}
+	entries, readErr := os.ReadDir(dir)
+	if readErr != nil || len(entries) != 1 || entries[0].Name() != "enforce-init.sh" {
+		t.Fatalf("entries %v err=%v, want only the destination", entries, readErr)
+	}
+}
+
 func TestEnforceInitHookPassesOnlyInjectedSessions(t *testing.T) {
 	hook := writeEnforceInitHook(t)
 	root := t.TempDir()

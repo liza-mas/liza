@@ -64,7 +64,7 @@ check, never a `warnings` string. Exit codes 2, 3 and 42 keep their meanings
 | `toolchain configure --project --agents` | The activation's `init` checks, under `result.checks` beside the configuration; exit 4 when degraded |
 | `toolchain doctor` | `toolchain.<tool-id>` per tool, all `warn`. Report-only: it keeps exit 0, because manual-only tools are never `ok` by design |
 | `doctor` | `doctor.*` and `toolchain.<tool-id>` checks of the end state `setup` and `init` leave ([Doctor](#doctor)); exit 0, 4 or 1 like `init` |
-| `refresh-project` | `refresh.asset` per release-owned project file: `ok` per file written (a missing `INVARIANTS.md` is created, an existing one never written), `failed` per hook script left alone (not a regular file) or hook config it cannot parse; `guardrails.invariant-pointer` (`manual`) as for `init`. In a repository `init` never prepared, no checks and exit 0. A hard failure's `error.message` names the path and the filesystem error, `INVARIANTS.md` included |
+| `refresh-project` | `refresh.asset` per release-owned project file: `ok` per file written (a missing `INVARIANTS.md` is created, an existing one never written), `failed` per hook script it did not write because it, or a directory above it in the project, is a link or not regular, unless what it leads to is already this release's script, or per hook config it cannot parse; `guardrails.invariant-pointer` (`manual`) as for `init`. In a repository `init` never prepared, no checks and exit 0. A hard failure's `error.message` names the path and the filesystem error, `INVARIANTS.md` included |
 
 In-process callers read the same report through the optional `Report` field
 of the init and setup params.

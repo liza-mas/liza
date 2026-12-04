@@ -29,8 +29,9 @@ For each agent whose hook config registers the %[1]s gate hook the way init
 writes it (.claude/settings.json, .codex/hooks.json, .github/hooks/%[2]s),
 the hook scripts under .claude/hooks/, .codex/hooks/ or .copilot/hooks/ are
 brought to this release: missing scripts are added and outdated or edited ones
-replaced. Every file written is listed. A hook script that is a symlink or not
-a regular file is left alone and named in a warning.
+replaced. Every file written is listed. A hook script that is a symlink, not
+a regular file, or in a linked directory is never written, and is named in a
+warning unless what it leads to is already this release's script.
 
 When the project uses system-prompt mode, the files under
 %[3]s/system-prompts/ and the marker are rebuilt as use-system-prompt builds
@@ -78,9 +79,9 @@ func runRefreshProject(cmd *cobra.Command, report *jsonout.Report) error {
 		report.Add(refreshAssetCheck.Check(jsonout.CheckFailed, "", path, message, fmt.Sprintf("repair the JSON in %s, then %s", path, retry)))
 	}
 	for _, path := range hooks.Skipped {
-		message := fmt.Sprintf("left %s alone: not a regular file", path)
+		message := fmt.Sprintf("left %s alone: it is a link, not a regular file, or in a linked directory, and what it leads to is not this release's script", path)
 		fmt.Fprintf(errOut, "Warning: %s\n", message)
-		report.Add(refreshAssetCheck.Check(jsonout.CheckFailed, "", path, message, fmt.Sprintf("move %s aside, then %s", path, retry)))
+		report.Add(refreshAssetCheck.Check(jsonout.CheckFailed, "", path, message, fmt.Sprintf("replace %s, or the linked directory it sits in, with a regular copy, or update what it leads to, then %s", path, retry)))
 	}
 	bundlesEnabled := embedded.SystemPromptModeEnabled(projectRoot)
 	var bundles []string

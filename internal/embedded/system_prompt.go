@@ -83,6 +83,10 @@ type SystemPromptModeReport struct {
 	// RefreshedHooks: installed gate scripts that predate the bypass, rewritten
 	// so they honour the bypass (Enable only).
 	RefreshedHooks []string
+	// SkippedHooks: gate scripts that predate the bypass (or cannot be read)
+	// but are not regular files of this project, being a symlink or below a
+	// linked directory; they and their targets are left alone (Enable only).
+	SkippedHooks []string
 }
 
 // SystemPromptMarkerPath returns the project marker that enables the mode.
@@ -214,25 +218,55 @@ func EnableSystemPromptMode(projectRoot string, dryRun bool) (SystemPromptModeRe
 		report.Files = append(report.Files, SystemPromptFilePath(projectRoot, mode))
 	}
 	staleHooks := map[string][]byte{}
+	var linkedHooks []string
 	for _, dir := range []string{filepath.Join(".claude", "hooks"), filepath.Join(".codex", "hooks")} {
 		for name, content := range map[string][]byte{"enforce-init.sh": enforceInitHookContent, "session-context.sh": sessionContextHookContent} {
 			path := filepath.Join(projectRoot, dir, name)
-			rendered := renderEmbeddedAsset(content)
+			// Writing through a link would overwrite its target, which can be
+			// shared by other repositories or live outside this one.
+			// A path that cannot be inspected is treated as absent, as an
+			// unreadable one always was: the command runs in any project.
+			state, _, err := inspectProjectPath(projectRoot, path)
+			if err != nil || state == projectPathAbsent {
+				continue
+			}
+			if state == projectPathForeign {
+				linkedHooks = append(linkedHooks, path)
+				continue
+			}
 			// Only a script without the bypass still gates injected sessions; a
 			// customised or newer one that has it is left alone.
-			if installed, err := os.ReadFile(path); err == nil && !bytes.Contains(installed, []byte("_SYSTEM_PROMPT_CONTRACTS")) {
-				staleHooks[path] = rendered
+			if installed, err := os.ReadFile(path); err == nil && !bytes.Contains(installed, []byte(systemPromptBypassToken)) {
+				staleHooks[path] = renderEmbeddedAsset(content)
 				report.RefreshedHooks = append(report.RefreshedHooks, path)
 			}
 		}
 	}
+	// Reading through a link is harmless; only a script that still gates
+	// injected sessions once this run ends is worth naming, so a link to a
+	// copy this run refreshes is not (dry run included).
+	// Files are compared by identity: Stat follows symlinks and Windows
+	// junctions alike, where resolving the path string does not.
+	var refreshedFiles []os.FileInfo
+	for _, path := range report.RefreshedHooks {
+		if info, err := os.Stat(path); err == nil {
+			refreshedFiles = append(refreshedFiles, info)
+		}
+	}
+	for _, path := range linkedHooks {
+		if !leadsToAny(path, refreshedFiles) && hookNeedsBypass(path) {
+			report.SkippedHooks = append(report.SkippedHooks, path)
+		}
+	}
 	slices.Sort(report.RefreshedHooks)
+	slices.Sort(report.SkippedHooks)
 	if dryRun {
 		return report, nil
 	}
 	for _, path := range report.RefreshedHooks {
-		if err := os.WriteFile(path, staleHooks[path], 0755); err != nil {
-			return report, err
+		// Atomic: running sessions execute these scripts.
+		if err := writeFileAtomicMode(path, staleHooks[path], 0o755); err != nil {
+			return report, fmt.Errorf("write %s: %w", path, err)
 		}
 	}
 	for _, mode := range SystemPromptModes {
@@ -241,6 +275,35 @@ func EnableSystemPromptMode(projectRoot string, dryRun bool) (SystemPromptModeRe
 		}
 	}
 	return report, writeSystemPromptMarker(projectRoot, marker)
+}
+
+// systemPromptBypassToken is the text a gate script holds once it honours the
+// system-prompt bypass.
+const systemPromptBypassToken = "_SYSTEM_PROMPT_CONTRACTS"
+
+// leadsToAny reports whether path, followed through its links, is one of files.
+func leadsToAny(path string, files []os.FileInfo) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(files, func(file os.FileInfo) bool { return os.SameFile(info, file) })
+}
+
+// hookNeedsBypass reports whether the gate script a link leads to still lacks
+// the bypass: its target is a regular file without it, or cannot be read. A
+// dangling link reports false: there is no script to run. Only a regular
+// target is read, so a FIFO never blocks the command.
+func hookNeedsBypass(path string) bool {
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return false
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return true
+	}
+	content, err := os.ReadFile(path)
+	return err != nil || !bytes.Contains(content, []byte(systemPromptBypassToken))
 }
 
 // buildSystemPromptBundles builds every mode file from the current sources and
@@ -385,7 +448,11 @@ func writeFileAtomicMode(path string, content []byte, perm os.FileMode) error {
 		_ = os.Remove(tmp.Name())
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		_ = os.Remove(tmp.Name())
+		return err
+	}
+	return nil
 }
 
 func sha256Hex(content []byte) string {
