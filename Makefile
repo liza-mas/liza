@@ -124,14 +124,45 @@ sync-embedded:
 ORACLE_ASSET_PKGS := ./internal/oracle/a2/artifact/ ./internal/oracle/a7/install/ \
 	./internal/oracle/a7/present/ ./internal/oracle/a8/ ./internal/oracle/sample/
 
+# The a2 and a7 asset oracles are Linux-only (ADR-0219), so elsewhere they
+# skip and go test passes without checking them. On macOS the go test step
+# therefore re-runs in a golang container of go.mod's version, as the invoking
+# user (CI runs unprivileged; root would mask file-mode behaviour), with the
+# module and build caches kept in ORACLE_LINUX_CACHE. Without a running docker,
+# and on Windows, where the container path is untested, the portable
+# packages run on the host and a warning names the unchecked Linux goldens.
+ORACLE_HOST_GOOS = $(shell go env GOOS)
+ORACLE_LINUX_IMAGE ?= golang:$(shell sed -n 's/^go //p' go.mod)
+ORACLE_LINUX_CACHE ?= $(HOME)/.cache/liza-oracle-linux
+
+# $(1): extra environment for go test, such as ORACLE_WRITE=1.
+define oracle_go_test
+if [ "$(ORACLE_HOST_GOOS)" = linux ]; then \
+	env -i HOME="$$HOME" PATH="$$PATH" TMPDIR=/tmp $(1) go test -count=1 $(ORACLE_ASSET_PKGS); \
+elif [ "$(ORACLE_HOST_GOOS)" != windows ] && docker info >/dev/null 2>&1; then \
+	echo "oracle: $(ORACLE_HOST_GOOS) host, running the Linux goldens in $(ORACLE_LINUX_IMAGE)" >&2; \
+	mkdir -p "$(ORACLE_LINUX_CACHE)" && \
+	docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):$(CURDIR)" -w "$(CURDIR)" \
+		-v "$(ORACLE_LINUX_CACHE):/cache" $(ORACLE_LINUX_IMAGE) \
+		env -i HOME=/cache PATH=/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin TMPDIR=/tmp $(1) \
+		go test -count=1 $(ORACLE_ASSET_PKGS); \
+else \
+	env -i HOME="$$HOME" PATH="$$PATH" TMPDIR=/tmp $(1) go test -count=1 $(ORACLE_ASSET_PKGS); \
+	status=$$?; \
+	echo "WARNING: Linux-only oracle goldens (a2/artifact, a7/install, a7/present) were NOT checked on this $(ORACLE_HOST_GOOS) host." >&2; \
+	echo "WARNING: start docker and re-run, or CI's Linux oracle shard will be the first to check them." >&2; \
+	exit $$status; \
+fi
+endef
+
 # Check asset-capturing oracle goldens (live mode never writes)
 oracle-check: sync-embedded
-	@env -i HOME="$$HOME" PATH="$$PATH" TMPDIR=/tmp go test -count=1 $(ORACLE_ASSET_PKGS) || \
+	@( $(call oracle_go_test) ) || \
 		{ echo "Stale oracle goldens: run 'make oracle-regen', review the golden diff, stage it." >&2; exit 1; }
 
 # Regenerate asset-capturing oracle goldens for review
 oracle-regen: sync-embedded
-	@env -i HOME="$$HOME" PATH="$$PATH" TMPDIR=/tmp ORACLE_WRITE=1 go test -count=1 $(ORACLE_ASSET_PKGS)
+	@$(call oracle_go_test,ORACLE_WRITE=1)
 	@git diff --stat -- internal/oracle
 
 # Check the per-role context budget against its committed baseline

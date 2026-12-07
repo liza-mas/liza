@@ -9,7 +9,8 @@ Clarified (2026-10-27) for one merged omission, the C5 golden change at
 exclusion of an unresolved C package. D24, D53 and D56 text are unchanged.
 Amended (2026-10-28): golden drift of asset-capturing oracles is checked at
 commit (see the amendment at the end). Amended (2026-11-04): process-isolated
-oracle tests (`oracle.Isolate`), which amends D48.
+oracle tests (`oracle.Isolate`), which amends D48. Amended (2026-12-07): on
+non-Linux hosts the commit check runs the Linux-only goldens in a container.
 
 ## Context
 
@@ -205,7 +206,8 @@ Regenerating them meant knowing which packages were affected and remembering
   write. Golden changes therefore stay explicit commits that review sees, as
   §§4–8 require.
 - `a2` and `a7` are Linux-only, so on macOS the hook checks `a8` and `sample`
-  only. Their drift is still caught in CI.
+  only. Their drift is still caught in CI. (Superseded by the 2026-12-07
+  amendment.)
 
 Sources: the commit body of `74fd0076b` and `docs/TESTING.md`.
 
@@ -239,3 +241,24 @@ default 60 s heartbeat.
 
 Sources: `internal/testhelpers/oracle/isolate.go`, the A9 package
 documentation (`doc_test.go`, "Process ownership").
+
+## Amendment (2026-12-07): Linux goldens checked on non-Linux hosts
+
+On macOS the `a2/artifact`, `a7/install` and `a7/present` oracles skip, so
+`make oracle-check` passed while a contract edit had changed their goldens. CI's
+Linux oracle shard was the first to fail, and the goldens had to be regenerated
+by hand in a Linux container.
+
+- On a non-Linux, non-Windows host with a running docker, `make oracle-check`
+  and `make oracle-regen` run the go test step in `golang:<go.mod version>`, as
+  the invoking user, with the repository mounted at its host path. Module and
+  build caches persist in `ORACLE_LINUX_CACHE` (default
+  `~/.cache/liza-oracle-linux`). `sync-embedded` and the regen diffstat stay on
+  the host.
+- Without docker, and on Windows, the portable packages run on the host and a
+  warning names the unchecked Linux goldens. The check is not failed, so a
+  commit without docker is not blocked; CI still catches the drift.
+- The image's architecture follows the host (arm64 on Apple silicon); goldens
+  regenerated that way passed CI's amd64 oracle shard (liza-mas/liza PR #229).
+
+Sources: the `oracle_go_test` macro in the `Makefile`, `docs/TESTING.md`.
