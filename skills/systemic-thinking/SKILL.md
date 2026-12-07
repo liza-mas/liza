@@ -163,7 +163,7 @@ Found [N] systemic issues to persist:
 1. [Category]: [Issue title] — [one-line implication]
 2. ...
 
-Save to specs/architecture/architectural-issues.md? (y/n/select specific)
+Ask: Save to specs/architecture/architectural-issues.md? — Save all / Select specific / Don't save
 ```
 
 Wait for user confirmation before writing.

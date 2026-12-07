@@ -41,7 +41,7 @@ Bug: [one-line: location + cause]
 Fix: [one-line change]
 Verify: [test/command] → [expected outcome]
 Prevention: [cause; disposition] (CORE Rule 11)
-Proceed (P)?
+Ask: Apply this fix? — Proceed / Revise
 ```
 The above verification should be successful for the bug to be considered fixed.
 
@@ -112,7 +112,7 @@ Reproduction: [steps] — Feedback loop: [fast <10s | slow | manual]
 Failure Path: [traced path, observed vs inferred]
 Missing Evidence: [none | logs: ... | access: ... | repro: ... | spec: ... | metrics: ... | permissions: ...]
 User context needed? [N / Y: specific question]
-Proceed to analysis? (Y/N)
+Ask: Proceed to analysis? — Proceed / Gather more evidence
 ```
 
 ## Pattern Analysis
@@ -160,7 +160,7 @@ Chain: [root cause] → [symptoms] → [impacts]
 Falsifiable by: [evidence that would prove this wrong]
 Confidence: [high: would bet on it | medium: best hypothesis | low: educated guess]
 Fix history: [CORE Rule 2 check: not held / held]
-Proceed to Resolution (P)?
+Ask: Proceed to Resolution? — Proceed / Revisit root cause
 ```
 
 ## Resolution

@@ -283,7 +283,7 @@ You don't need to justify invoking a magic phrase. The phrase itself is sufficie
 
 ### Approval Responses
 
-When the agent presents a proposal:
+When the agent presents a proposal, it asks through your harness's question picker when it has one (Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor, OpenCode, Mistral Vibe), otherwise as numbered options. Pick an option, or type any reply below in the free-text/Other field:
 
 - **Approve**: "P", "Proceed", "Go ahead", or similar
 - **Redirect**: Ask questions, suggest changes — the agent revises and re-proposes
@@ -428,7 +428,7 @@ Use `/clear` to start a fresh context. The contract ensures continuity through e
 | Response | Meaning |
 |----------|---------|
 | "P" | Proceed as proposed |
-| "P, but [condition]" | Proceed with modification (agent classifies as clarification or scope change) |
+| "P, but [condition]" | Proceed with modification (agent classifies as clarification or scope change); in a picker, type it as the free-text/Other answer |
 | Questions or feedback | Agent revises and re-proposes |
 | "Let's try a different approach" | Agent returns to ANALYSIS |
 
