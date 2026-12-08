@@ -249,15 +249,18 @@ On macOS the `a2/artifact`, `a7/install` and `a7/present` oracles skip, so
 Linux oracle shard was the first to fail, and the goldens had to be regenerated
 by hand in a Linux container.
 
-- On a non-Linux, non-Windows host with a running docker, `make oracle-check`
+- On a non-Linux, non-Windows host with a running local docker (a `unix://`
+  endpoint; a remote context would pull the image and create the bind
+  directories on the remote host), `make oracle-check`
   and `make oracle-regen` run the go test step in `golang:<go.mod version>`, as
   the invoking user, with the repository mounted at its host path. Module and
   build caches persist in `ORACLE_LINUX_CACHE` (default
   `~/.cache/liza-oracle-linux`). `sync-embedded` and the regen diffstat stay on
   the host.
-- Without docker, when docker cannot run the check (image unavailable, or a
-  context such as a remote host that does not see the repository: exit 3 or
-  125–127), and on Windows, the portable packages run on the host and a
+- Without a local docker, when docker cannot run the check (cache directory
+  not creatable, daemon or image error, repository not visible, or the
+  container killed: exit 3, 125–127 or above 128), and on Windows, the
+  portable packages run on the host and a
   warning names the Linux goldens that did not run. The check is not failed,
   so such a commit is not blocked; CI still catches the drift. The
   `oracle-goldens` hook is `verbose` so the warning reaches the committer.

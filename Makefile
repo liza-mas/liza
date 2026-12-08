@@ -128,11 +128,13 @@ ORACLE_ASSET_PKGS := ./internal/oracle/a2/artifact/ ./internal/oracle/a7/install
 # skip and go test passes without checking them. On macOS the go test step
 # therefore re-runs in a golang container of go.mod's version, as the invoking
 # user (CI runs unprivileged; root would mask file-mode behaviour), with the
-# module and build caches kept in ORACLE_LINUX_CACHE. Without a running docker,
-# when docker cannot run the check (image unavailable, or a remote context that
-# does not see the repository: exit 3 or 125-127), and on Windows, where the
-# container path is untested, the portable packages run on the host and a
-# warning names the Linux goldens that did not run. GOHOSTOS, not GOOS, so an
+# module and build caches kept in ORACLE_LINUX_CACHE. Only a local docker (a
+# unix:// endpoint) is used: a remote context would pull the image and create
+# the bind directories on the remote host. Without one, when docker cannot run
+# the check (cache not creatable, daemon or image error, repository not visible:
+# exit 3, 125-127, or killed by a signal), and on Windows, where the container
+# path is untested, the portable packages run on the host and a warning names
+# the Linux goldens that did not run. GOHOSTOS, not GOOS, so an
 # exported GOOS=linux cannot select the native branch on macOS.
 ORACLE_HOST_GOOS = $(shell go env GOHOSTOS)
 ORACLE_LINUX_IMAGE ?= golang:$(shell sed -n 's/^go //p' go.mod)
@@ -145,15 +147,18 @@ if [ "$(ORACLE_HOST_GOOS)" = linux ]; then \
 	exit $$?; \
 fi; \
 status=; \
-if [ "$(ORACLE_HOST_GOOS)" != windows ] && docker info >/dev/null 2>&1; then \
+if [ "$(ORACLE_HOST_GOOS)" != windows ] && \
+	case "$$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)" in \
+		unix://*) docker info >/dev/null 2>&1;; *) false;; esac; then \
 	echo "oracle: $(ORACLE_HOST_GOOS) host, running the Linux goldens in $(ORACLE_LINUX_IMAGE)" >&2; \
-	mkdir -p "$(ORACLE_LINUX_CACHE)" && \
-	docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):$(CURDIR)" -w "$(CURDIR)" \
-		-v "$(ORACLE_LINUX_CACHE):/cache" $(ORACLE_LINUX_IMAGE) \
-		sh -c 'test -f go.mod || exit 3; exec env -i HOME=/cache PATH=/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin TMPDIR=/tmp $(1) go test -count=1 $(ORACLE_ASSET_PKGS)'; \
-	status=$$?; \
-	case $$status in 3|125|126|127) \
-		echo "WARNING: docker could not run the Linux oracle tests (exit $$status: image unavailable, or the docker context does not see this repository)." >&2; \
+	if mkdir -p "$(ORACLE_LINUX_CACHE)"; then \
+		docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):$(CURDIR)" -w "$(CURDIR)" \
+			-v "$(ORACLE_LINUX_CACHE):/cache" $(ORACLE_LINUX_IMAGE) \
+			sh -c 'test -f go.mod || exit 3; exec env -i HOME=/cache PATH=/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin TMPDIR=/tmp $(1) go test -count=1 $(ORACLE_ASSET_PKGS)'; \
+		status=$$?; \
+	else status=3; fi; \
+	case $$status in 3|12[5-9]|1[3-9][0-9]|2[0-9][0-9]) \
+		echo "WARNING: docker could not run the Linux oracle tests (exit $$status: cache not creatable, daemon or image error, repository not visible, or killed)." >&2; \
 		status=;; \
 	esac; \
 fi; \
