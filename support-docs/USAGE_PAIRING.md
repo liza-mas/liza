@@ -389,9 +389,9 @@ Say so directly during the approval phase. The agent must acknowledge your input
 
 Use **"Drift check"** (magic phrase). The agent will verify shared understanding:
 
-> "Drift check: Still on [task]? Key constraint: [X]. Confirm or correct."
+> "Drift check: still on [task], key constraint [X]? — Confirm / Correct"
 
-If context seems degraded after a long session, the agent may suggest: "Context getting long — may lose earlier instructions. Checkpoint, Reset fresh, or Proceed carefully?"
+If context seems degraded after a long session, the agent may ask: "Context severely degraded. Checkpoint or reset? — Checkpoint / Reset fresh"
 
 ### "The session is getting long"
 

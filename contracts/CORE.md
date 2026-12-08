@@ -626,7 +626,7 @@ Tiers govern mid-session recovery only. Subagents return partial results on cont
 ### Drift Check
 
 At state transitions or after extended time in same state, verify alignment:
-- Pairing: `Ask: Drift check: still on [task]? Key constraint: [X]. — Confirm / Correct`
+- Pairing: `Ask: Drift check: still on [task], key constraint [X]? — Confirm / Correct`
 - MAM: Re-read task from blackboard, verify checkpoint matches current work
 
 ### Session Continuity
