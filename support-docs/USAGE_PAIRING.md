@@ -283,7 +283,9 @@ You don't need to justify invoking a magic phrase. The phrase itself is sufficie
 
 ### Approval Responses
 
-When the agent presents a proposal, it asks through your harness's question picker when it has one (Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor, OpenCode, Mistral Vibe), otherwise as numbered options. Pick an option, or type any reply below in the free-text/Other field:
+When the agent presents a proposal, it asks through your harness's question picker when it has one (Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor, OpenCode, Mistral Vibe), otherwise as numbered options. Pick an option, or type any reply below in the free-text/Other field. Skipping or dismissing the picker approves nothing: the agent asks again as text.
+
+Replies:
 
 - **Approve**: "P", "Proceed", "Go ahead", or similar
 - **Redirect**: Ask questions, suggest changes — the agent revises and re-proposes

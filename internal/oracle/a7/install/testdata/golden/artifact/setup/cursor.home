@@ -71,7 +71,7 @@
 + .liza/COLLABORATION_CONTINUITY.md file 0644 b0e072990ea3a6ab47e62480132acc31a8d65f9e8759c471da2f1d55c01584d0
 + .liza/CORE.md file 0644 98db327124328b23351ed08a8a4a997b37c5ce9e5803bfd62b403cc0451face9
 + .liza/MULTI_AGENT_MODE.md file 0644 3c31cf8ecf170f2a3d442e1065cde03f7b88eb2bdc56b2b77d0115e4a4110a26
-+ .liza/PAIRING_MODE.md file 0644 4255fc1c0ee5d22e7dac3dabe2d8d260a3abffc49b89fd4377ccf257936853a5
++ .liza/PAIRING_MODE.md file 0644 bcd9757a64e89b30d674643b75938664928b4b08cd1d8f33d2da94d9bc9e0981
 + .liza/SUBAGENT_MODE.md file 0644 bbeb573e0c18d3ea6f9753cd4664e2a337bc479dccd844d7a0c107b183fbdf00
 + .liza/pipeline.yaml file 0644 4fe3c7c5b49dc6815d885cfb3efeba57179f0599ded9388e4e87078b8aa328a9
 + .liza/skills directory 0755 -
@@ -212,5 +212,5 @@
 + .liza/support-docs/TOOLCHAIN.md file 0644 8a813563149821ecb9bf827c99ac881d60ea093f9db0064ca2b74e5f78edf161
 + .liza/support-docs/TROUBLESHOOTING.md file 0644 18dde8f9c93cfd31cba1cc111a1321088b5a25a7dfa33f6835b86813494218aa
 + .liza/support-docs/USAGE_MULTI_AGENTS.md file 0644 04df52f4c36e6f743c4b2a03f3b2eb0dcae91b8710c20bbeda2b7a6b5b1773d4
-+ .liza/support-docs/USAGE_PAIRING.md file 0644 eec10a44d243c83c64e6cda74ac0f687cc6f2d30840b56dc68232f72a801d5d7
++ .liza/support-docs/USAGE_PAIRING.md file 0644 31659315439a967b8b465b4a7f337bdbd5255e8d9083eac110a6c90740ff7592
 + .liza/support-docs/how-to-produce-a-goal.md file 0644 cbf7af9df2c899d32aae195048d6ad38dade38d07cc104550f9c9a101a7c0645
