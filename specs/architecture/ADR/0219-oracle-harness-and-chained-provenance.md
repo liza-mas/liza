@@ -206,8 +206,8 @@ Regenerating them meant knowing which packages were affected and remembering
   write. Golden changes therefore stay explicit commits that review sees, as
   §§4–8 require.
 - `a2` and `a7` are Linux-only, so on macOS the hook checks `a8` and `sample`
-  only. Their drift is still caught in CI. (Superseded by the 2026-12-07
-  amendment.)
+  only. Their drift is still caught in CI. (Amended 2026-12-07: true now only
+  without a usable docker, and on Windows.)
 
 Sources: the commit body of `74fd0076b` and `docs/TESTING.md`.
 
@@ -255,10 +255,19 @@ by hand in a Linux container.
   build caches persist in `ORACLE_LINUX_CACHE` (default
   `~/.cache/liza-oracle-linux`). `sync-embedded` and the regen diffstat stay on
   the host.
-- Without docker, and on Windows, the portable packages run on the host and a
-  warning names the unchecked Linux goldens. The check is not failed, so a
-  commit without docker is not blocked; CI still catches the drift.
-- The image's architecture follows the host (arm64 on Apple silicon); goldens
-  regenerated that way passed CI's amd64 oracle shard (liza-mas/liza PR #229).
+- Without docker, when docker cannot run the check (image unavailable, or a
+  context such as a remote host that does not see the repository: exit 3 or
+  125–127), and on Windows, the portable packages run on the host and a
+  warning names the Linux goldens that did not run. The check is not failed,
+  so such a commit is not blocked; CI still catches the drift. The
+  `oracle-goldens` hook is `verbose` so the warning reaches the committer.
+- The host is read from `GOHOSTOS`, so an exported `GOOS` cannot select the
+  native branch.
+- The image is a mutable tag of the official `golang` image; set
+  `ORACLE_LINUX_IMAGE` to a digest to pin it.
+- The image's architecture follows the host (arm64 on Apple silicon). Goldens
+  record modes, sizes and hashes, not architecture: goldens regenerated in an
+  arm64 container passed CI's amd64 oracle shard (liza-mas/liza PR #229, head
+  `4dd67d613`).
 
 Sources: the `oracle_go_test` macro in the `Makefile`, `docs/TESTING.md`.

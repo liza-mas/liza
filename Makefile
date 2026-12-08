@@ -129,9 +129,12 @@ ORACLE_ASSET_PKGS := ./internal/oracle/a2/artifact/ ./internal/oracle/a7/install
 # therefore re-runs in a golang container of go.mod's version, as the invoking
 # user (CI runs unprivileged; root would mask file-mode behaviour), with the
 # module and build caches kept in ORACLE_LINUX_CACHE. Without a running docker,
-# and on Windows, where the container path is untested, the portable
-# packages run on the host and a warning names the unchecked Linux goldens.
-ORACLE_HOST_GOOS = $(shell go env GOOS)
+# when docker cannot run the check (image unavailable, or a remote context that
+# does not see the repository: exit 3 or 125-127), and on Windows, where the
+# container path is untested, the portable packages run on the host and a
+# warning names the Linux goldens that did not run. GOHOSTOS, not GOOS, so an
+# exported GOOS=linux cannot select the native branch on macOS.
+ORACLE_HOST_GOOS = $(shell go env GOHOSTOS)
 ORACLE_LINUX_IMAGE ?= golang:$(shell sed -n 's/^go //p' go.mod)
 ORACLE_LINUX_CACHE ?= $(HOME)/.cache/liza-oracle-linux
 
@@ -139,20 +142,28 @@ ORACLE_LINUX_CACHE ?= $(HOME)/.cache/liza-oracle-linux
 define oracle_go_test
 if [ "$(ORACLE_HOST_GOOS)" = linux ]; then \
 	env -i HOME="$$HOME" PATH="$$PATH" TMPDIR=/tmp $(1) go test -count=1 $(ORACLE_ASSET_PKGS); \
-elif [ "$(ORACLE_HOST_GOOS)" != windows ] && docker info >/dev/null 2>&1; then \
+	exit $$?; \
+fi; \
+status=; \
+if [ "$(ORACLE_HOST_GOOS)" != windows ] && docker info >/dev/null 2>&1; then \
 	echo "oracle: $(ORACLE_HOST_GOOS) host, running the Linux goldens in $(ORACLE_LINUX_IMAGE)" >&2; \
 	mkdir -p "$(ORACLE_LINUX_CACHE)" && \
 	docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):$(CURDIR)" -w "$(CURDIR)" \
 		-v "$(ORACLE_LINUX_CACHE):/cache" $(ORACLE_LINUX_IMAGE) \
-		env -i HOME=/cache PATH=/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin TMPDIR=/tmp $(1) \
-		go test -count=1 $(ORACLE_ASSET_PKGS); \
-else \
+		sh -c 'test -f go.mod || exit 3; exec env -i HOME=/cache PATH=/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin TMPDIR=/tmp $(1) go test -count=1 $(ORACLE_ASSET_PKGS)'; \
+	status=$$?; \
+	case $$status in 3|125|126|127) \
+		echo "WARNING: docker could not run the Linux oracle tests (exit $$status: image unavailable, or the docker context does not see this repository)." >&2; \
+		status=;; \
+	esac; \
+fi; \
+if [ -z "$$status" ]; then \
 	env -i HOME="$$HOME" PATH="$$PATH" TMPDIR=/tmp $(1) go test -count=1 $(ORACLE_ASSET_PKGS); \
 	status=$$?; \
-	echo "WARNING: Linux-only oracle goldens (a2/artifact, a7/install, a7/present) were NOT checked on this $(ORACLE_HOST_GOOS) host." >&2; \
-	echo "WARNING: start docker and re-run, or CI's Linux oracle shard will be the first to check them." >&2; \
-	exit $$status; \
-fi
+	echo "WARNING: Linux-only oracle goldens (a2/artifact, a7/install, a7/present) did NOT run on this $(ORACLE_HOST_GOOS) host." >&2; \
+	echo "WARNING: run with a working local docker, or CI's Linux oracle shard will be the first to check them." >&2; \
+fi; \
+exit $$status
 endef
 
 # Check asset-capturing oracle goldens (live mode never writes)
@@ -471,7 +482,7 @@ help:
 	@echo "  vet                - Run go vet for linux, windows and darwin"
 	@echo "  check-testhelpers  - Verify testhelpers not in production code"
 	@echo "  check-embedded     - Verify embedded copies match repo masters"
-	@echo "  oracle-check       - Check oracle goldens for embedded assets, prompts and CLI help"
+	@echo "  oracle-check       - Check oracle goldens for embedded assets, prompts and CLI help (Linux-only ones via docker off Linux)"
 	@echo "  oracle-regen       - Regenerate those goldens for review (ORACLE_WRITE=1)"
 	@echo "  rolebudget-check   - Check per-role context budget against its baseline"
 	@echo "  tidy               - Tidy dependencies"
