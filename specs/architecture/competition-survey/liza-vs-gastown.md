@@ -1,17 +1,28 @@
 ---
 date: 2026-06-15
+refreshed: 2026-12-08
 perspective: Authored in Liza's own repo, but redone as a deliberately fair, fact-grounded comparison. Each contested theme was argued by an adversarial pro-Liza advocate and an adversarial pro-Gastown advocate, then reconciled by a neutral arbitrator instructed to reward genuine advantages, drop overstatements from both sides, and converge. Where a theme genuinely favors one system, it says so; where it is a trade-off, it says that. Gastown facts are from a local clone at v1.2.1 (HEAD aead4d7e, 2026-06-15); Liza facts are from the local repository.
-method: Adversarial debate + arbitration over 7 contested themes (21 agents). Facts verified against both repositories' source, not docs alone.
+method: Adversarial debate + arbitration over 7 contested themes (21 agents). Facts verified against both repositories' source, not docs alone. REFRESH 2026-12-08: facts re-verified against Gastown 94cc8228 (v1.2.1-317) and Liza main 17969814a (v0.10.0-127) by read-only research agents, with load-bearing claims spot-checked in source. The refresh is a fact pass, not a new adversarial debate.
 ---
 
 # Liza vs Gastown Comparison
 
+## Changes Since the 2026-06-15 Snapshot
+
+Refreshed 2026-12-08 against Gastown `94cc8228` and Liza `main` `17969814a`. Sections below are edited in place; this list names what moved.
+
+- **Project status (Source Snapshot, §15, §24).** Gastown has been maintenance-only since July 2026: no release after v1.2.1, no commits from Steve Yegge after 2026-06-06, and only dependency and security updates since October. Its docs state that Gas City succeeds it.
+- **Merge mechanics (§8).** The refinery no longer rewrites the submitted head: it rehearses a `--no-ff` merge, tests it, and proves after merge that the target contains the submitted head. Closing a review-only bead needs SHA-bound evidence. The LLM quality review is still measurement-only, so the §6–§8 verdicts stand.
+- **Supervision (§4).** A deterministic mass-death breaker now wraps the LLM stuck-agent step, and fail-closed Go guards were added.
+- **Liza side.** Provider diversity is preferred on three planning pairs only; integration is quorum 1 (§8). Liza now ships `usage report`, per-provider quota recovery, a read-only `doctor` and a post-merge bisect for deferred validation (§8, §14, §16, §22). 57 failure modes; ~163k non-test LOC.
+- **Counts corrected.** 11 agent states (not 8), 47 embedded formulas, 13 provider presets (not ten), ~87 `gt doctor` checks (not 128), ~475k LOC.
+
 ## Source Snapshot
 
-- **Liza**: local repository HEAD on `main`; release tag `v0.8.0`. Go, ~61k non-test LOC + ~144k lines of tests (~2.4:1 test-to-code). Apache 2.0. Single primary author (plus agent-generated commits via Liza's own MAS mode). Created January 2026. Stack- and provider-agnostic by design.
-- **Gastown**: `gastownhall/gastown`, local clone at `v1.2.1` (2026-06-06; HEAD `aead4d7e`). Go, ~447k LOC across ~1,181 files (~46% tests). MIT License, © Steve Yegge. Created December 2025. Essentially single-author as well — Steve Yegge dominates the history (with heavy agent-generated commit identities), plus one substantial external contributor. Multi-provider by design.
+- **Liza**: local repository on `main` at `17969814a` (v0.10.0-127; releases v0.9.0, v0.9.1 and v0.10.0 since June). Go, ~163k non-test LOC + ~370k lines of tests (~2.3:1 test-to-code). The June figures (~61k + ~145k) were measured on `main` at `5282d8e29`, not on the v0.8.0 tag as first labelled. Apache 2.0. Single primary author (~97% of non-merge commits since v0.8.0, plus agent-generated work via Liza's own MAS mode). Created January 2026. Stack- and provider-agnostic by design. Now also upstream of a commercial white-label fork (ADR-0092).
+- **Gastown**: `gastownhall/gastown`, local clone at `94cc8228` (2026-11-12; `v1.2.1-317`, no release since v1.2.1 of 2026-06-06; surveyed originally at `aead4d7e`). Go, ~475k LOC across ~1,232 files (~48% tests). MIT License, © Steve Yegge. Created December 2025. Essentially single-author through June 2026 — Steve Yegge dominates the history (with heavy agent-generated commit identities), plus one substantial external contributor. **Now in maintenance mode**: 246 commits since June (233 in June–July, then 13 dependency, toolchain and CVE commits in October–November), only two of them `feat`; Steve Yegge has no commits after 2026-06-06. Since June the committers are other contributors, largely agent identities from one outside organization, with Julian Knutsen on the security updates. Its docs state that "Gas Town is being succeeded by Gas City" (`docs/agent-provider-integration.md`, unchanged since June; see [liza-vs-gascity.md](liza-vs-gascity.md)). In a September 2026 essay ("Seats and Sunsets", yegge.ai, 2026-09-15) Yegge describes running a newer orchestrator, "Wheelhouse", as "much more mature than Gas Town was"; it is in neither public repository and is not surveyed here. Multi-provider by design.
 
-This is the closest architectural comparator in the folder. Gastown and Liza are both Go CLIs that orchestrate multi-agent coding workflows through structured state, isolated worktrees, and role-based agent hierarchies. They were created within a month of each other, solve overlapping problems, and converged on many of the same structural choices. **Both are essentially solo-author projects, and both expose their workflow as runtime configuration rather than hard-coded code** — so the interesting question is not "which is configurable" (both are) but where their design philosophies genuinely diverge on trust, state, scale, and the boundary between code-enforced and agent-delegated decisions.
+This is the closest architectural comparator in the folder. Gastown and Liza are both Go CLIs that orchestrate multi-agent coding workflows through structured state, isolated worktrees, and role-based agent hierarchies. They were created within a month of each other, solve overlapping problems, and converged on many of the same structural choices. **Both were essentially solo-author projects in their active phase, and both expose their workflow as runtime configuration rather than hard-coded code** — so the interesting question is not "which is configurable" (both are) but where their design philosophies genuinely diverge on trust, state, scale, and the boundary between code-enforced and agent-delegated decisions.
 
 A note on a correction from earlier versions of this document: Gastown's **ZFC** principle is **"Zero Framework Cognition"** ("Agent decides; Go transports"), *not* "Zero Decisions in Code." The distinction matters — ZFC governs where *reasoning* lives (the framework layer does no judging; agents interpret), and Gastown's mechanical merge gates are still deterministic Go. The earlier framing of Gastown as a system that pushes *all* decisions out of code overstated the principle and is corrected throughout.
 
@@ -19,9 +30,9 @@ A note on a correction from earlier versions of this document: Gastown's **ZFC**
 
 ## 1. Identity & Positioning
 
-**Liza** — "Hardened Multi-Agent Coding System." A standalone Go CLI that supervises long-lived role agents running concurrently on isolated git worktrees, coordinated through a file-backed YAML blackboard. Liza wraps agents in control machinery and treats LLMs as unreliable components to be mechanically constrained where it matters. The behavioral contract — 55 catalogued failure modes (14 mapped to the MAST taxonomy) with tiered countermeasures — and the binding adversarial review gate are its defining features. Provider-agnostic: Claude Code, Codex, Gemini, Kimi, Mistral.
+**Liza** — "Hardened Multi-Agent Coding System." A standalone Go CLI that supervises long-lived role agents running concurrently on isolated git worktrees, coordinated through a file-backed YAML blackboard. Liza wraps agents in control machinery and treats LLMs as unreliable components to be mechanically constrained where it matters. The behavioral contract — 57 catalogued failure modes (14 mapped to the MAST taxonomy) with tiered countermeasures — and the binding adversarial review gate are its defining features. Provider-agnostic through a data-driven catalog (Claude Code, Codex, Cursor, OpenCode, Gemini, Mistral, Kimi, Qwen, Copilot, Devin).
 
-**Gastown** — A multi-agent workspace manager built around the metaphor of a "Town" containing "Rigs" (projects). A Go CLI that orchestrates AI coding agents through a Dolt SQL database (Git-semantics SQL), tmux sessions, and a mail system. Gastown's design principle **ZFC (Zero Framework Cognition)** confines the Go layer to transport and detection — "Agent decides; Go transports" — and routes *judgment* (including supervisory judgment) to LLM agents. Built for higher concurrency (~20-30 agents), cross-rig orchestration, and a federation roadmap. Provider-agnostic across ten CLIs via tiered integration.
+**Gastown** — A multi-agent workspace manager built around the metaphor of a "Town" containing "Rigs" (projects). A Go CLI that orchestrates AI coding agents through a Dolt SQL database (Git-semantics SQL), tmux sessions, and a mail system. Gastown's design principle **ZFC (Zero Framework Cognition)** confines the Go layer to transport and detection — "Agent decides; Go transports" — and routes *judgment* (including supervisory judgment) to LLM agents. Built for higher concurrency (~20-30 agents), cross-rig orchestration, and a federation roadmap. Provider-agnostic across thirteen CLI presets via tiered integration.
 
 The positioning gap is real but narrower than a slogan war suggests. Liza spends its determinism on an enforcement *floor* (state-machine transitions, forbidden operations, a binding merge gate) and spends LLM judgment on code review. Gastown spends its determinism on mechanical merge gates and on transport, and spends LLM judgment on fleet supervision. Both use code where code is reliable and models where judgment is irreducible — they disagree about *which* problems fall in which bucket.
 
@@ -47,7 +58,7 @@ The honest epistemic difference: Liza treats agent unreliability as something to
 
 This is a genuine "for whom" divergence, decided by operating point.
 
-**Liza** — State lives in `.liza/state.yaml`, a file-backed YAML blackboard serialized through file locks. The write path is crash-safe despite being "just a file": flock + temp-file + fsync + atomic rename + atomic read-modify-write. Pipeline configuration lives in `pipeline.yaml`. Runtime dependencies are pure-Go (flock, yaml.v3, cobra, bubbletea) — no SQL driver, no daemon, no listening port, no external binary. State is one human-readable file you can `cat`/`grep`/`diff`/hand-edit.
+**Liza** — State lives in `.liza/state.yaml`, a file-backed YAML blackboard serialized through file locks. The write path is crash-safe despite being "just a file": flock + temp-file + fsync + atomic rename + atomic read-modify-write. Pipeline configuration lives in `pipeline.yaml`. Runtime dependencies are pure-Go (flock, yaml.v3, cobra, bubbletea) — no SQL driver, no daemon, no listening port, no external binary. State is one human-readable file you can `cat`/`grep`/`diff`/hand-edit. (Since v0.10.0 an opt-in terminal archive, ADR-0183, moves completed task records into digest-verified `archive/objects/`; with it enabled, archived tasks are no longer hand-editable in the file. Still daemonless.)
 
 **Gastown** — State lives in a **Dolt SQL database** (SQL with Git-like versioning: branch/merge/diff). A `dolt sql-server` process runs per town on port 3307; every write is wrapped `BEGIN`/`DOLT_COMMIT`/`COMMIT`; each rig gets its own database (canonically named, e.g. `mobile_apps`). Work is tracked as "Beads" — and **Beads/`bd` is a separate dependency** (`github.com/steveyegge/beads`), not part of Gastown itself. All agents currently write the `main` branch directly; the branch/merge capability is real but underexploited today, so the live advantage is durable per-row transactional history and SQL queryability rather than branching.
 
@@ -80,20 +91,20 @@ Watchdog chain: Daemon → Boot → Deacon → Witness/Refinery.
 | | Liza | Gastown |
 |:--|:--|:--|
 | Worker model | Long-lived, leased, heartbeat-monitored | Persistent identity, ephemeral sessions |
-| Supervision judgment | Go binary (deterministic) | LLM agents (Boot/Deacon/Witness/Dogs), mechanism as fallback |
+| Supervision judgment | Go binary (deterministic) | LLM agents (Boot/Deacon/Witness/Dogs), mechanism as fallback; deterministic breakers added since June |
 | Scale target | Handful per sprint | 20-30 concurrent agents |
 | Session management | Terminal sessions, manual or TUI | tmux-managed, automatic lifecycle |
 | Worker isolation | Git worktrees (structural) | Git worktrees (structural) |
 
-**Verdict — trade-off, with a scoped Liza win on simplicity and a scoped Gastown win on scale-proportionality.** Much of Gastown's role count tracks genuine failure-domain count at its scale: merge serialization across many parallel writers (Refinery), per-rig health classification (Witness), and a three-way messaging split are distinct problems a single process would have to re-grow internally. That part is *earned*, not accidental. But one slice is fairly called self-inflicted: the **supervision recursion** — Boot exists to watch the watchdog because the LLM Deacon can itself wedge, and `stuck-agent-dog` is itself an LLM reading tmux panes. A deterministic supervisor does not need a watchdog for its watchdog. Liza is genuinely simpler in *processes* and *authority model* (one binary, one lock-guarded state object, one place transitions are validated), but that simplicity is partly bought by targeting less: a handful of agents, no cross-rig federation.
+**Verdict — trade-off, with a scoped Liza win on simplicity and a scoped Gastown win on scale-proportionality.** Much of Gastown's role count tracks genuine failure-domain count at its scale: merge serialization across many parallel writers (Refinery), per-rig health classification (Witness), and a three-way messaging split are distinct problems a single process would have to re-grow internally. That part is *earned*, not accidental. But one slice is fairly called self-inflicted: the **supervision recursion** — Boot exists to watch the watchdog because the LLM Deacon can itself wedge, and `stuck-agent-dog` is itself an LLM reading tmux panes. A deterministic supervisor does not need a watchdog for its watchdog. Since June, Gastown has wrapped the LLM `stuck-agent-dog` step in a deterministic mass-death circuit breaker (default 3 deaths in 30 s, with a live re-check) and added fail-closed Go guards (a stale-heartbeat reconcile now requires process death; `gt done` refuses outside a polecat worktree) — mechanical backstops that support this point. Liza is genuinely simpler in *processes* and *authority model* (one binary, one lock-guarded state object, one place transitions are validated), but that simplicity is partly bought by targeting less: a handful of agents, no cross-rig federation.
 
-(Precision note: in Gastown, "zombie" is a *derived classification* the Witness assigns, not an agent state; the agent-state enum is Running/Idle/Done/Stuck/Escalated/Spawning/Working/Nuked.)
+(Precision note: in Gastown, "zombie" is a *derived classification* the Witness assigns, not an agent state; the agent-state enum has 11 values in `internal/beads/status.go`: Running/Idle/Done/Stuck/Escalated/Spawning/Working/Nuked plus awaiting-gate, patrolling and paused.)
 
 ---
 
 ## 5. Task Decomposition — From Goal to Work Units
 
-**Important framing correction.** Earlier versions treated Gastown's `mol-idea-to-plan` formula as if it *were* "Gastown's decomposition approach." It is not — it is **one of 48 shipping formulas**, an example of what the formula system *can* express, not a built-in or default pipeline. A user can define an entirely different decomposition as a formula. The comparison below is therefore between Liza's configured default pipeline and one representative Gastown formula, not between two hard-coded designs.
+**Important framing correction.** Earlier versions treated Gastown's `mol-idea-to-plan` formula as if it *were* "Gastown's decomposition approach." It is not — it is **one of 47 embedded formulas** (48 counting one docs example), an example of what the formula system *can* express, not a built-in or default pipeline. A user can define an entirely different decomposition as a formula. The comparison below is therefore between Liza's configured default pipeline and one representative Gastown formula, not between two hard-coded designs.
 
 **Liza** — Adversarially reviewed decomposition at every level. The Orchestrator reads a goal and creates planning tasks; each doer (Epic Planner, US Writer, Architect, Code Planner) writes `output[]` subtask definitions that the paired reviewer validates *before* the supervisor mechanically fans out downstream tasks. A bad decomposition is rejected before it propagates. For complex goals, the Orchestrator chains multiple planning tasks with `depends_on`. Because every level is adversarially reviewed with a binding verdict, the plan is challenged before any code is written.
 
@@ -113,16 +124,16 @@ Watchdog chain: Daemon → Boot → Deacon → Witness/Refinery.
 
 ## 6. Trust & Behavioral Control
 
-**Liza** — A behavioral contract addresses 55 catalogued LLM failure modes (14 mapped to the MAST taxonomy; the rest Liza's own categories) — sycophancy, phantom fixes, scope creep, test corruption, hallucinated completions. A tiered rule system: Tier 0 invariants are never violated (no unapproved state change, no fabrication, no test corruption, no unvalidated success), enforced by the contract's halt/reset semantics. The Go supervisor mechanically enforces the merge/state floor — task state machine, approval-gated merges, commit-SHA verification. Trust is *suppression of known failure modes through both code-backed gates and behavioral-contract obligations*, with the contract as an additive layer that makes agents more thoughtful.
+**Liza** — A behavioral contract addresses 57 catalogued LLM failure modes (14 mapped to the MAST taxonomy; the rest Liza's own categories) — sycophancy, phantom fixes, scope creep, test corruption, hallucinated completions. A tiered rule system: Tier 0 invariants are never violated (no unapproved state change, no fabrication, no test corruption, no unvalidated success), enforced by the contract's halt/reset semantics. The Go supervisor mechanically enforces the merge/state floor — task state machine, approval-gated merges, commit-SHA verification. Trust is *suppression of known failure modes through both code-backed gates and behavioral-contract obligations*, with the contract as an additive layer that makes agents more thoughtful.
 
-**Gastown** — Behavioral governance is a hybrid of prompt-level contracts and infrastructure verification: role contracts in markdown templates (e.g. polecats must not push directly to main), per-formula "Failure Modes" sections, explicit anti-hallucination instruction in templates, and GUPP-violation detection by the Deacon. Enforcement of the *hard* rule (no direct push to main) is structural — the Refinery owns merges. Judgment-level quality, however, is established by contract and verified by infrastructure rather than gated by a binding LLM verdict.
+**Gastown** — Behavioral governance is a hybrid of prompt-level contracts and infrastructure verification: role contracts in markdown templates (e.g. polecats must not push directly to main), per-formula "Failure Modes" sections, explicit anti-hallucination instruction in templates, and GUPP-violation detection by the Deacon. Enforcement of the *hard* rule (no direct push to main) is structural — the Refinery owns merges. Since June, closing a `review_only` bead requires an assignee-authored, post-assignment `PR-SHERIFF-EVIDENCE` comment whose `head_sha` equals the current HEAD (`internal/cmd/done.go`): a SHA-bound evidence check, but on closing review and report beads, not on merging code, and it checks freshness and authorship, not the verdict. Judgment-level quality, however, is established by contract and verified by infrastructure rather than gated by a binding LLM verdict.
 
 The trust boundary sits in different places:
 
 - **Liza**: split enforcement — the Go supervisor validates transitions, blocks forbidden merge/state operations, and nothing merges without an independent reviewer's binding verdict; the Tier-0 behavioral rules are enforced by contract halt/reset semantics. The agent cannot bypass the merge gate because the gate is code.
 - **Gastown**: structural where it's mechanical (push restriction, test/lint/build gates that block), but its LLM/adversarial *quality* review is **`judgment_enabled=false` by default and explicitly "measurement-only (Phase 1) — reviews are recorded but do NOT gate merges."** The blocking gates are mechanical, plus an optional human GitHub PR-approval gate (`require_review`, default off, PR-mode only).
 
-**Verdict — a real Liza advantage on the narrow question, a deliberate Gastown choice.** For the class of defects that pass a green test suite but a reviewer would catch (misread spec, uncovered edge cases, plausible-but-wrong logic, security holes with no failing test), Liza is strictly safer at the moment of merge today. That gap is real, not hypothetical. But "measurement-only" is an honest, falsifiable staging discipline (record reviews, measure false-positive/negative rates, then promote to blocking) rather than mere absence — and shipping an *uncalibrated* blocking LLM reviewer has its own failure mode (wrongly blocking good work). The fair statement: Liza ships the stronger default guarantee; Gastown deliberately defers the LLM gate and currently relies on mechanical gates + detect-and-recover.
+**Verdict — a real Liza advantage on the narrow question, a deliberate Gastown choice.** For the class of defects that pass a green test suite but a reviewer would catch (misread spec, uncovered edge cases, plausible-but-wrong logic, security holes with no failing test), Liza is strictly safer at the moment of merge today. That gap is real, not hypothetical. But "measurement-only" is an honest, falsifiable staging discipline (record reviews, measure false-positive/negative rates, then promote to blocking) rather than mere absence — though five months on, with feature work stopped since July, it has not been promoted (`mol-refinery-patrol.formula.toml:476`: "This step is measurement-only (Phase 1): reviews are recorded but do NOT gate merges") — and shipping an *uncalibrated* blocking LLM reviewer has its own failure mode (wrongly blocking good work). The fair statement: Liza ships the stronger default guarantee; Gastown deliberately defers the LLM gate and currently relies on mechanical gates + detect-and-recover.
 
 ---
 
@@ -150,13 +161,13 @@ So Liza wins "prevent-at-the-gate" and already owns the calibration tooling a bl
 
 ## 8. Review & Verification
 
-**Liza** — Adversarial doer/reviewer pairs on every task. A separate reviewer issues a *binding verdict* via PR-like interaction; approval means merge eligibility. Commit-SHA verification binds the verdict to the exact reviewed commit (the judged artifact is byte-for-byte the merged artifact). Default quorum is 2 with a *preferred* (not required) provider-diversity on the spec/architecture/integration pairs. (Caveat: the code-review step specifically defaults to quorum 1 with no diversity — provider separation is not mechanically required by the coding-pair policy, though operators can make doer/reviewer model separation easy through `LIZA_DEFAULT_DOER_CLI` and `LIZA_DEFAULT_REVIEWER_CLI`.)
+**Liza** — Adversarial doer/reviewer pairs on every task. A separate reviewer issues a *binding verdict* via PR-like interaction; approval means merge eligibility. Commit-SHA verification binds the verdict to the exact reviewed commit (the judged artifact is byte-for-byte the merged artifact). Quorum 2 with *preferred* (not required) provider diversity applies only to the three decomposition-root planning pairs (epic-planning-main, code-planning-main, architecture-main); all other pairs, integration included, are quorum 1. "Preferred" blocks a same-provider reviewer at claim time only while a different-provider reviewer is registered, and merge readiness records `diversity_not_met` without blocking. (Caveat: the code-review step specifically defaults to quorum 1 with no diversity — provider separation is not mechanically required by the coding-pair policy, though operators can make doer/reviewer model separation easy through `LIZA_DEFAULT_DOER_CLI` and `LIZA_DEFAULT_REVIEWER_CLI`.)
 
 **Gastown** — The Refinery manages a Bors-style merge queue:
 
 1. Polecat completes → `gt done` → pushes branch → submits a Merge Request.
-2. Refinery rebases onto target → runs mechanical gates (setup/typecheck/lint/build/test) in two phases (pre-merge and post-squash).
-3. Pass → merge and push. Fail → diagnose, send `FIX_NEEDED` to the polecat.
+2. Refinery rehearses an ancestry-preserving `--no-ff` merge onto the target (since July it no longer rewrites the submitted head) → runs mechanical gates (setup/typecheck/lint/build/test) in two phases (pre-merge and post-merge, still named post-squash in code).
+3. Pass → merge and push; `gt mq post-merge` then proves the target contains the submitted head before closing beads or announcing MERGED. Fail → diagnose, send `FIX_NEEDED` to the polecat.
 4. Optional batch-then-bisect (when batching is enabled): assemble a batch, test, and on red recursively binary-search to isolate the culprit while innocent MRs still merge.
 5. Optional `quality-review` (LLM, depth quick/standard/deep) — measurement-only, does not block.
 
@@ -164,11 +175,11 @@ So Liza wins "prevent-at-the-gate" and already owns the calibration tooling a bl
 |:--|:--|:--|
 | Review model | Binding adversarial doer/reviewer | Mechanical gates + optional non-blocking LLM review |
 | Review blocks merge? | Yes (binding verdict) | Tests/lint/build block; LLM review does not; optional human PR approval can |
-| Provider diversity in review | Preferred (non-coding pairs); off for code-review step | No |
-| Empirical culprit attribution | No bisecting queue (runs integration tests) | Yes (batch-then-bisect localizes the breaking commit) |
-| Commit verification | SHA-bound verdict | Rebase-then-test (gate runs against integrated HEAD) |
+| Provider diversity in review | Preferred on 3 planning pairs; off for code review and integration | No |
+| Empirical culprit attribution | Post-merge bisect over deferred validation suites only (ADR-0204); no pre-merge batch queue | Yes (batch-then-bisect localizes the breaking commit before merge) |
+| Commit verification | SHA-bound verdict | Merge rehearsal on the unrewritten submitted head, plus post-merge reachability proof |
 
-**Verdict — genuine trade-off.** On the literal question — *does merged code carry a correctness guarantee beyond "tests pass"?* — Liza is genuinely stronger: it is the only system that puts a binding, independent, SHA-bound semantic verdict on the critical path today, catching exactly the bug class tests miss. But that verdict is an LLM opinion (uncalibrated, only *partially* decorrelated across providers since models share training corpora — a hedge, not true independence), and it is the most token-expensive verification topology available. Gastown trades that for a reproducible mechanical floor *plus* empirical bisection-based culprit attribution that Liza lacks entirely, at far lower latency and cost — betting calibrated-optional beats uncalibrated-mandatory. Which is "stronger" depends on whether one bad merge is expensive (favors Liza) or throughput at high concurrency dominates (favors Gastown).
+**Verdict — genuine trade-off.** On the literal question — *does merged code carry a correctness guarantee beyond "tests pass"?* — Liza is genuinely stronger: it is the only system that puts a binding, independent, SHA-bound semantic verdict on the critical path today, catching exactly the bug class tests miss. But that verdict is an LLM opinion (uncalibrated, only *partially* decorrelated across providers since models share training corpora — a hedge, not true independence), and it is the most token-expensive verification topology available. Gastown trades that for a reproducible mechanical floor *plus* pre-merge, bisection-based culprit attribution that Liza has only post-merge and only for deferred suites, at far lower latency and cost — betting calibrated-optional beats uncalibrated-mandatory. Which is "stronger" depends on whether one bad merge is expensive (favors Liza) or throughput at high concurrency dominates (favors Gastown).
 
 ---
 
@@ -241,9 +252,9 @@ A grammar that can express "no review" is not more powerful *for the goal of tru
 
 ## 13. Provider Support
 
-**Liza** — Multi-provider: Claude Code, Codex, Gemini, Kimi, Mistral. The behavioral contract improves agent quality but is additive; mechanical enforcement constrains any model regardless. Provider diversity is a deliberate (preferred) feature in the review quorum. Integration is effectively binary: a model handles the contract or it doesn't.
+**Liza** — Multi-provider through a data-driven catalog (`provider-catalog.yaml`: Claude Code, Codex, Cursor, OpenCode, Gemini, Mistral, Kimi, Qwen, Copilot, Devin; plus pi built in, and ACP variants). The behavioral contract improves agent quality but is additive; mechanical enforcement constrains any model regardless. Provider diversity is a deliberate (preferred) feature in the review quorum. Integration is effectively binary: a model handles the contract or it doesn't.
 
-**Gastown** — Multi-provider with a graduated integration ladder across ten CLIs (claude, gemini, codex, cursor, auggie, amp, opencode, copilot, pi, omp):
+**Gastown** — Multi-provider with a graduated integration ladder across thirteen presets (claude, gemini, codex, kiro, cursor, auggie, amp, opencode, copilot, pi, omp, vibe, groq-compound; the June count of ten missed two that already existed, and Kiro was added in July at Tier 1):
 
 - **Tier 0**: any terminal CLI via tmux.
 - **Tier 1**: JSON preset for lifecycle/resume/process detection.
@@ -252,27 +263,27 @@ A grammar that can express "no review" is not more powerful *for the goal of tru
 
 Copilot is now a full hooks-capable preset; Codex hooks are experimental opt-in.
 
-**Verdict — Gastown is more inclusive here.** Any terminal CLI participates at Tier 0, with deeper capability unlocked progressively. Liza optimizes for behavioral compliance over breadth of integration.
+**Verdict — Gastown is more inclusive here.** Any terminal CLI participates at Tier 0, with deeper capability unlocked progressively. Liza's catalog is now data-driven and about ten entries wide, but each CLI needs a catalog entry; there is no terminal floor tier.
 
 ---
 
 ## 14. Scale & Cost
 
-**Liza** — Cost is dominated by the behavioral contract (every agent pays for it in context) plus the multi-sprint lifecycle and the binding-review topology. Context tiers (Full → Working Set → Kernel) manage degradation. A handful of agents per sprint, sustained over time. **No shipped cost tracking and no usage-limit/account-rotation concept** — a real gap at fleet scale.
+**Liza** — Cost is dominated by the behavioral contract (every agent pays for it in context) plus the multi-sprint lifecycle and the binding-review topology. Context tiers (Full → Working Set → Kernel) manage degradation. A handful of agents per sprint, sustained over time. Since September it ships `liza usage report` (ADR-0144: per-turn usage records, provider-reported cost, breakdowns by model, role, agent, task or provider, attribution to task outcomes) and per-provider quota recovery (a block until the announced reset, an elected recovery probe, auto-commit of work in progress). It has **no account rotation and no budget cap**.
 
-**Gastown** — Designed for higher concurrency (~20-30 agents), with first-class cost/quota machinery: a Scheduler governs dispatch (`scheduler.max_polecats`); `gt costs` tracks per-session cost (from a local log, digested daily into a bead) with stop-hook auto-recording; `quota_dog` performs mechanical account rotation on rate limits, with usage-limit-aware backoff (`PauseBackoff`) that doesn't burn the crash-loop budget.
+**Gastown** — Designed for higher concurrency (~20-30 agents), with first-class cost/quota machinery: a Scheduler governs dispatch (`scheduler.max_polecats`); `gt costs` tracks per-session cost (from a local log, digested daily into a bead) with stop-hook auto-recording; `quota_dog` performs mechanical account rotation on rate limits, with usage-limit-aware backoff (`PauseBackoff`) that doesn't burn the crash-loop budget. Unchanged since June; `cost_tier` selects models per role and is not a cap — neither system enforces a budget.
 
-**Verdict — Gastown wins this dimension materially.** Cost attribution, quota rotation, and scheduler-governed dispatch are shipped, tested infrastructure with no Liza equivalent. Liza can run fewer concurrent agents and lacks operational cost/quota governance.
+**Verdict — Gastown still wins this dimension, by less.** Both now track cost; Gastown's quota rotation and scheduler-governed dispatch have no Liza equivalent, and Liza runs fewer concurrent agents. Neither enforces a budget.
 
 ---
 
 ## 15. Maturity & Adoption
 
-**Liza** — `v0.8.0`, single primary author, created January 2026, Apache 2.0. Self-implementing since v0.4.0. ~61k non-test LOC + ~144k test lines (~2.4:1, i.e. ~70% of the codebase is tests — verification depth, not API breadth). Small but real adoption; design coherence from one author, with the corresponding single-maintainer continuity risk.
+**Liza** — `v0.10.0` (2026-11-02) plus 127 commits on `main`; v0.9.0, v0.9.1 and v0.10.0 since June. Single primary author (~97% of non-merge commits since v0.8.0), created January 2026, Apache 2.0, self-implementing since v0.4.0. ~163k non-test LOC + ~370k test lines (~2.3:1, i.e. ~69% of the Go code is tests — verification depth, not API breadth). Upstream of a commercial white-label fork (ADR-0092). Small but real adoption; design coherence from one author, with the corresponding single-maintainer continuity risk.
 
-**Gastown** — `v1.2.1` (2026-06-06), created December 2025, MIT (© Steve Yegge). ~447k LOC (~46% tests). **Also essentially single-author**: Steve Yegge dominates the history (with many agent-generated commit identities), plus one substantial external contributor. The larger surface — Wasteland federation, tiered provider integration, OTel, Dolt-backed state, the Formula/Molecule system — reflects broader ambition and a longer feature reach, not a bigger team. (This corrects an earlier speculation that Gastown implied a larger engineering investment than a solo project; it does not.)
+**Gastown** — `v1.2.1` (2026-06-06) is still the latest release; created December 2025, MIT (© Steve Yegge). ~475k LOC (~48% tests). Essentially single-author through June 2026: Steve Yegge dominates the history (with many agent-generated commit identities), plus one substantial external contributor. Since then **maintenance-only** under other contributors, with Yegge absent and succession to Gas City stated in its docs. The larger surface — Wasteland federation, tiered provider integration, OTel, Dolt-backed state, the Formula/Molecule system — reflects broader ambition and a longer feature reach, not a bigger team. (This corrects an earlier speculation that Gastown implied a larger engineering investment than a solo project; it does not.)
 
-**Verdict — two solo-author, architecturally serious systems at similar early maturity (v0.x/v1.x).** Neither has the community scale of CrewAI or BMAD. Gastown is materially ahead on *operational* maturity (ops tooling, scale machinery); Liza is ahead on *correctness* maturity (binding gate, failure-mode rigor, test density). Each side's strength is the other's gap. The design divergences are more interesting than the adoption counts.
+**Verdict — an actively developed solo project against a maintenance-mode one whose architecture continues in Gas City.** Neither has the community scale of CrewAI or BMAD. Gastown remains ahead on *operational* maturity (ops tooling, scale machinery); Liza is ahead on *correctness* maturity (binding gate, failure-mode rigor, test density) and is the one still moving. The design divergences are more interesting than the adoption counts.
 
 ---
 
@@ -285,7 +296,7 @@ Copilot is now a full hooks-capable preset; Codex hooks are experimental opt-in.
 - **Capability Ledger**: a permanent record of completions/handoffs/events — what agents *did*, used to route work to proven agents; formula-compliance (skipped steps) is detectable.
 - **OpenTelemetry**: structured logs/metrics to any OTLP backend (VictoriaMetrics/Logs default), with cross-agent correlation.
 - **`.events.jsonl`**: raw audit log, queryable by `gt seance`.
-- **`gt doctor`**: a large diagnostic system — **128 check files** spanning workspace, infrastructure, Dolt health, clone divergence, routing, lifecycle — with `--fix` auto-repair.
+- **`gt doctor`**: a large diagnostic system — **about 87 registered checks** (109 check implementations; the June figure of 128 counted files) spanning workspace, infrastructure, Dolt health, clone divergence, routing, lifecycle — with `--fix` auto-repair on a minority (9 fixers).
 - **A/B model testing**: a `gt-model-eval/` harness (promptfoo) for comparing models on similar tasks.
 
 | | Liza | Gastown |
@@ -293,10 +304,10 @@ Copilot is now a full hooks-capable preset; Codex hooks are experimental opt-in.
 | Audit trail | Blackboard (YAML, durable, human-readable) | Capability Ledger + `.events.jsonl` (Dolt + JSONL) |
 | Analysis tooling | `/liza-logs` + `/context-engineering` (built-in skills) | External OTLP backends + A/B harness |
 | Feedback loop | Sprint checkpoints → config → next sprint | Capability Ledger → work routing; Seance → context recovery |
-| Diagnostics | Circuit breaker, `liza validate`/`analyze` (narrow) | `gt doctor` (128 checks + `--fix`) |
-| Telemetry | Agent logs (session-level) | OTel (metrics + logs to external backends) |
+| Diagnostics | Circuit breaker, `validate`/`analyze`, read-only `doctor` (install scope) | `gt doctor` (~87 checks, 9 with `--fix`) |
+| Telemetry | Agent logs + local usage/liveness records (no OTel) | OTel (metrics + logs to external backends) |
 
-**Verdict — both serious; different shapes, Gastown broader on ops observability.** Liza's analysis is *built-in* (skills producing actionable findings at sprint boundaries) and self-contained. Gastown's telemetry is *exported* (standard OTel, external backends) and its `gt doctor` is a genuine operational capability Liza lacks at that breadth. Liza's `validate`/`analyze` cover a narrower slice.
+**Verdict — both serious; different shapes, Gastown broader on ops observability.** Liza's analysis is *built-in* (skills producing actionable findings at sprint boundaries) and self-contained. Gastown's telemetry is *exported* (standard OTel, external backends) and its `gt doctor` is a genuine operational capability Liza lacks at that breadth. Liza's `doctor` covers install state only and has no fix mode.
 
 ---
 
@@ -308,7 +319,7 @@ Some of these are genuine innovations; some are coordination machinery that Gast
 
 1. **Formula/Molecule system** — composable, parameterized, overlay-able workflow templates across four topologies. The most expressive workflow-authoring model in this survey.
 2. **Seance** — retrospective session query/resume; an agent can interrogate a predecessor's reasoning directly.
-3. **`gt doctor`** — 128 diagnostic checks with auto-fix.
+3. **`gt doctor`** — about 87 diagnostic checks, some with auto-fix.
 4. **First-class cost + quota governance** — per-session cost tracking and mechanical account rotation.
 5. **OTel telemetry** — standard observability to external backends.
 6. **Tiered provider integration** — any terminal CLI participates at Tier 0.
@@ -328,10 +339,10 @@ Some of these are genuine innovations; some are coordination machinery that Gast
 ## 18. Notable Liza Features Gastown Lacks
 
 1. **Binding adversarial review with commit-SHA verification** — an independent reviewer's verdict gates merge by default; Gastown's LLM review is measurement-only.
-2. **Failure-mode catalog (55, with 14 MAST-mapped)** — documented LLM failure modes with specific mechanical countermeasures; Gastown has per-role failure-mode notes but no systematic catalog.
+2. **Failure-mode catalog (57, with 14 MAST-mapped)** — documented LLM failure modes with specific mechanical countermeasures; Gastown has per-role failure-mode notes but no systematic catalog.
 3. **Tiered invariant system (Tier 0-3)** — an explicit hierarchy of which rules never bend; Gastown has no equivalent tier system.
 4. **Code-enforced state machine** — the Go supervisor validates every transition; Gastown delegates transition judgment to agents (ZFC).
-5. **Provider-diversity review (preferred)** — deliberate cross-provider routing on the non-coding pairs to dampen correlated blind spots; Gastown's review is single-provider.
+5. **Provider-diversity review (preferred)** — best-effort cross-provider routing on the three planning pairs to dampen correlated blind spots; Gastown's review is single-provider.
 6. **Pairing mode with collaboration postures** — Coach, Challenger, Spike, User Duck.
 7. **Behavioral contract as an additive quality layer** — improves reasoning without being load-bearing for safety; remove it and mechanical enforcement still holds.
 8. **Integration phase** — a dedicated post-coding phase examining cross-task interactions after individual tasks merge; Gastown's Refinery verifies individual merges but has no equivalent cross-task integration review.
@@ -341,7 +352,7 @@ Some of these are genuine innovations; some are coordination machinery that Gast
 
 ## 19. Where They Overlap (The Convergence)
 
-Two solo-author Go CLIs, created within a month, reaching for the same primitives:
+Two Go CLIs, created within a month and solo-authored in their active phase, reaching for the same primitives:
 
 - **Git worktree isolation** as the concurrency boundary.
 - **Structured state persistence** (YAML blackboard / Dolt) surviving crashes.
@@ -381,7 +392,7 @@ Liza's real risk is over-constraint and lower concurrency ceiling. Gastown's rea
 **Liza** struggles when:
 - Work needs flexible, ad-hoc orchestration that fits neither the MAS pipeline nor adversarial-pairing.
 - High agent counts are needed — a single global state lock and the handful-per-sprint model cap concurrency.
-- Operational cost/quota governance at fleet scale matters — Liza ships none.
+- Fleet-scale quota governance matters — Liza reports usage and cost but does not rotate accounts.
 - (Note: the behavioral contract is additive, not load-bearing for safety. A model that ignores it is still constrained by the Go supervisor.)
 
 **Gastown** struggles when:
@@ -390,6 +401,7 @@ Liza's real risk is over-constraint and lower concurrency ceiling. Gastown's rea
 - Provider diversity in review is wanted — review is single-provider.
 - Zero-ops simplicity is wanted — the Dolt server + external `bd` dependency add operational surface (which `gt doctor` exists partly to manage).
 - A formal, code-enforced state machine is wanted — ZFC makes most transition decisions agent-mediated conventions rather than code-enforced rules.
+- Active development is needed — the project has been maintenance-only since July 2026.
 
 ---
 
@@ -398,11 +410,12 @@ Liza's real risk is over-constraint and lower concurrency ceiling. Gastown's rea
 ### What Liza could steal from Gastown
 
 1. **Session query interface** — Liza has the data (blackboard history + agent logs) but no `gt seance`-style mechanism to directly interrogate a predecessor's reasoning. A `liza session-query` would close this without new data infrastructure.
-2. **First-class cost + quota governance** — per-session cost tracking and rate-limit-aware dispatch are operational infrastructure Liza should ship.
-3. **`gt doctor`-style diagnostics with auto-fix** — Liza's `validate`/`analyze` cover a narrower slice.
-4. **Batch-then-bisect culprit attribution** — empirical localization of which merged commit broke the integrated tree.
+2. **Quota rotation** — Liza now tracks usage and cost (ADR-0144) and recovers per provider; mechanical account rotation on rate limits remains worth taking.
+3. **State and lifecycle diagnostics with auto-fix** — Liza's `doctor` checks install state only and is read-only by design (ADR-0248).
+4. **Pre-merge batch-then-bisect** — Liza bisects only after merge, for deferred validation suites (ADR-0204).
 5. **A more composable workflow grammar** — formula-style inheritance/overlays would extend Liza's two-tier model toward per-task reuse without forking pipelines.
 6. **Wasteland-style federation concept** — portable, multi-dimensional reputation across instances (acknowledging it is still Phase 1 in Gastown).
+7. **Verified post-merge cleanup** — `gt mq post-merge` proves the target contains the submitted head before closing work; a cheap check on the far side of Liza's merge.
 
 ### What Gastown could steal from Liza
 
@@ -429,13 +442,13 @@ The realistic path is **idea exchange, not system layering**:
 
 ## 24. Bottom Line
 
-Gastown is the comparator that most resembles Liza architecturally — same language, near-same month, same primitives (worktrees, roles, state persistence, CLI mediation, crash recovery, multi-provider, configurable workflows). Both are solo-author projects that converged on these load-bearing decisions independently.
+Gastown is the comparator that most resembles Liza architecturally — same language, near-same month, same primitives (worktrees, roles, state persistence, CLI mediation, crash recovery, multi-provider, configurable workflows). Both were solo-author projects in their active phase and converged on these load-bearing decisions independently.
 
 The divergence is **two coherent designs with different targets**, not a winner and a loser:
 
-- **Liza's durable advantages** cluster around *correctness and simplicity at human-supervisable scale*: a binding, commit-SHA-verified adversarial review gate as the default (the one place it puts judgment, and it puts it where tests can't reach); a documented failure-mode catalog with mechanical countermeasures; a code-enforced state machine; provider-diversity review; a tiered invariant hierarchy; and a genuinely simpler operational footprint (one binary, one file, no daemon).
-- **Gastown's durable advantages** cluster around *scale, flexibility, and operations*: a Dolt substrate and control plane built for 20-30 concurrent agents; the most expressive workflow-authoring model here (formulas, four topologies, composition, overlays); empirical batch-then-bisect culprit attribution; first-class cost/quota governance; OTel observability and a 128-check `gt doctor`; tiered provider integration; session archaeology (Seance); and a federation concept (Wasteland, still experimental).
+- **Liza's durable advantages** cluster around *correctness and simplicity at human-supervisable scale*: a binding, commit-SHA-verified adversarial review gate as the default (the one place it puts judgment, and it puts it where tests can't reach); a documented failure-mode catalog with mechanical countermeasures; a code-enforced state machine; preferred provider-diversity review on planning pairs; a tiered invariant hierarchy; and a genuinely simpler operational footprint (one binary, one file, no daemon).
+- **Gastown's durable advantages** cluster around *scale, flexibility, and operations*: a Dolt substrate and control plane built for 20-30 concurrent agents; the most expressive workflow-authoring model here (formulas, four topologies, composition, overlays); empirical batch-then-bisect culprit attribution; first-class cost/quota governance; OTel observability and an ~87-check `gt doctor`; tiered provider integration; session archaeology (Seance); and a federation concept (Wasteland, still experimental).
 
 The sharpest, fairest lesson is about **judgment allocation, stated precisely**. Both systems use code where code is reliable and models where judgment is irreducible — they disagree about which problems fall where. Gastown's allocation is *not* the "inversion" earlier framing claimed: gating merges on mechanical truth is correct, and spending LLM judgment on fuzzy fleet-liveness is defensible. But Gastown today ships **no binding correctness judgment before a change becomes durable shared state**, and that is a real gap its own roadmap concedes. Liza's allocation puts binding judgment exactly at that boundary — at the cost of throughput Gastown's scale target can't afford to pay per-activity.
 
-So the honest recommendation is workload-shaped: **for correctness-critical work at human-supervisable scale where one bad merge is expensive, Liza's enforced floor is the stronger foundation. For high-concurrency, federated, throughput-oriented orchestration where detect-and-recover is acceptable and operations matter, Gastown is the more capable platform.** Each is, in its own design center, the better architecture.
+So the honest recommendation is workload-shaped: **for correctness-critical work at human-supervisable scale where one bad merge is expensive, Liza's enforced floor is the stronger foundation. For high-concurrency, federated, throughput-oriented orchestration where detect-and-recover is acceptable and operations matter, Gastown is the more capable platform.** Each is, in its own design center, the better architecture. Gastown's development has since moved to Gas City, so for a forward-looking choice see [liza-vs-gascity.md](liza-vs-gascity.md).
