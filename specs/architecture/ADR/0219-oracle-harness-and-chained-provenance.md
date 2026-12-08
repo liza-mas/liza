@@ -258,7 +258,8 @@ by hand in a Linux container.
   `~/.cache/liza-oracle-linux`). `sync-embedded` and the regen diffstat stay on
   the host.
 - Without a local docker, when docker cannot run the check (cache directory
-  not creatable, daemon or image error, repository not visible, or the
+  not creatable, or Go's build or module cache not writable inside the
+  container, daemon or image error, repository not visible, or the
   container killed: exit 3, 125–127 or above 128), and on Windows, the
   portable packages run on the host and a
   warning names the Linux goldens that did not run. The check is not failed,

@@ -131,8 +131,9 @@ ORACLE_ASSET_PKGS := ./internal/oracle/a2/artifact/ ./internal/oracle/a7/install
 # module and build caches kept in ORACLE_LINUX_CACHE. Only a local docker (a
 # unix:// endpoint) is used: a remote context would pull the image and create
 # the bind directories on the remote host. Without one, when docker cannot run
-# the check (cache not creatable, daemon or image error, repository not visible:
-# exit 3, 125-127, or killed by a signal), and on Windows, where the container
+# the check (Go's build or module cache not writable in the container, daemon
+# or image error, repository not visible: exit 3, 125-127, or killed by a
+# signal), and on Windows, where the container
 # path is untested, the portable packages run on the host and a warning names
 # the Linux goldens that did not run. GOHOSTOS, not GOOS, so an
 # exported GOOS=linux cannot select the native branch on macOS.
@@ -154,11 +155,14 @@ if [ "$(ORACLE_HOST_GOOS)" != windows ] && \
 	if mkdir -p "$(ORACLE_LINUX_CACHE)"; then \
 		docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):$(CURDIR)" -w "$(CURDIR)" \
 			-v "$(ORACLE_LINUX_CACHE):/cache" $(ORACLE_LINUX_IMAGE) \
-			sh -c 'test -f go.mod || exit 3; exec env -i HOME=/cache PATH=/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin TMPDIR=/tmp $(1) go test -count=1 $(ORACLE_ASSET_PKGS)'; \
+			sh -c 'test -f go.mod || exit 3; \
+				set -- env -i HOME=/cache PATH=/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin TMPDIR=/tmp; \
+				for d in $$("$$@" go env GOCACHE GOMODCACHE); do mkdir -p "$$d" && test -w "$$d" || exit 3; done; \
+				exec "$$@" $(1) go test -count=1 $(ORACLE_ASSET_PKGS)'; \
 		status=$$?; \
 	else status=3; fi; \
 	case $$status in 3|12[5-9]|1[3-9][0-9]|2[0-9][0-9]) \
-		echo "WARNING: docker could not run the Linux oracle tests (exit $$status: cache not creatable, daemon or image error, repository not visible, or killed)." >&2; \
+		echo "WARNING: docker could not run the Linux oracle tests (exit $$status: cache not writable, daemon or image error, repository not visible, or killed)." >&2; \
 		status=;; \
 	esac; \
 fi; \
