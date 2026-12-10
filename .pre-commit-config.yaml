@@ -103,6 +103,9 @@ repos:
         language: system
         files: ^(skills/|contracts/|support-docs/|internal/embedded/(hooks/|claude-settings\.json$)|internal/prompts/templates/|cmd/liza/|internal/oracle/)
         pass_filenames: false
+        # Shows output on a pass too: off Linux without a usable docker the
+        # check passes with a warning that the Linux-only goldens did not run.
+        verbose: true
 
       - id: role-budget
         name: role budget (per-role prompt and mandatory-read bytes)

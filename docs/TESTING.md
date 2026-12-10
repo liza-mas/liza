@@ -135,6 +135,13 @@ by the `oracle-goldens` pre-commit hook (`make oracle-check`). When it fails, ru
 and stage it. Nothing regenerates goldens automatically; see
 [ADR-0219](../specs/architecture/ADR/0219-oracle-harness-and-chained-provenance.md).
 
+The `a2/artifact`, `a7/install` and `a7/present` goldens are Linux-only. On
+macOS both targets run them in a `golang:<go.mod version>` container when a
+local docker is running; the first run pulls the image and downloads modules, so
+run `make oracle-check` once before relying on the hook. Without a usable docker
+they are skipped with a warning (the hook is verbose so the warning shows), and
+CI's Linux oracle shard is the first to check them.
+
 ## Test Organization
 
 ```
