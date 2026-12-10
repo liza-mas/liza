@@ -130,7 +130,9 @@ See [PERFORMANCE.md](PERFORMANCE.md) for benchmark targets and regression detect
 ### Oracle goldens
 
 Goldens that capture embedded assets, prompts and CLI help are checked at commit
-by the `oracle-goldens` pre-commit hook (`make oracle-check`). When it fails, run
+by the `oracle-goldens` pre-commit hook (`make oracle-check`). Pairing init installs
+the `pre-commit` hook type in a repo that has a `.pre-commit-config.yaml`, so the
+hook runs in Pairing clones too. When it fails, run
 `make oracle-regen`, read the golden diff (every line must trace to your change),
 and stage it. Nothing regenerates goldens automatically; see
 [ADR-0219](../specs/architecture/ADR/0219-oracle-harness-and-chained-provenance.md).

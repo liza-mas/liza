@@ -89,6 +89,7 @@ func InitPairingCommand(params InitPairingParams) error {
 	}
 
 	selection.installAssets(projectRoot, rawStdin, stdin, params.AutoConfirm, params.Report)
+	installPairingPreCommit(projectRoot, params.Report)
 
 	if selection.hasMistral {
 		if err := setupMistralContract(coreFile, stdin, params.AutoConfirm, params.Report); err != nil {

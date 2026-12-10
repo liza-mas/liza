@@ -993,6 +993,11 @@ func setupGitRepo(t *testing.T) string {
 
 	tmpDir := setupGitRepoWithoutPreCommitConfig(t)
 	testhelpers.CreateCommittedPreCommitConfig(t, tmpDir)
+	// The committed config makes Pairing init run `pre-commit install`; an
+	// install that succeeds keeps it out of the report of tests not about it.
+	previous := runPreCommitInstall
+	runPreCommitInstall = func(string, string) (string, error) { return "", nil }
+	t.Cleanup(func() { runPreCommitInstall = previous })
 	return tmpDir
 }
 

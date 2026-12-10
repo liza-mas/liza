@@ -674,6 +674,24 @@ Set the corresponding `§BRAND_ENV_PREFIX§_ENABLE_*` environment variable befor
   indexing environment gate is truthy during pairing init, §BRAND_NAME_TITLE§ installs or
   verifies the project-local hooks, generated-artifact cleanliness, SCIP command
   plans, and Semble safety files needed by pairing SessionStart context.
+- Pairing `§BRAND_BINARY_NAME§ init` also makes the repository's own pre-commit hooks run at
+  commit: when the repository has a `.pre-commit-config.yaml` and init prepares the project
+  root (as for the index hooks), it runs
+  `pre-commit install --hook-type pre-commit --allow-missing-config`. That writes the
+  `pre-commit` hook into the clone's shared Git hooks directory, so every worktree runs it;
+  an existing hook keeps running as `pre-commit.legacy`. When `pre-commit` is not on PATH or
+  the install fails, init reports an `init.asset` check and exits 4 (degraded), with the
+  contract still placed. When `core.hooksPath` is set, or the Git hooks directory or its
+  `pre-commit` file is a link that other clones may share, init installs nothing and prints a
+  warning naming the directory, every time: it cannot tell from a hook's text whether it
+  already runs pre-commit. While a `pre-commit.legacy` exists, init never runs the install, so
+  the legacy hook stays in place and keeps running: beside the hook pre-commit generated
+  (a clone already installed in migration mode, LF or CRLF endings) it reports nothing, or a
+  check when the current user cannot execute that hook and Git ignores it; beside any other hook it
+  reports an `init.asset` check, changes neither file, and the two must be merged by hand. To opt out, set
+  `§BRAND_ENV_PREFIX§_SKIP_PRE_COMMIT_HOOK` to a truthy value during init (durably, in the
+  project's `.envrc`); `pre-commit uninstall --hook-type pre-commit` removes an installed
+  hook (without `--hook-type` it removes the config's `default_install_hook_types`).
 - MAS runtime owns per-agent prompt activation. MAS prompts include Stacklit,
   SCIP Search, or Semble sections only from target-specific runtime metadata for
   the current project root, task worktree, or reviewer worktree.
