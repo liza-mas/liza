@@ -142,6 +142,17 @@ run `make oracle-check` once before relying on the hook. Without a usable docker
 they are skipped with a warning (the hook is verbose so the warning shows), and
 CI's Linux oracle shard is the first to check them.
 
+### Home directory in tests
+
+Production code resolves the home with `paths.UserHomeDir`, which reads `HOME`
+first on every OS, so a test isolates the home with `t.Setenv("HOME", dir)`.
+`os.UserHomeDir` reads `USERPROFILE` on Windows and ignores `HOME`: code that
+calls it passes such a test on Linux and macOS and reads the runner's real
+profile on Windows. The archguard home-dir guard (`make lint-archguard`, also the
+`archguard` pre-commit hook) refuses a new production call to `os.UserHomeDir`
+outside `internal/paths`; the files that already made one are listed in
+`osHomeBaseline` and may only leave it.
+
 ## Test Organization
 
 ```

@@ -107,6 +107,13 @@ repos:
         # check passes with a warning that the Linux-only goldens did not run.
         verbose: true
 
+      - id: archguard
+        name: architecture guards (S1 size, K4 imports, C6 mutation, home dir)
+        entry: bash -c 'export PATH="/usr/local/go/bin:$PATH" && make sync-embedded && make lint-archguard'
+        language: system
+        files: (\.go$|^internal/testguard/archguard/testdata/)
+        pass_filenames: false
+
       - id: role-budget
         name: role budget (per-role prompt and mandatory-read bytes)
         entry: bash -c 'export PATH="/usr/local/go/bin:$PATH" && make rolebudget-check'

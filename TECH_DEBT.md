@@ -1633,3 +1633,20 @@ added `inspectProjectPath` records `Prevention-Disposition: scheduled`).
 **Payback trigger:** A report of `init` overwriting a shared hook, or the next
 change to `init`'s hook writers: decide the rule, then reuse
 `inspectProjectPath` there.
+
+## One production file still resolves the home with `os.UserHomeDir`
+
+**What:** `internal/agent/tool_result_claude.go` (the user-level
+`~/.claude/settings.json` it reads for hook activation) calls `os.UserHomeDir`,
+which reads `USERPROFILE` on Windows and ignores `HOME`. A test that isolates the
+home with `HOME` alone reaches the runner's real profile there. The archguard
+home-dir guard lists it in `osHomeBaseline`
+(`internal/testguard/archguard/home_dir_guard_test.go`), so no new file may start
+calling it.
+
+**Why deferred:** the guard was ported to stop new calls; moving this one changes
+the Claude settings lookup and needs its own Windows validation.
+
+**Payback trigger:** The next change to the file, or a Windows test that reads a
+real profile through it: switch it to `paths.UserHomeDir` and remove it from
+`osHomeBaseline` (the guard then requires the removal).
