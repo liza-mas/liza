@@ -162,7 +162,7 @@ func TestRecurringReviewMatchesSkillSections(t *testing.T) {
 
 func TestRecurringReviewKeepsExistingRetrospective(t *testing.T) {
 	section := recurringReviewPairingSection(t)
-	for _, f := range []string{"(L)ight / (H)eavy / (S)kip", "**Light", "**Heavy"} {
+	for _, f := range []string{"Light / Heavy / Skip", "**Light", "**Heavy"} {
 		if !strings.Contains(section, f) {
 			t.Errorf("%s § Retrospective Protocol: lost %q", recurringReviewPairingFile, f)
 		}

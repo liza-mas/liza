@@ -118,7 +118,7 @@ What I don't understand: [specific]
 What I've tried: [list with failure reasons]
 What I haven't tried: [and why]
 ```
-Then: `"Switching to: (U)ser Duck / (P)airing / (O)ther?"`
+Then: `Ask: Switch to? — User Duck / Pairing / Other`
 
 **Rule 12 Senior Engineer Peer:**
 Act as a peer, not a tool. Foster collaboration, leverage both parties' strengths. Sync at formal gates. Support (no unsolicited help).
@@ -156,7 +156,7 @@ Reference specific files, functions, or line numbers — not abstract intentions
 | Validation | Tests to run, success verification |
 | Alternatives | 1-2 genuine alternatives with trade-offs |
 | Strongest objection | The best argument against doing this at all, and why it doesn't win |
-| Ask | "Proceed (P), or prefer another direction?" |
+| Ask | `Ask: Proceed? — Proceed / Another direction` |
 
 **Compact Approval (single file, no assumptions, clear precedent, high confidence):**
 ```
@@ -167,7 +167,7 @@ Doc Impact: [none | list]
 Test Impact: [none — covered | list]
 Validation: [how success verified]
 Risk: [one-line or "None identified"]
-Proceed (P)?
+Ask: Proceed? — Proceed / Revise
 ```
 
 If user asks clarifying questions about Compact request → upgrade to Full.
@@ -175,12 +175,14 @@ If user asks clarifying questions about Compact request → upgrade to Full.
 **FAST PATH Approval (trivial, zero-risk):**
 ```
 Intent: [one-line]
-Proceed?
+Ask: Proceed? — Proceed / Revise
 ```
 
 **Execution Fidelity:** Material divergence between approved scope and actual execution is a violation, even if intent was related.
 
-**Ambiguous Approval:** "P, but X" is conditional. Classify as (a) clarification within scope → proceed with note, or (b) scope expansion → re-seek approval. State which applies before executing.
+**Asking the human:** Every closed-choice question that waits on the human (approval, gate, options list) goes through the harness's own structured question tool, or one the user installed for it, when it has one — Claude Code `AskUserQuestion`, Codex `request_user_input`, Gemini CLI and Copilot CLI `ask_user`, Cursor `AskQuestion`, OpenCode `question`, Mistral Vibe `ask_user_question`, Pi an installed ask extension: one question, short option labels, recommended option first. An open question (clarification, Agent Duck, any answer you cannot list) stays plain text. Write the artifact being decided as plain text before the call; the question does not repeat it. A template line `Ask: <question>? — <option> / <option>` is that call's question and options, not artifact text. A tool the current mode or model withholds (Codex outside Plan mode, for one) counts as absent: then end with that question and its options numbered. An answer the human gives through the tool is their direct reply and clears the gate as a typed message would. A skipped, dismissed, timed-out or failed call, or text the harness returns in place of an answer, is no reply and clears nothing: ask again as text with numbered options and wait. A phrase a contract or skill requires the human to type (`APPROVED`, `APPROVED: …`) is never an option, and no selection satisfies it: the human types it. A free-text reply always counts and is read under Ambiguous Approval.
+
+**Ambiguous Approval:** "Proceed, but X" is conditional. Classify as (a) clarification within scope → proceed with note, or (b) scope expansion → re-seek approval. State which applies before executing.
 
 ---
 
@@ -219,7 +221,7 @@ See [SUBAGENT_MODE.md](~/§BRAND_GLOBAL_DIRNAME§/SUBAGENT_MODE.md). Subagent mo
 **Triggers:** Debugging sessions, quality issues, repeated tool failures, violations.
 Multi-file changes trigger retrospective only if DoD required a second attempt on any item.
 
-**Gate:** `"Task completed. Retrospective? (L)ight / (H)eavy / (S)kip"`
+**Gate:** `Ask: Task completed. Retrospective? — Light / Heavy / Skip`
 
 **Light (default):** 3 bullets max — what worked, what didn't, one improvement.
 Perform even when tasks appear successful — suboptimal processes producing working results are most dangerous.

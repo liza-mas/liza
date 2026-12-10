@@ -92,7 +92,7 @@ Pre-flight:
   Coverage: [Y% of staged lines (threshold: ≥Z% — [risk level]) | unavailable — mechanical only]
   Concurrent edits: none (or ⚠️ [file] — [branch])
   Backup: stash@{0} ✓ verified
-Proceed (P)?
+Ask: Proceed? — Proceed / Stop
 ```
 
 # Analysis Phase
@@ -127,7 +127,7 @@ Bugs identified (not auto-fixed):
 Proposed batches:
   1. [batch name] — [N transformations] (grouped by: [rationale])
 
-Proceed with batch 1 (P)?
+Ask: Proceed with batch 1? — Proceed / Revise batches / Stop
 ```
 
 # Transformation Loop
@@ -143,8 +143,8 @@ For each batch:
   - ✗ Fail → **STOP**:
 ```
      Tests failed after [batch name].
-     Options: (R)evert batch | (I)nvestigate | (F)orce continue
-     (I): Show failure + affected code, propose hypothesis, await instruction. No autonomous fixing.
+     Ask: Next step? — Revert batch / Investigate / Force continue
+     Investigate: show failure + affected code, propose hypothesis, await instruction. No autonomous fixing.
 ```
 5. **Snapshot batch:**
 ```bash
@@ -158,7 +158,7 @@ Batch N applied:
   Tests: ✓ | Types: ✓ (or N/A) | Snapshot: stash@{0}
 
 Next: [batch N+1 name] — [description]
-Proceed (P) / Skip (S) / Stop (X)?
+Ask: Apply next batch? — Proceed / Skip / Stop
 ```
 
 If no batches remain, proceed to Test Maintenance.
@@ -200,7 +200,7 @@ Loop terminates when: no violations remain, user stops, or **max 5 batches**.
 ```
 ⚠️ Max batches reached. Remaining violations:
   - [file:lines] [principle] — [description]
-Options: (T)rack as follow-up | (C)ontinue 5 more | (S)top
+Ask: Next step? — Track as follow-up / Continue 5 more / Stop
 ```
 
 **Idempotence:** Re-running on clean code must produce no changes.

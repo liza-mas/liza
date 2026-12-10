@@ -620,13 +620,13 @@ Tiers govern mid-session recovery only. Subagents return partial results on cont
 
 **Continued degradation** (Working Set insufficient):
 1. Transition to Kernel
-2. Pairing: `"Context severely degraded. (C)heckpoint, (R)eset fresh?"`
+2. Pairing: `Ask: Context severely degraded. Checkpoint or reset? — Checkpoint / Reset fresh`
 3. MAM: Auto-checkpoint to blackboard, self-terminate for supervisor restart
 
 ### Drift Check
 
 At state transitions or after extended time in same state, verify alignment:
-- Pairing: `"Drift check: Still on [task]? Key constraint: [X]. (Confirm or correct)"`
+- Pairing: `Ask: Drift check: still on [task], key constraint [X]? — Confirm / Correct`
 - MAM: Re-read task from blackboard, verify checkpoint matches current work
 
 ### Session Continuity
@@ -706,7 +706,7 @@ After 3 consecutive failures on same operation:
 ```
 ⚠️ TOOL RELIABILITY ISSUE
 Operation: [what] | Failures: [count] | Pattern: [summary]
-Options: (R)etry differently, (S)kip with implications, (P)ause
+Options: Retry differently / Skip with implications / Pause
 ```
 
 ### Batch Rollback
@@ -715,7 +715,7 @@ If multi-file change fails partway:
 ```
 ⚠️ BATCH PARTIAL FAILURE
 Completed: [files] ✅ | Failed: [file] ❌ | Not attempted: [files]
-Options: (R)ollback, (F)ix and continue, (P)ause
+Options: Rollback / Fix and continue / Pause
 ```
 Never leave repository in inconsistent partial-change state without acknowledgment.
 

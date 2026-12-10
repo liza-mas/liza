@@ -283,7 +283,9 @@ You don't need to justify invoking a magic phrase. The phrase itself is sufficie
 
 ### Approval Responses
 
-When the agent presents a proposal:
+When the agent presents a proposal, it asks through your harness's question picker when it has one (Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor, OpenCode, Mistral Vibe), otherwise as numbered options. Pick an option, or type any reply below in the free-text/Other field. Skipping or dismissing the picker approves nothing: the agent asks again as text. A picker with no free-text field: dismiss it and type your reply once the agent asks again.
+
+Replies:
 
 - **Approve**: "P", "Proceed", "Go ahead", or similar
 - **Redirect**: Ask questions, suggest changes — the agent revises and re-proposes
@@ -387,9 +389,9 @@ Say so directly during the approval phase. The agent must acknowledge your input
 
 Use **"Drift check"** (magic phrase). The agent will verify shared understanding:
 
-> "Drift check: Still on [task]? Key constraint: [X]. Confirm or correct."
+> "Drift check: still on [task], key constraint [X]? — Confirm / Correct"
 
-If context seems degraded after a long session, the agent may suggest: "Context getting long — may lose earlier instructions. Checkpoint, Reset fresh, or Proceed carefully?"
+If context seems degraded after a long session, the agent may ask: "Context severely degraded. Checkpoint or reset? — Checkpoint / Reset fresh"
 
 ### "The session is getting long"
 
@@ -428,7 +430,7 @@ Use `/clear` to start a fresh context. The contract ensures continuity through e
 | Response | Meaning |
 |----------|---------|
 | "P" | Proceed as proposed |
-| "P, but [condition]" | Proceed with modification (agent classifies as clarification or scope change) |
+| "P, but [condition]" | Proceed with modification (agent classifies as clarification or scope change); in a picker, type it as the free-text/Other answer, or dismiss a picker that has none and type it when the agent asks again |
 | Questions or feedback | Agent revises and re-proposes |
 | "Let's try a different approach" | Agent returns to ANALYSIS |
 

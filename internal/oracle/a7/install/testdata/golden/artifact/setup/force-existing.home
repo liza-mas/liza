@@ -1,8 +1,8 @@
 + .liza/AGENT_TOOLS.md.bak file 0644 f764254dec2a16d13af201e368bd7438307651388c98d0b8f28f170196fb46a0
 + .liza/COLLABORATION_CONTINUITY.md.bak file 0644 b0e072990ea3a6ab47e62480132acc31a8d65f9e8759c471da2f1d55c01584d0
-+ .liza/CORE.md.bak file 0644 7840068a71a94d99d5b49b3f629fe8dc1aa7784fbc9eadb8378f8bd1135be38b
++ .liza/CORE.md.bak file 0644 02b9295e2b00cc893d8bb0862102f41836aeb9bd849bbfaf51deb92096502745
 + .liza/MULTI_AGENT_MODE.md.bak file 0644 3c31cf8ecf170f2a3d442e1065cde03f7b88eb2bdc56b2b77d0115e4a4110a26
-+ .liza/PAIRING_MODE.md.bak file 0644 4fd2c1123c541de4520c62e1036280618033184f337a6265927e560feff23c00
++ .liza/PAIRING_MODE.md.bak file 0644 0fe67671a4e526942f55aef3a9248995e056b7c3d92a28f8f01f8c72c75cb189
 + .liza/SUBAGENT_MODE.md.bak file 0644 bbeb573e0c18d3ea6f9753cd4664e2a337bc479dccd844d7a0c107b183fbdf00
 + .liza/pipeline.yaml.bak file 0644 4fe3c7c5b49dc6815d885cfb3efeba57179f0599ded9388e4e87078b8aa328a9
 + .liza/skills/adr-backfill/SKILL.md.bak file 0644 1530a4540a5db5a81eae2fcc7b270b87cd240a5fd4e0073b64876de20f541219
@@ -19,17 +19,17 @@
 + .liza/skills/black-box-red-testing/SKILL.md.bak file 0644 18e751d7937eb458276b5b7e5895bc9d86a490f01645f3f02ed3edaf8a5ad180
 + .liza/skills/check-liza-input-readiness/SKILL.md.bak file 0644 62bdba842d6902aa599130cd6074d66ae3696a5dbd45aa5dee9afcab5384a63e
 + .liza/skills/checkpoint-summary/SKILL.md.bak file 0644 8fa23cd601f26324e960daa8cfe038abd5f6524632e6066a86baf378cf9f41e1
-+ .liza/skills/clean-code/SKILL.md.bak file 0644 1f586043654f9fc8aef433ad79e3043d9bd3a50f14eedd82050297efb60433c1
++ .liza/skills/clean-code/SKILL.md.bak file 0644 d761e8f82d170bb5e42f10766225cfe42b83061a7081b651971a7ee4b21a6b80
 + .liza/skills/clean-code/languages/go.md.bak file 0644 3ae5cbb048432436b470d4b90bdcd7e51996aa579c99f21788365950f34ca892
 + .liza/skills/clean-code/languages/python.md.bak file 0644 dbbe328cabda66be84c32c65ad7df46da8c760dcc093e3350baa2ec9339a2678
-+ .liza/skills/code-quality-assessment/SKILL.md.bak file 0644 b58a9a79fd62ab9636f89b6c4a4900b36ecf13e5312fe83efd7a212b815358ff
++ .liza/skills/code-quality-assessment/SKILL.md.bak file 0644 e37cfb1ce744aa95fab7c5bf18a89bcdc8cb7eba8fafe475ed253e4e42ce45f6
 + .liza/skills/code-quality-assessment/references/report-format.md.bak file 0644 c72dd282fbcac5a21f2b07d7a32380e1c67d2cd53b9fbf8e059c181c05f460d2
 + .liza/skills/code-review/SKILL.md.bak file 0644 b9cc26cfed0352280be7290c2c2a4231fa3440e395e1b37f1daf5ebf80a36ed1
 + .liza/skills/code-spec-backfill/SKILL.md.bak file 0644 2edc68d6d2c9513013208a788bef0608d31854fd22b1bf55cef25758240ab9a9
 + .liza/skills/code-spec-backfill/references/report-format.md.bak file 0644 6139a0e2f818b580eb8ea34a873af375dcf1d436463ec4b1cbf2111e543c11f9
 + .liza/skills/context-engineering/SKILL.md.bak file 0644 4c6ee09c4c023e204d9384c00501706daa13ef2912f7676ff48a19bf60ef1d43
 + .liza/skills/context-engineering/scripts/context-corpus-index.py.bak file 0644 e353464154dd945a0bd1d937158e15606ae18d97f5826b92ed02e81dcedfa7a1
-+ .liza/skills/debugging/SKILL.md.bak file 0644 911afab778c27f18b4bc42b91e31fcc3507e1595867cd4389de696124d7c3ba0
++ .liza/skills/debugging/SKILL.md.bak file 0644 07fefdbfb9bfb1d5c3200c9ba9626157c1e7c470a536d2ea3ade4f0699d5113e
 + .liza/skills/detailed-spec-writing/SKILL.md.bak file 0644 c2172db9267aec879f9e34bee0c1901b2d7a499b0fae8c13b4b114d57be2ae63
 + .liza/skills/detailed-spec-writing/references/prd-format.md.bak file 0644 9d6dab1846becbdc9df4ad7b761e19b7c2ed4faf3881244758a3aaee433ae71e
 + .liza/skills/epic-writing/SKILL.md.bak file 0644 2bafa8aa30abeda2d957e17e4c98881a46799c6ad1517a265cbd02f551336b8e
@@ -64,7 +64,7 @@
 + .liza/skills/shared/references/acceptance-evidence.md.bak file 0644 18f10512768041eca1cbd59a53d161ddd98bbf9dd83b0669382124bde91dea52
 + .liza/skills/shared/references/prevention-record.md.bak file 0644 aa86b2fd7627244e32376e4e2f61a467a1cdea8c08dc3de841ab43f0416271a5
 + .liza/skills/shared/references/reference-first-authoring.md.bak file 0644 8e030d8fbccb720dd3c3f788695781f49521ba9d5a479e9680b3c18cedab347b
-+ .liza/skills/software-architecture-review/SKILL.md.bak file 0644 88d5cfc8551e05b48babd84aa9c2d5903679f0739d5a6a210ac00e1f19d0c695
++ .liza/skills/software-architecture-review/SKILL.md.bak file 0644 9a8985e431de7753b8065cfa01ac07c96cb45e86a90e81162276b33adccd568f
 + .liza/skills/spec-backfill/SKILL.md.bak file 0644 de2a21c610f86c4cb97d3c89f84b0b1e2dcba79e0fd0d88178db167287a25144
 + .liza/skills/spec-backfill/references/mapping-schema.md.bak file 0644 b70674994377526b699b443b6f44e40d35e3fbea3e57a79cb61b0ef6bcef3aeb
 + .liza/skills/spec-backfill/references/report-format.md.bak file 0644 88ea9b5a74f290261234b7bbe4431bde511afb7118fef7dff497a282220380aa
@@ -73,7 +73,7 @@
 + .liza/skills/spec-backfill/scripts/detect-stale.sh.bak file 0644 3e846bf099309e35b9d93e90ef87fdacdb1fa8405817d7fbfe13710dcc357f18
 + .liza/skills/spec-backfill/scripts/update-mapping.sh.bak file 0644 4e96cb22a56acb032c50ebb19342a7646c478bccce252587ffe51e3ae53196f6
 + .liza/skills/spec-review/SKILL.md.bak file 0644 e1c485c90fb2d1aca15f65f01fd62bdbd2b83e89709bde4f0ccb78a3fb5c6ccb
-+ .liza/skills/systemic-thinking/SKILL.md.bak file 0644 c01caa54628514abca8d5f3a2f8f9926823eab337939171d24b446faf191bd45
++ .liza/skills/systemic-thinking/SKILL.md.bak file 0644 12d23fdc99cf8fe3179805f1c932ba4229dc083250dce69a1fb134f290117c46
 + .liza/skills/testing/SKILL.md.bak file 0644 bfda64dce9e2d56ee0103b08e339c5d51697f85ce5555f393f721fb2881b77f0
 + .liza/skills/user-story-writing/SKILL.md.bak file 0644 99e8f4c8f0c7cf5f30fac0f85e10d7af073e963c1c28b58be3a262e072d54456
 + .liza/skills/user-story-writing/references/user-story-format.md.bak file 0644 6a4b3382d474321833170151c674dcaab780aefa97974b7776f275f7d400d263
@@ -88,5 +88,5 @@
 + .liza/support-docs/TOOLCHAIN.md.bak file 0644 8a813563149821ecb9bf827c99ac881d60ea093f9db0064ca2b74e5f78edf161
 + .liza/support-docs/TROUBLESHOOTING.md.bak file 0644 18dde8f9c93cfd31cba1cc111a1321088b5a25a7dfa33f6835b86813494218aa
 + .liza/support-docs/USAGE_MULTI_AGENTS.md.bak file 0644 04df52f4c36e6f743c4b2a03f3b2eb0dcae91b8710c20bbeda2b7a6b5b1773d4
-+ .liza/support-docs/USAGE_PAIRING.md.bak file 0644 059a84e0fa8fa3bf250f91b04c95016695067a0e9348cb5f394ab3c5bdccddc6
++ .liza/support-docs/USAGE_PAIRING.md.bak file 0644 fbe797b1355bd59aef3ecf857218bfbb650bf240d0fd4b602dede6826aa315e2
 + .liza/support-docs/how-to-produce-a-goal.md.bak file 0644 cbf7af9df2c899d32aae195048d6ad38dade38d07cc104550f9c9a101a7c0645
