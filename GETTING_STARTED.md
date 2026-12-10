@@ -230,30 +230,40 @@ Liza never overwrites user-owned contract files. If a preferred global path is
 occupied, initialization retains or creates the provider's repo contract. A
 managed repo link is removed only after the active global link is verified.
 
-### Optional: contracts in the system prompt
+### Contracts in the system prompt
 
-By default every agent session reads the contracts (about 70 KB) with tool
-calls before it can work, and the `enforce-init.sh` hook enforces it. A project
-can opt into putting them in the CLI system prompt instead: sessions skip the
-read turns, and multi-agent sessions share an identical, cacheable prompt
-prefix. See [ADR-0236](specs/architecture/ADR/0236-opt-in-contracts-in-the-cli-system-prompt.md).
+Without it, every agent session reads the contracts (about 70 KB) with tool
+calls before it can work, and the `enforce-init.sh` hook enforces it. With the
+contracts in the CLI system prompt, sessions skip the read turns and
+multi-agent sessions share an identical, cacheable prompt prefix. See
+[ADR-0236](specs/architecture/ADR/0236-opt-in-contracts-in-the-cli-system-prompt.md)
+and [ADR-0253](specs/architecture/ADR/0253-lane-contracts-in-the-system-prompt-by-default.md).
 
-Enable it once per project (re-run to refresh, `--dry-run` to preview):
+Multi-agent lanes on `claude`, and on `codex` outside Windows, get the
+contracts this way by default. The command opts a project in for every mode
+file, pairing included (re-run to refresh, `--dry-run` to preview), or opts it
+out:
 
 ```bash
 liza use-system-prompt
-liza use-system-prompt --revert   # back to forced reads
+liza use-system-prompt --revert   # back to forced reads, lanes included
 ```
 
-What changes depends on the session:
+What happens depends on the session:
 
-| Session | After enabling |
-|---------|----------------|
-| Multi-agent on `claude` | `liza` injects the contracts, and `subagent.md` into a headless lane's subagents; nothing to do |
-| Multi-agent on `codex` (Linux, macOS) | `liza` injects the contracts; nothing to do (see Codex limits) |
-| Multi-agent on `codex` (Windows), ACPX, other providers | Unchanged: forced reads |
-| Pairing on `claude` | Unchanged unless you start the session as shown below |
-| Pairing on `codex` | Unchanged: forced reads |
+| Session | Default | After `use-system-prompt` | After `--revert` |
+|---------|---------|---------------------------|------------------|
+| Multi-agent on `claude` | Contracts injected, and `subagent.md` into a headless lane's subagents | Same | Forced reads |
+| Multi-agent on `codex` (Linux, macOS) | Contracts injected (see Codex limits) | Same | Forced reads |
+| Multi-agent on `codex` (Windows), ACPX, other providers | Forced reads | Forced reads | Forced reads |
+| Pairing on `claude` | Forced reads | Forced reads unless you start the session as shown below | Forced reads |
+| Pairing on `codex` | Forced reads | Forced reads | Forced reads |
+
+Without the marker, a lane falls back to forced reads, without failing, when
+the contracts do not build, when Codex's do not fit in one argument, or when
+the provider's installed `enforce-init.sh`/`session-context.sh` predates the
+bypass (`liza refresh-project` updates them). After `use-system-prompt`,
+those cases fail the launch with an error instead.
 
 **Pairing on Claude.** Claude has no settings key that appends to the system
 prompt, so start the session yourself:
@@ -272,16 +282,22 @@ session start names those files and tells the agent to read them; a project
 document deleted since is named for the agent to disregard. Re-run
 `liza use-system-prompt` or `liza refresh-project` to rebuild it.
 
-**Codex limits.** The contracts travel as one command-line argument. A launch
-fails with a clear error past the 128 KiB Linux argument limit (keep
-`GUARDRAILS.md` lean, or revert), and the value replaces any
+**Codex limits.** The contracts travel as one command-line argument. Past the
+128 KiB Linux argument limit, a lane falls back to forced reads, or fails with a
+clear error in an opted-in project (keep `GUARDRAILS.md` lean, or revert), and the value replaces any
 `developer_instructions` from your Codex config for those sessions.
 
 **What the command writes.** `.liza/system-prompts/{multi_agent,pairing,subagent}.md`,
 built verbatim from the installed contracts (except `CORE.md`, which your CLI
 already loads through its contract link) and the project `GUARDRAILS.md`
 (plus `REPOSITORY.md`/`docs/USAGE.md` for pairing), and the marker
-`.liza/system-prompt-mode.json`. It does not edit `.claude/settings.json` or
+`.liza/system-prompt-mode.json`; it removes the opt-out
+`.liza/do-not-use-system-prompt` that `--revert` writes. Like everything in
+`.liza/`, both last one run: `liza init` deletes them, so re-run `--revert`
+after `init` to keep the forced reads. Whether the opt-out should survive
+`init` remains an open maintainer decision. Lanes build
+`multi_agent.md` at launch, marker or not, and headless Claude lanes also
+`subagent.md`. It does not edit `.claude/settings.json` or
 `.codex/hooks.json`; it refreshes installed `enforce-init.sh`/`session-context.sh`
 scripts that predate the bypass, except one that is a symlink or in a linked
 directory, which it names and leaves alone. Each file's header gives the contracts the

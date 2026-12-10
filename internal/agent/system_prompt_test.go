@@ -37,6 +37,25 @@ func systemPromptModeProject(t *testing.T, enable bool) string {
 	return root
 }
 
+// systemPromptChoices are the project states a lane launch distinguishes:
+// opted in (marker), the default (no marker) and opted out
+// (use-system-prompt --revert). Only an opt-out keeps the forced reads.
+var systemPromptChoices = []struct {
+	name   string
+	inject bool
+}{{"opted in", true}, {"default", true}, {"opted out", false}}
+
+func systemPromptChoiceProject(t *testing.T, choice string) string {
+	t.Helper()
+	root := systemPromptModeProject(t, choice == "opted in")
+	if choice == "opted out" {
+		if _, err := embedded.DisableSystemPromptMode(root, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
 func TestSystemPromptContractsEnvFollowsInjection(t *testing.T) {
 	name := brand.EnvName("SYSTEM_PROMPT_CONTRACTS")
 	subagent := brand.EnvName("SUBAGENT_SYSTEM_PROMPT_CONTRACTS")
@@ -56,9 +75,10 @@ func TestCLIAgentInteractiveSetsSystemPromptContractsEnv(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake CLI shell script test requires /bin/sh")
 	}
-	for _, enabled := range []bool{true, false} {
-		t.Run(fmt.Sprintf("enabled=%v", enabled), func(t *testing.T) {
-			root := systemPromptModeProject(t, enabled)
+	for _, choice := range systemPromptChoices {
+		t.Run(choice.name, func(t *testing.T) {
+			enabled := choice.inject
+			root := systemPromptChoiceProject(t, choice.name)
 			binDir := t.TempDir()
 			name := brand.EnvName("SYSTEM_PROMPT_CONTRACTS")
 			subagent := brand.EnvName("SUBAGENT_SYSTEM_PROMPT_CONTRACTS")
@@ -109,9 +129,10 @@ func TestResolveLaunchEnvironmentDropsInheritedSystemPromptBypass(t *testing.T) 
 }
 
 func TestCLIAgentRunSetsSystemPromptContractsEnv(t *testing.T) {
-	for _, enabled := range []bool{true, false} {
-		t.Run(fmt.Sprintf("enabled=%v", enabled), func(t *testing.T) {
-			root := systemPromptModeProject(t, enabled)
+	for _, choice := range systemPromptChoices {
+		t.Run(choice.name, func(t *testing.T) {
+			enabled := choice.inject
+			root := systemPromptChoiceProject(t, choice.name)
 			executable, err := os.Executable()
 			if err != nil {
 				t.Fatal(err)
