@@ -18,8 +18,9 @@ import (
 
 // System-prompt mode (`use-system-prompt`) delivers the agent contracts in the
 // CLI system prompt instead of forcing each session to read them with tools.
-// It is opt-in per project: without the marker every writer and launcher keeps
-// the forced-read behavior byte for byte.
+// The marker opts a project in for every mode file (pairing included). Lane
+// agents get multi_agent.md by default without it, unless the
+// project opted out with `use-system-prompt --revert`.
 
 const (
 	SystemPromptModeMultiAgent = "multi_agent"
@@ -27,6 +28,7 @@ const (
 	SystemPromptModeSubagent   = "subagent"
 
 	systemPromptMarkerFile = "system-prompt-mode.json"
+	systemPromptOptOutFile = "do-not-use-system-prompt"
 	systemPromptDirName    = "system-prompts"
 )
 
@@ -76,9 +78,12 @@ type systemPromptMarker struct {
 // SystemPromptModeReport describes what Enable/DisableSystemPromptMode did,
 // or would do under dry run.
 type SystemPromptModeReport struct {
-	Files        []string // mode files written or removed
-	MarkerPath   string
-	WasEnabled   bool
+	Files      []string // mode files written or removed
+	MarkerPath string
+	WasEnabled bool
+	// OptOutPath is the opt-out file written (Disable) or removed (Enable);
+	// empty when Enable found none.
+	OptOutPath   string
 	FileContents map[string][]byte // mode → content (Enable only)
 	// RefreshedHooks: installed gate scripts that predate the bypass, rewritten
 	// so they honour the bypass (Enable only).
@@ -92,6 +97,40 @@ type SystemPromptModeReport struct {
 // SystemPromptMarkerPath returns the project marker that enables the mode.
 func SystemPromptMarkerPath(projectRoot string) string {
 	return filepath.Join(paths.New(projectRoot).LizaDir(), systemPromptMarkerFile)
+}
+
+// SystemPromptOptOutPath returns the project file that keeps lane agents on
+// the forced reads.
+func SystemPromptOptOutPath(projectRoot string) string {
+	return filepath.Join(paths.New(projectRoot).LizaDir(), systemPromptOptOutFile)
+}
+
+// SystemPromptOptedOut reports whether projectRoot opted out of system-prompt
+// mode with `use-system-prompt --revert`, so its lane agents keep the forced
+// reads they would otherwise skip by default.
+func SystemPromptOptedOut(projectRoot string) bool {
+	if projectRoot == "" {
+		return false
+	}
+	_, err := os.Lstat(SystemPromptOptOutPath(projectRoot))
+	return err == nil
+}
+
+// GateHooksHonourBypass reports whether no gate script installed under
+// projectRoot/hookDir (enforce-init.sh, session-context.sh) predates the
+// system-prompt bypass. Such a script would still force the reads an injected
+// session's prompt no longer asks for, so a project that did not opt in keeps
+// the forced reads until refresh-project or use-system-prompt updates it.
+// The project root's scripts are the ones that run: a lane starts its CLI in
+// the project root (the launch's Dir), so CLAUDE_PROJECT_DIR names it, not the
+// task worktree and the copies wt-create placed there.
+func GateHooksHonourBypass(projectRoot, hookDir string) bool {
+	for _, name := range []string{"enforce-init.sh", "session-context.sh"} {
+		if hookNeedsBypass(filepath.Join(projectRoot, hookDir, name)) {
+			return false
+		}
+	}
+	return true
 }
 
 // SystemPromptFilePath returns the built system prompt file for mode.
@@ -260,6 +299,9 @@ func EnableSystemPromptMode(projectRoot string, dryRun bool) (SystemPromptModeRe
 	}
 	slices.Sort(report.RefreshedHooks)
 	slices.Sort(report.SkippedHooks)
+	if _, err := os.Lstat(SystemPromptOptOutPath(projectRoot)); err == nil {
+		report.OptOutPath = SystemPromptOptOutPath(projectRoot)
+	}
 	if dryRun {
 		return report, nil
 	}
@@ -274,7 +316,13 @@ func EnableSystemPromptMode(projectRoot string, dryRun bool) (SystemPromptModeRe
 			return report, err
 		}
 	}
-	return report, writeSystemPromptMarker(projectRoot, marker)
+	if err := writeSystemPromptMarker(projectRoot, marker); err != nil {
+		return report, err
+	}
+	if report.OptOutPath != "" {
+		return report, os.Remove(report.OptOutPath)
+	}
+	return report, nil
 }
 
 // systemPromptBypassToken is the text a gate script holds once it honours the
@@ -405,14 +453,17 @@ func systemPromptBundleTargets(projectRoot string) ([]systemPromptBundleTarget, 
 	return append(targets, systemPromptBundleTarget{SystemPromptMarkerPath(projectRoot), markerContent}), nil
 }
 
-// DisableSystemPromptMode removes the mode files and the marker.
+// DisableSystemPromptMode removes the mode files and the marker, and writes the
+// opt-out file so lane agents keep the forced reads instead of the default
+// injection. Mode files exist without a marker once lanes have run (they are
+// built at launch), so they are removed either way.
 func DisableSystemPromptMode(projectRoot string, dryRun bool) (SystemPromptModeReport, error) {
-	report := SystemPromptModeReport{MarkerPath: SystemPromptMarkerPath(projectRoot)}
+	report := SystemPromptModeReport{MarkerPath: SystemPromptMarkerPath(projectRoot), OptOutPath: SystemPromptOptOutPath(projectRoot)}
 	marker, err := readSystemPromptMarker(projectRoot)
-	if err != nil || marker == nil {
+	if err != nil {
 		return report, err
 	}
-	report.WasEnabled = true
+	report.WasEnabled = marker != nil
 	for _, mode := range SystemPromptModes {
 		path := SystemPromptFilePath(projectRoot, mode)
 		if _, err := os.Stat(path); err == nil {
@@ -422,13 +473,26 @@ func DisableSystemPromptMode(projectRoot string, dryRun bool) (SystemPromptModeR
 	if dryRun {
 		return report, nil
 	}
+	// The opt-out goes first: a lane launching meanwhile then either sees it
+	// and keeps the forced reads, or built its file before the removal below.
+	if err := writeFileAtomic(report.OptOutPath, systemPromptOptOutContent()); err != nil {
+		return report, err
+	}
 	for _, path := range report.Files {
 		if err := os.Remove(path); err != nil {
 			return report, err
 		}
 	}
 	_ = os.Remove(filepath.Join(paths.New(projectRoot).LizaDir(), systemPromptDirName)) // only when empty
-	return report, os.Remove(report.MarkerPath)
+	if report.WasEnabled {
+		return report, os.Remove(report.MarkerPath)
+	}
+	return report, nil
+}
+
+// systemPromptOptOutContent explains the opt-out file to whoever finds it.
+func systemPromptOptOutContent() []byte {
+	return []byte(fmt.Sprintf("Written by `%[1]s use-system-prompt --revert`: lane agents read the contracts\ninstead of receiving them in their system prompt. Run `%[1]s use-system-prompt`\nor delete this file to restore the default; `%[1]s init` deletes it too.\n", brand.RuntimeValues().BinaryName))
 }
 
 func readSystemPromptMarker(projectRoot string) (*systemPromptMarker, error) {

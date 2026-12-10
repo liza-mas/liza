@@ -4,6 +4,8 @@
 
 ACCEPTED — 2026-10-25. Amends [ADR-0111](0111-capability-aware-global-first-contract-activation.md)
 (the init gate no longer requires the CORE read for one opted-in launch path).
+Amended by [ADR-0253](0253-lane-contracts-in-the-system-prompt-by-default.md):
+lanes inject by default, and `--revert` writes an opt-out.
 
 ## Context
 

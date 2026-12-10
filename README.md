@@ -258,9 +258,10 @@ overhead when the work needs those stages.
 Start with [GETTING_STARTED.md](GETTING_STARTED.md) for the installation and
 setup path: install the `liza` binary, run `liza setup`, customize
 `AGENT_TOOLS.md`, initialize a project with `liza init`, and choose Pairing or
-Multi-Agent mode. Optionally, `liza use-system-prompt` puts the contracts in the
-agents' system prompt instead of forced reads
-([details](GETTING_STARTED.md#optional-contracts-in-the-system-prompt)).
+Multi-Agent mode. Claude and Codex lane agents get the contracts in their system
+prompt instead of forced reads; `liza use-system-prompt` extends this to pairing
+and `--revert` opts out
+([details](GETTING_STARTED.md#contracts-in-the-system-prompt)).
 
 Mode-specific guides:
 

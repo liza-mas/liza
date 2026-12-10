@@ -90,12 +90,15 @@ func TestResolveLaunchPlanInjectsSystemPromptContracts(t *testing.T) {
 func TestResolveLaunchPlanSkipsSystemPromptContracts(t *testing.T) {
 	enabled := systemPromptModeProject(t, true)
 	disabled := t.TempDir()
+	if _, err := embedded.DisableSystemPromptMode(disabled, false); err != nil {
+		t.Fatal(err)
+	}
 	acpx := models.Config{AgentTools: map[string]models.AgentToolConfig{"qwen-acp": acpxTaskScopeTestTool()}}
 	for _, tc := range []struct {
 		name string
 		req  LaunchPlanRequest
 	}{
-		{"no marker", LaunchPlanRequest{ToolName: "claude", ProjectRoot: disabled, AgentID: "coder-1"}},
+		{"opted out", LaunchPlanRequest{ToolName: "claude", ProjectRoot: disabled, AgentID: "coder-1"}},
 		{"pairing", LaunchPlanRequest{ToolName: "claude", ProjectRoot: enabled}},
 		{"codex pairing", LaunchPlanRequest{ToolName: "codex", ProjectRoot: enabled}},
 		{"other provider", LaunchPlanRequest{ToolName: "opencode", ProjectRoot: enabled, AgentID: "coder-1"}},
@@ -116,6 +119,92 @@ func TestResolveLaunchPlanSkipsSystemPromptContracts(t *testing.T) {
 		SystemPromptContractsApply(enabled, "coder-1", "codex", models.Config{}) != (runtime.GOOS != "windows") {
 		t.Fatal("SystemPromptContractsApply disagrees with the launch plan")
 	}
+}
+
+// Without the marker, lane launches on claude and codex inject the
+// contracts by default and build the files at launch.
+func TestResolveLaunchPlanInjectsByDefault(t *testing.T) {
+	root := systemPromptModeProject(t, false)
+	promptFile := embedded.SystemPromptFilePath(root, embedded.SystemPromptModeMultiAgent)
+
+	claude, err := ResolveLaunchPlan(LaunchPlanRequest{ToolName: "claude", ProjectRoot: root, AgentID: "coder-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claude.SystemPromptFallback != "" {
+		t.Fatalf("an injected launch names a fallback: %q", claude.SystemPromptFallback)
+	}
+	if !claude.SystemPromptContracts || !claude.SubagentSystemPromptContracts || !slices.Contains(claude.Args, promptFile) {
+		t.Fatalf("claude args = %v, want the default injection", claude.Args)
+	}
+	if _, err := os.Stat(promptFile); err != nil {
+		t.Fatalf("prompt file not built at launch: %v", err)
+	}
+	if embedded.SystemPromptModeEnabled(root) {
+		t.Fatal("the default must not write the opt-in marker")
+	}
+	codex, err := ResolveLaunchPlan(LaunchPlanRequest{ToolName: "codex", ProjectRoot: root, AgentID: "coder-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := runtime.GOOS != "windows"; codex.SystemPromptContracts != want {
+		t.Fatalf("codex injected=%v, want %v: %v", codex.SystemPromptContracts, want, codex.Args)
+	}
+	if !SystemPromptContractsApply(root, "coder-1", "claude", models.Config{}) {
+		t.Fatal("SystemPromptContractsApply disagrees with the launch plan")
+	}
+}
+
+// Without the marker the injection is only a default: where it cannot work
+// the launch keeps the forced reads instead of failing or contradicting a gate.
+func TestResolveLaunchPlanDefaultFallsBackToForcedReads(t *testing.T) {
+	// The launch names why it fell back, for the log a project reads when the
+	// injection silently stops.
+	notInjected := func(t *testing.T, root, tool, reason string) {
+		t.Helper()
+		plan, err := ResolveLaunchPlan(LaunchPlanRequest{ToolName: tool, ProjectRoot: root, AgentID: "coder-1"})
+		if err != nil {
+			t.Fatalf("%s: the default must not fail the launch: %v", tool, err)
+		}
+		if plan.SystemPromptContracts || SystemPromptContractsApply(root, "coder-1", tool, models.Config{}) {
+			t.Fatalf("%s: unexpected injection: %v", tool, plan.Args)
+		}
+		if !strings.Contains(plan.SystemPromptFallback, reason) {
+			t.Fatalf("%s: fallback reason = %q, want it to mention %q", tool, plan.SystemPromptFallback, reason)
+		}
+	}
+	t.Run("missing contract", func(t *testing.T) {
+		root := systemPromptModeProject(t, false)
+		globalDir, _ := paths.GlobalLizaDir()
+		if err := os.Remove(filepath.Join(globalDir, "MULTI_AGENT_MODE.md")); err != nil {
+			t.Fatal(err)
+		}
+		notInjected(t, root, "claude", "multi-agent contracts do not build")
+	})
+	t.Run("stale gate", func(t *testing.T) {
+		root := systemPromptModeProject(t, false)
+		hook := filepath.Join(root, ".claude", "hooks", "enforce-init.sh")
+		if err := os.MkdirAll(filepath.Dir(hook), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(hook, []byte("#!/bin/sh\n# gate without the bypass\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		notInjected(t, root, "claude", "refresh-project")
+		if runtime.GOOS != "windows" && !SystemPromptContractsApply(root, "coder-1", "codex", models.Config{}) {
+			t.Fatal("a stale claude gate must not stop codex, which reads .codex/hooks")
+		}
+	})
+	if runtime.GOOS == "windows" {
+		return
+	}
+	t.Run("oversize codex", func(t *testing.T) {
+		root := systemPromptModeProject(t, false)
+		if err := os.WriteFile(filepath.Join(root, "GUARDRAILS.md"), []byte(strings.Repeat("lesson\n", maxCodexArgBytes/7)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		notInjected(t, root, "codex", "argument limit")
+	})
 }
 
 func TestResolveLaunchPlanFailsWhenContractsMissing(t *testing.T) {

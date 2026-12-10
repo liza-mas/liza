@@ -95,6 +95,9 @@ type LaunchPlan struct {
 	// SubagentSystemPromptContracts: Args also give the CLI's subagents the
 	// subagent contracts (claude only).
 	SubagentSystemPromptContracts bool
+	// SystemPromptFallback: why a lane that would get the contracts by default
+	// keeps the forced reads instead; empty when it does not fall back.
+	SystemPromptFallback string
 }
 
 type LaunchPlanRequest struct {
@@ -242,7 +245,8 @@ func ResolveLaunchPlan(req LaunchPlanRequest) (LaunchPlan, error) {
 		return LaunchPlan{}, err
 	}
 	systemPromptContracts, subagentSystemPromptContracts := false, false
-	if provider := systemPromptProvider(req.ProjectRoot, req.AgentID, toolName, tool); provider != "" {
+	provider, systemPromptFallback := systemPromptDecision(req.ProjectRoot, req.AgentID, toolName, tool)
+	if provider != "" {
 		// Claude documents --append-subagent-system-prompt-file for -p runs only.
 		subagentSystemPromptContracts = provider == "claude" && !req.Interactive
 		args, err = injectSystemPromptArgs(args, provider, req.ProjectRoot, !req.Explain, subagentSystemPromptContracts)
@@ -258,6 +262,7 @@ func ResolveLaunchPlan(req LaunchPlanRequest) (LaunchPlan, error) {
 
 	return LaunchPlan{
 		ToolName:              toolName,
+		SystemPromptFallback:  systemPromptFallback,
 		Directory:             req.ProjectRoot,
 		ProfileName:           req.ProfileName,
 		Model:                 base.model,
