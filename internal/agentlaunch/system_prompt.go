@@ -21,14 +21,14 @@ import (
 // A project that opted in (marker present) always injects, so a broken
 // bundle fails the launch loudly. Without the marker the injection is a
 // default, so it falls back to the forced reads wherever it cannot work.
-func systemPromptProvider(projectRoot, agentID, toolName string, tool models.AgentToolConfig) string {
-	provider, _ := systemPromptDecision(projectRoot, agentID, toolName, tool)
+func systemPromptProvider(projectRoot, agentID, toolName string, tool models.AgentToolConfig, profileVars map[string]string) string {
+	provider, _ := systemPromptDecision(projectRoot, agentID, toolName, tool, profileVars)
 	return provider
 }
 
 // systemPromptDecision is systemPromptProvider with, when a default launch
 // falls back to the forced reads, the reason it did, for the launch to log.
-func systemPromptDecision(projectRoot, agentID, toolName string, tool models.AgentToolConfig) (provider, fallback string) {
+func systemPromptDecision(projectRoot, agentID, toolName string, tool models.AgentToolConfig, profileVars map[string]string) (provider, fallback string) {
 	if agentID == "" || projectRoot == "" || embedded.SystemPromptOptedOut(projectRoot) {
 		return "", ""
 	}
@@ -47,7 +47,7 @@ func systemPromptDecision(projectRoot, agentID, toolName string, tool models.Age
 	if embedded.SystemPromptModeEnabled(projectRoot) {
 		return key, ""
 	}
-	if reason := defaultInjectionBlocker(projectRoot, key, tool); reason != "" {
+	if reason := defaultInjectionBlocker(projectRoot, key, tool, profileVars); reason != "" {
 		return "", reason
 	}
 	return key, ""
@@ -60,17 +60,16 @@ func systemPromptDecision(projectRoot, agentID, toolName string, tool models.Age
 // and the provider's installed gate scripts must honour the bypass. A script
 // that predates it would still force the reads that the bootstrap prompt no
 // longer asks for.
-func defaultInjectionBlocker(projectRoot, provider string, tool models.AgentToolConfig) string {
-	hookDir := filepath.Join("."+provider, "hooks")
-	if !embedded.GateHooksHonourBypass(projectRoot, hookDir) {
-		return fmt.Sprintf("an installed gate script in %s predates the system-prompt bypass; run %s refresh-project", hookDir, brand.RuntimeValues().BinaryName)
+func defaultInjectionBlocker(projectRoot, provider string, tool models.AgentToolConfig, profileVars map[string]string) string {
+	if reason := staleGateReason(projectRoot, provider); reason != "" {
+		return reason
 	}
 	content, _, err := embedded.BuildSystemPrompt(projectRoot, embedded.SystemPromptModeMultiAgent)
 	if err != nil {
 		return fmt.Sprintf("the multi-agent contracts do not build: %v", err)
 	}
 	if provider == "codex" {
-		if reason := codexInstructionsConflict(projectRoot, tool); reason != "" {
+		if reason := codexInstructionsConflict(projectRoot, tool, profileVars); reason != "" {
 			return reason
 		}
 		if size := len(codexDeveloperInstructions(content)); size >= maxCodexArgBytes {
@@ -78,13 +77,23 @@ func defaultInjectionBlocker(projectRoot, provider string, tool models.AgentTool
 		}
 		return ""
 	}
-	if reason := claudePromptFileConflict(tool); reason != "" {
+	if reason := claudePromptFileConflict(tool, profileVars); reason != "" {
 		return reason
 	}
 	if _, _, err := embedded.BuildSystemPrompt(projectRoot, embedded.SystemPromptModeSubagent); err != nil {
 		return fmt.Sprintf("the subagent contracts do not build: %v", err)
 	}
 	return ""
+}
+
+// staleGateReason returns why provider's installed gate scripts would still force
+// the reads on an injected session, or "" when they honour the bypass.
+func staleGateReason(projectRoot, provider string) string {
+	hookDir := filepath.Join("."+provider, "hooks")
+	if embedded.GateHooksHonourBypass(projectRoot, hookDir) {
+		return ""
+	}
+	return fmt.Sprintf("an installed gate script in %s predates the system-prompt bypass; run %s refresh-project", hookDir, brand.RuntimeValues().BinaryName)
 }
 
 // codexDeveloperInstructions is the -c value that carries content to Codex.
@@ -94,10 +103,10 @@ func codexDeveloperInstructions(content []byte) string {
 
 // SystemPromptContractsApply reports whether an agent launched with cliName
 // gets the contracts in its system prompt, so its bootstrap prompt must not
-// ask it to read them.
-func SystemPromptContractsApply(projectRoot, agentID, cliName string, config models.Config) bool {
+// ask it to read them. profileVars are the launch's, since they can decide it.
+func SystemPromptContractsApply(projectRoot, agentID, cliName string, config models.Config, profileVars map[string]string) bool {
 	tool, ok := AgentToolRegistry(config)[cliName]
-	return ok && systemPromptProvider(projectRoot, agentID, cliName, tool) != ""
+	return ok && systemPromptProvider(projectRoot, agentID, cliName, tool, profileVars) != ""
 }
 
 // injectSystemPromptArgs adds the contract injection for provider.

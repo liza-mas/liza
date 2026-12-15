@@ -32,8 +32,8 @@ var claudePromptFileArgRE = regexp.MustCompile(`^--append-(?:subagent-)?system-p
 
 // claudePromptFileConflict returns why injecting the contracts would replace a
 // prompt file the tool's arguments already give Claude, or "" when it would not.
-func claudePromptFileConflict(tool models.AgentToolConfig) string {
-	for _, args := range toolArgLists(tool) {
+func claudePromptFileConflict(tool models.AgentToolConfig, profileVars map[string]string) string {
+	for _, args := range toolArgLists(tool, profileVars) {
 		if i := slices.IndexFunc(args, claudePromptFileArgRE.MatchString); i >= 0 {
 			flag, _, _ := strings.Cut(args[i], "=")
 			return fmt.Sprintf("the claude arguments in agent_tools set %s, which the contracts would replace", flag)
@@ -42,9 +42,26 @@ func claudePromptFileConflict(tool models.AgentToolConfig) string {
 	return ""
 }
 
-// toolArgLists returns every argument list a launch of tool can use.
-func toolArgLists(tool models.AgentToolConfig) [][]string {
-	return [][]string{tool.RunArgs, tool.LoggedRunArgs, tool.InteractiveArgs, tool.ModelArgs}
+// toolArgLists returns every argument list a launch of tool can use, with the
+// profile's variables expanded: they are the user's text, so they can hold a
+// colliding flag. Other variables are launch values and stay as templates.
+func toolArgLists(tool models.AgentToolConfig, profileVars map[string]string) [][]string {
+	vars := launchTemplateVars(LaunchPlanRequest{ProfileVars: profileVars}, "")
+	lists := [][]string{tool.RunArgs, tool.LoggedRunArgs, tool.InteractiveArgs, tool.ModelArgs}
+	for i, args := range lists {
+		expanded := make([]string, len(args))
+		for j, arg := range args {
+			expanded[j] = templateExprRE.ReplaceAllStringFunc(arg, func(match string) string {
+				key := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(match, templateExprOpen), templateExprClose))
+				if value, ok := vars[key]; ok && strings.HasPrefix(key, templateProfileVarPrefix) {
+					return value
+				}
+				return match
+			})
+		}
+		lists[i] = expanded
+	}
+	return lists
 }
 
 // codexInstructionsConflict returns why injecting the contracts would collide
@@ -56,8 +73,8 @@ func toolArgLists(tool models.AgentToolConfig) [][]string {
 //
 // Not read: a file selected with --profile, and a CODEX_HOME set only in an
 // agent env file. The contracts replace instructions set there.
-func codexInstructionsConflict(projectRoot string, tool models.AgentToolConfig) string {
-	for _, args := range toolArgLists(tool) {
+func codexInstructionsConflict(projectRoot string, tool models.AgentToolConfig, profileVars map[string]string) string {
+	for _, args := range toolArgLists(tool, profileVars) {
 		if setsCodexInstructions(args) {
 			return fmt.Sprintf("the codex arguments in agent_tools set %s, which would replace the contracts", codexInstructionsKey)
 		}

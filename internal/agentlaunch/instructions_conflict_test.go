@@ -27,6 +27,7 @@ func TestCodexLaneKeepsForcedReadsWhenUserSetsInstructions(t *testing.T) {
 		home     string // $CODEX_HOME/config.toml
 		project  string // <project>/.codex/config.toml
 		tool     models.AgentToolConfig
+		vars     map[string]string
 		fallback string // "" when the contracts are injected
 	}{
 		{name: "no config"},
@@ -39,6 +40,8 @@ func TestCodexLaneKeepsForcedReadsWhenUserSetsInstructions(t *testing.T) {
 		{name: "run args", tool: models.AgentToolConfig{RunArgs: []string{"-c", mine, "exec", "-"}}, fallback: "would replace the contracts"},
 		{name: "joined long flag", tool: models.AgentToolConfig{RunArgs: []string{"--config=" + mine, "exec", "-"}}, fallback: "would replace the contracts"},
 		{name: "joined short flag", tool: models.AgentToolConfig{RunArgs: []string{"-c" + mine, "exec", "-"}}, fallback: "would replace the contracts"},
+		{name: "profile variable", tool: models.AgentToolConfig{RunArgs: []string{"-c", "{{ profile.setting }}", "exec", "-"}}, vars: map[string]string{"setting": mine}, fallback: "would replace the contracts"},
+		{name: "unrelated profile variable", tool: models.AgentToolConfig{RunArgs: []string{"-c", "{{profile.setting}}", "exec", "-"}}, vars: map[string]string{"setting": "model_reasoning_effort=high"}},
 		{name: "args of another launch mode", tool: models.AgentToolConfig{InteractiveArgs: []string{"-c", mine}}, fallback: "would replace the contracts"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -60,14 +63,14 @@ func TestCodexLaneKeepsForcedReadsWhenUserSetsInstructions(t *testing.T) {
 			config := codexToolConfig(tc.tool)
 
 			// WHEN resolving a lane launch
-			plan, err := ResolveLaunchPlan(LaunchPlanRequest{ToolName: "codex", ProjectRoot: root, AgentID: "coder-1", RuntimeConfig: config})
+			plan, err := ResolveLaunchPlan(LaunchPlanRequest{ToolName: "codex", ProjectRoot: root, AgentID: "coder-1", RuntimeConfig: config, ProfileVars: tc.vars})
 			if err != nil {
 				t.Fatalf("the default must not fail the launch: %v", err)
 			}
 
 			// THEN it injects only without a conflict, and the bootstrap prompt agrees
 			want := tc.fallback == ""
-			if plan.SystemPromptContracts != want || SystemPromptContractsApply(root, "coder-1", "codex", config) != want {
+			if plan.SystemPromptContracts != want || SystemPromptContractsApply(root, "coder-1", "codex", config, tc.vars) != want {
 				t.Fatalf("injected = %v, want %v (fallback %q)", plan.SystemPromptContracts, want, plan.SystemPromptFallback)
 			}
 			if (plan.SystemPromptFallback == "") != want || !strings.Contains(plan.SystemPromptFallback, tc.fallback) {
@@ -86,21 +89,23 @@ func TestClaudeLaneKeepsForcedReadsWhenArgumentsSetPromptFile(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		args   []string
+		vars   map[string]string
 		inject bool
 	}{
-		{"prompt file", []string{"-p", "--append-system-prompt-file", "mine.md"}, false},
-		{"joined prompt file", []string{"-p", "--append-system-prompt-file=mine.md"}, false},
-		{"subagent prompt file", []string{"-p", "--append-subagent-system-prompt-file", "mine.md"}, false},
-		{"prompt text, which Claude keeps", []string{"-p", "--append-system-prompt", "mine"}, true},
+		{"prompt file", []string{"-p", "--append-system-prompt-file", "mine.md"}, nil, false},
+		{"joined prompt file", []string{"-p", "--append-system-prompt-file=mine.md"}, nil, false},
+		{"subagent prompt file", []string{"-p", "--append-subagent-system-prompt-file", "mine.md"}, nil, false},
+		{"profile variable", []string{"-p", "{{profile.flag}}", "mine.md"}, map[string]string{"flag": "--append-system-prompt-file"}, false},
+		{"prompt text, which Claude keeps", []string{"-p", "--append-system-prompt", "mine"}, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := systemPromptModeProject(t, false)
 			config := models.Config{AgentTools: map[string]models.AgentToolConfig{"claude": {RunArgs: tc.args}}}
-			plan, err := ResolveLaunchPlan(LaunchPlanRequest{ToolName: "claude", ProjectRoot: root, AgentID: "coder-1", RuntimeConfig: config})
+			plan, err := ResolveLaunchPlan(LaunchPlanRequest{ToolName: "claude", ProjectRoot: root, AgentID: "coder-1", RuntimeConfig: config, ProfileVars: tc.vars})
 			if err != nil {
 				t.Fatalf("the default must not fail the launch: %v", err)
 			}
-			if plan.SystemPromptContracts != tc.inject || SystemPromptContractsApply(root, "coder-1", "claude", config) != tc.inject {
+			if plan.SystemPromptContracts != tc.inject || SystemPromptContractsApply(root, "coder-1", "claude", config, tc.vars) != tc.inject {
 				t.Fatalf("injected = %v, want %v: %v", plan.SystemPromptContracts, tc.inject, plan.Args)
 			}
 			if !tc.inject && !strings.Contains(plan.SystemPromptFallback, "which the contracts would replace") {
@@ -124,7 +129,7 @@ func TestCodexInstructionsConflictReadsDefaultHome(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the user home is not HOME on Windows")
 	}
-	if reason := codexInstructionsConflict(root, models.AgentToolConfig{}); !strings.Contains(reason, filepath.Join(".codex", "config.toml")) {
+	if reason := codexInstructionsConflict(root, models.AgentToolConfig{}, nil); !strings.Contains(reason, filepath.Join(".codex", "config.toml")) {
 		t.Fatalf("conflict = %q, want it to name ~/.codex/config.toml", reason)
 	}
 }

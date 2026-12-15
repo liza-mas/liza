@@ -115,8 +115,8 @@ func TestResolveLaunchPlanSkipsSystemPromptContracts(t *testing.T) {
 			}
 		})
 	}
-	if SystemPromptContractsApply(disabled, "coder-1", "claude", models.Config{}) || !SystemPromptContractsApply(enabled, "coder-1", "claude", models.Config{}) ||
-		SystemPromptContractsApply(enabled, "coder-1", "codex", models.Config{}) != (runtime.GOOS != "windows") {
+	if SystemPromptContractsApply(disabled, "coder-1", "claude", models.Config{}, nil) || !SystemPromptContractsApply(enabled, "coder-1", "claude", models.Config{}, nil) ||
+		SystemPromptContractsApply(enabled, "coder-1", "codex", models.Config{}, nil) != (runtime.GOOS != "windows") {
 		t.Fatal("SystemPromptContractsApply disagrees with the launch plan")
 	}
 }
@@ -150,7 +150,7 @@ func TestResolveLaunchPlanInjectsByDefault(t *testing.T) {
 	if want := runtime.GOOS != "windows"; codex.SystemPromptContracts != want {
 		t.Fatalf("codex injected=%v, want %v: %v", codex.SystemPromptContracts, want, codex.Args)
 	}
-	if !SystemPromptContractsApply(root, "coder-1", "claude", models.Config{}) {
+	if !SystemPromptContractsApply(root, "coder-1", "claude", models.Config{}, nil) {
 		t.Fatal("SystemPromptContractsApply disagrees with the launch plan")
 	}
 }
@@ -166,7 +166,7 @@ func TestResolveLaunchPlanDefaultFallsBackToForcedReads(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: the default must not fail the launch: %v", tool, err)
 		}
-		if plan.SystemPromptContracts || SystemPromptContractsApply(root, "coder-1", tool, models.Config{}) {
+		if plan.SystemPromptContracts || SystemPromptContractsApply(root, "coder-1", tool, models.Config{}, nil) {
 			t.Fatalf("%s: unexpected injection: %v", tool, plan.Args)
 		}
 		if !strings.Contains(plan.SystemPromptFallback, reason) {
@@ -191,7 +191,7 @@ func TestResolveLaunchPlanDefaultFallsBackToForcedReads(t *testing.T) {
 			t.Fatal(err)
 		}
 		notInjected(t, root, "claude", "refresh-project")
-		if runtime.GOOS != "windows" && !SystemPromptContractsApply(root, "coder-1", "codex", models.Config{}) {
+		if runtime.GOOS != "windows" && !SystemPromptContractsApply(root, "coder-1", "codex", models.Config{}, nil) {
 			t.Fatal("a stale claude gate must not stop codex, which reads .codex/hooks")
 		}
 	})

@@ -15,6 +15,7 @@ import (
 	"github.com/liza-mas/liza/internal/embedded"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
+	"github.com/liza-mas/liza/internal/prompts"
 	"github.com/liza-mas/liza/internal/providers"
 )
 
@@ -163,5 +164,21 @@ func TestCLIAgentRunSetsSystemPromptContractsEnv(t *testing.T) {
 				t.Fatalf("injected=%v bypass=%v; want both %v", injected, bypass, want)
 			}
 		})
+	}
+}
+
+// The bootstrap prompt must reach the launch's decision, profile variables
+// included: told its contracts are loaded, a forced-read lane would skip them.
+func TestBootstrapPromptFollowsProfileDecidedFallback(t *testing.T) {
+	root := systemPromptModeProject(t, false)
+	state := &models.State{Config: models.Config{AgentTools: map[string]models.AgentToolConfig{
+		"claude": {RunArgs: []string{"-p", "{{profile.flag}}", "mine.md"}},
+	}}}
+	for flag, want := range map[string]bool{"--append-system-prompt-file": false, "--add-dir": true} {
+		config := SupervisorConfig{AgentID: "coder-1", CLIName: "claude", ProjectRoot: root, ProfileVars: map[string]string{"flag": flag}}
+		got := baseConfigFrom(state, config, "", nil, nil, nil, prompts.SembleSearchMetadata{}, false).SystemPromptMode
+		if got != want {
+			t.Errorf("%s: SystemPromptMode = %v, want %v", flag, got, want)
+		}
 	}
 }
