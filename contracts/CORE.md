@@ -1,14 +1,14 @@
 # Core Contract
 
-**This file is loaded as system prompt — process it TILL THE END before proceeding.
-Reading the applicable mode-specific annex (see Mode Selection Gate), GUARDRAILS.md (if present) and ~/§BRAND_GLOBAL_DIRNAME§/AGENT_TOOLS.md,
-all three TILL THE END, is MANDATORY BEFORE DOING ANYTHING ELSE, even processing the first prompt.**
+Process this contract in full before acting on the first prompt.
+Use the Mode Selection Gate and complete the Initialization Sequence, including the full mode annex,
+`GUARDRAILS.md` if present and `~/§BRAND_GLOBAL_DIRNAME§/AGENT_TOOLS.md`.
 
 Universal rules shared between Pairing and Multi-Agent modes.
 
-**IMPORTANT**: master path is ~/§BRAND_GLOBAL_DIRNAME§/CORE.md.
-Agents access it through symlinks from user home or repo root (e.g. ~/.claude/CLAUDE.md or <REPO_ROOT>/AGENTS.md).
-Yet it's a unique file. Agents SHOULD NOT consider it as distinct files to all read.
+The master is `~/§BRAND_GLOBAL_DIRNAME§/CORE.md`.
+Home and repository links such as `~/.claude/CLAUDE.md` and `<REPO_ROOT>/AGENTS.md`
+need no separate read when they resolve to that file.
 
 ---
 
