@@ -31,7 +31,7 @@ Discovery → Analysis → Recommendations
 | **Enrichment (no lens)** | Avoid tunnel vision from lens focus | Same as Enrichment, but unconstrained exploration |
 | **Adversarial** | Break out of convergent attention patterns | Randomized exploration → gap hunting → forced comparisons |
 | **Adversarial (targeted)** | Suspect gaps in specific area | Specific file/component as entry, rest of Adversarial process |
-| **Adversarial (entry point N)** | Force specific exploration pattern | Fixed entry point from table, rest of Adversarial process |
+| **Adversarial (entry point N)** | Force specific exploration pattern | Fixed entry point 1–6, or explicitly smell-driven (7) |
 
 **Phase applicability:**
 
@@ -85,25 +85,19 @@ Tag as `[concern]` or `[suggestion]` per code review protocol.
 
 *For iterative refinement of an existing architecture review.*
 
-**⚠️ This section covers both regular Enrichment AND "no lens" mode. No-lens skips lens rotation but follows the exact same protocol below.**
+Enrichment with or without a lens follows the same process. No-lens skips lens rotation.
 
 **Default file:** REVIEW_FILE
 
 **First check:** Verify REVIEW_FILE exists. If it doesn't exist, this is Full Review, not Enrichment — go to that section instead.
 
-**Header check (BEFORE discovery):** Read ONLY the first 10 lines of REVIEW_FILE to extract:
-- Pass number from header (e.g., "Mode: Enrichment (pass 17)")
-- Previous lens from header (e.g., "Boundaries lens")
-Your pass is N+1. Your lens continues the rotation from previous lens (see Lens Rotation below).
-**⚠️ STOP after reading the header. Do NOT scroll down or read findings.**
+**Header check:** Read only the header for the pass number and previous lens. Use pass N+1 and the rotation below. If the pass number is missing, clarify it without scanning the body. Leave findings unread until step 2 to avoid anchoring.
 
 **When to use:** Second or subsequent pass over the same codebase, typically after changes or to improve coverage. Each review naturally finds different things — enrichment accumulates findings rather than replacing them.
 
-**⚠️ CRITICAL: You MUST NOT read REVIEW_FILE findings until Step 2.** Reading findings early causes anchoring — you'll confirm existing findings instead of discovering new ones. The header check above is allowed (pass number + lens only). Complete Phase 1 Discovery fully before reading findings.
-
 **Process:**
 
-1. **Independent Analysis (Phase 1 Discovery)** — Complete the entire Phase 1 below as if no review exists. Explore the codebase fresh. Write your findings to a scratch area or hold in memory. **Do not read the existing review file.**
+1. **Independent Analysis (Phase 1 Discovery)** — Complete Phase 1 and record fresh findings before comparison.
 
 2. **Merge Phase** — *Only now* read REVIEW_FILE. Compare your fresh findings against it.
 
@@ -122,7 +116,7 @@ Your pass is N+1. Your lens continues the rotation from previous lens (see Lens 
    - Stale findings removed or marked resolved
    - Severity adjustments where warranted
    - Updated date in header
-   - Header: `Mode: Enrichment (pass N)` — or `Mode: Enrichment (pass N, no lens)` if no-lens mode
+   - Header: `Mode: Enrichment (pass N, [lens] lens)` or `Mode: Enrichment (pass N, no lens)`
 
 **Output:** Updated review document, not a separate file.
 
@@ -153,16 +147,7 @@ Example: Previous was "Boundaries lens" → Your lens is Coverage
 **How to apply:** In Phase 1 Discovery, examine the primary lens in depth first, then cover the other lenses.
 
 **Complexity lens — systematic god script scan:**
-When Complexity is your primary lens, START with a systematic LOC scan before any exploration:
-```bash
-find . -name "*.py" -type f ! -path "*/__pycache__/*" -exec wc -l {} + | sort -rn | head -20
-```
-Flag ALL files >500 LOC as potential god scripts. For each:
-1. Search REVIEW_FILE for the filename + "god" (e.g., `rg -i "detect_platforms.*god|god.*detect_platforms"`) — do NOT read full review
-2. If not already flagged, investigate — god scripts tend to cluster other smells (duplication, coupling, silent failures)
-3. Note findings for merge phase
-
-This prevents god scripts from escaping detection due to entry point randomization.
+When Complexity is primary, start by counting lines across the project's source files. Investigate every file over 500 LOC for mixed responsibilities and related smells (duplication, coupling, silent failures). Compare with previous findings at merge.
 
 ### No-lens Mode
 
@@ -171,22 +156,11 @@ User can request enrichment without lens rotation (e.g., "review architecture, n
 - You want to simulate fresh-eyes discovery
 - Alternating with lens passes for breadth vs depth
 
-**⚠️ No-lens is Enrichment, not a shortcut. Full protocol required:**
-1. Check for existing REVIEW_FILE — if missing, this is Full Review, not no-lens enrichment
-2. Check header for pass number (your pass is N+1)
-3. Complete Phase 1 Discovery independently — do NOT read existing review yet
-4. Merge Phase — read existing review, compare findings
-5. Verify each existing finding (✓ verified, ✗ stale, ~ adjusted)
-6. Gap Analysis — list new findings and what you missed
-7. Update the file with **no-lens display format:**
-   - Header: `Mode: Enrichment (pass N, no lens)`
-   - Finding tags: `*(pass N, no lens)*`
-
-**No-lens only skips lens selection. You MUST still: do independent discovery, merge with existing review, verify findings, and update the file.**
+Follow the Enrichment process above, including independent discovery, merge, verification, gap analysis and update. Tag findings `*(pass N, no lens)*`.
 
 **Recommended iterations:** Run enrichment **3 times** for solid coverage. The rotation order (Complexity → Boundaries → Coverage) covers the highest-value lenses in the first 3 passes. Additional passes (Duplication, Coupling) provide diminishing returns unless actively extending the system.
 
-**⚠️ MANDATORY after 3+ passes:** If pass number ≥ 3, you MUST present options before proceeding:
+If pass number ≥ 3, present options before proceeding:
 ```
 Pass [N] exists ([previous lens] lens). Per skill, 3 passes provide solid coverage.
 
@@ -207,13 +181,13 @@ Do NOT proceed with enrichment without explicit user choice. The prompt exists b
 
 **When to use:** After 3+ enrichment passes when findings have plateaued but you suspect gaps remain. Adversarial mode disrupts the exploration patterns that cause repeated passes to converge on the same findings.
 
-**⚠️ CRITICAL: Do NOT read the existing review until Step 4.** The goal is to find what the review missed — reading it first defeats the purpose.
+**Independent pass:** Leave REVIEW_FILE unread until step 4 to avoid anchoring. Only an explicit smell-driven request (entry point 7) uses prior findings as leads from the start.
 
 **Mindset:** "This review is incomplete. A critical reviewer would find issues that aren't documented. What did we miss?"
 
 **Process:**
 
-1. **Randomized Entry Point** — Do NOT start with directory tree. Pick using `1 + (current_minute mod 7)` or choose the entry point you're *least* naturally drawn to — the goal is to break your default exploration pattern:
+1. **Randomized Entry Point** — Unless a target or entry point was requested, choose among 1–6 using `1 + (current_minute mod 6)` or the approach you are least drawn to. Skip the directory tree.
 
    | # | Entry Point |
    |---|-------------|
@@ -223,15 +197,13 @@ Do NOT proceed with enrichment without explicit user choice. The prompt exists b
    | 4 | Start from specs/ or docs/ — what's specified but not implemented? What's implemented but not specified? |
    | 5 | Start from error handling — search for `except`, `raise`, `error` — how are failures handled? |
    | 6 | Start from data flow — pick an input, trace it to output |
-   | 7 | Start from documented smells in existing review — investigate each for clustering issues |
+   | 7 | Explicit smell-driven pass only — follow documented smells to related issues |
 
    **ADRs are historical records:** Architecture Decision Records (`specs/architecture/ADR/`) capture decisions at a point in time, not current state. Path references, architectural patterns, and implementation details in ADRs may have evolved since writing. When using entry point #4 with ADRs:
    - Use ADRs to understand *intent* and *rationale*, not to verify current paths
    - Focus on *current* architectural issues, not ADR-vs-reality drift
    - Drift from ADRs is expected and not a finding — the codebase evolves
    - ADRs remain valuable for understanding *why* decisions were made
-
-   **God script override:** If the review lists god scripts (>500 LOC files), consider starting from one NOT yet used as an adversarial entry point. God scripts cluster other smells — good ROI for finding new issues.
 
 2. **Contrarian Questions** — For each component you examine, ask:
    - "What could go wrong here that isn't handled?"
@@ -245,7 +217,7 @@ Do NOT proceed with enrichment without explicit user choice. The prompt exists b
    - All files with similar names across directories
    - Config values vs actual usage — any drift?
 
-4. **Gap Hunting** — *Now* read REVIEW_FILE. Three techniques:
+4. **Gap Hunting** — Compare observations with REVIEW_FILE. Three techniques:
 
    **Smell search:** For each smell category in the Reference: Smell Catalog that has NO finding in the review, actively search for it:
    - No "Hardcoded configuration" finding? Search for hardcoded values.
@@ -267,7 +239,7 @@ Do NOT proceed with enrichment without explicit user choice. The prompt exists b
 
 **Output format in header:**
 ```
-**Mode:** Adversarial (after pass N)
+**Mode:** Adversarial (after pass N, [independent | smell-driven])
 ```
 
 Record observations from steps 1–3 before comparing them with the existing review in step 4.
@@ -290,13 +262,7 @@ Specify in prompt: "Adversarial mode, starting from [file/component]"
 
 Specify in prompt: "Adversarial mode, entry point 5" (or whichever number)
 
-**Smell-driven entry (entry point 7):** A particularly effective variant — use the documented smells in the existing review as your starting points. Problems cluster: a god script often has coupling issues, silent failures, hardcoded config. Each documented smell becomes a lead to investigate for adjacent issues.
-
-This inverts standard Adversarial's logic:
-- Standard: randomize entry to *escape* attention convergence
-- Smell-driven: use known problems as magnets because *problems cluster*
-
-Both are valid and address different failure modes.
+**Smell-driven entry (entry point 7):** Read the documented smells first and trace adjacent risks. For example, check a known god script for coupling or silent failures. Label the pass as smell-driven so readers can distinguish it from independent discovery.
 
 ---
 

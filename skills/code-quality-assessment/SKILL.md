@@ -87,17 +87,11 @@ Same anti-anchoring protocol as the software-architecture-review skill.
 
 **First check:** Verify REPORT_FILE exists. If it doesn't, this is Full Assessment, not Enrichment.
 
-**Header check (BEFORE discovery):** Read REPORT_FILE until you find the `Mode:` line to extract:
-- Pass number (e.g., "Mode: Enrichment (pass 3)")
-- Previous lens from header
-Your pass is N+1. Your lens continues the rotation from the previous lens.
-**⚠️ STOP as soon as you have the Mode line. Do NOT scroll down or read findings.**
-
-**⚠️ CRITICAL: You MUST NOT read REPORT_FILE findings until Step 2.** Reading findings early causes anchoring — you'll confirm existing findings instead of discovering new ones.
+**Header check:** Read only the report header for the pass number and previous lens. Use pass N+1 and rotate the lens, starting with Complexity if no lens is recorded. If the pass number is missing, clarify it without scanning the body. Leave findings unread until step 2 to avoid anchoring.
 
 **Process:**
 
-1. **Independent Analysis (Phase 1 + Phase 2)** — Complete as if no report exists. Explore the codebase fresh. Hold findings in memory. **Do not read the existing report.**
+1. **Independent Analysis (Phase 1 + Phase 2)** — Explore the codebase fresh and record your findings.
 
 2. **Merge Phase** — *Only now* read REPORT_FILE. Compare your fresh findings against it.
 
@@ -115,7 +109,7 @@ Your pass is N+1. Your lens continues the rotation from the previous lens.
    - New findings added, tagged `*(pass N)*` or `*(pass N, [lens] lens)*`
    - Stale findings removed or marked resolved
    - Severity adjustments where warranted
-   - Updated date and metrics in header
+   - Updated date, metrics and `Mode: Enrichment (pass N, [lens] lens)` in the header
 
 ### Lens Rotation
 
@@ -160,7 +154,7 @@ When Complexity is your primary lens:
 
 **Recommended:** Run enrichment **3 times** for solid coverage. Additional passes provide diminishing returns.
 
-**⚠️ MANDATORY after 3+ passes:** If pass number ≥ 3, present options before proceeding:
+If pass number ≥ 3, present options before proceeding:
 ```
 Pass [N] exists ([previous lens] lens). Per skill, 3 passes provide solid coverage.
 

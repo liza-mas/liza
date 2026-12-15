@@ -71,7 +71,7 @@
 + .liza/skills/clean-code/languages/go.md file 0644 3ae5cbb048432436b470d4b90bdcd7e51996aa579c99f21788365950f34ca892
 + .liza/skills/clean-code/languages/python.md file 0644 dbbe328cabda66be84c32c65ad7df46da8c760dcc093e3350baa2ec9339a2678
 + .liza/skills/code-quality-assessment directory 0755 -
-+ .liza/skills/code-quality-assessment/SKILL.md file 0644 d48bb923a3bee2da089dd56a100e7e58eeb4e2cac534eec27bf05e9980c0b179
++ .liza/skills/code-quality-assessment/SKILL.md file 0644 06f87242b9a408f89d85046c0379494ac221c9f63192dbe2a4c1987a97da5d7d
 + .liza/skills/code-quality-assessment/references directory 0755 -
 + .liza/skills/code-quality-assessment/references/report-format.md file 0644 c72dd282fbcac5a21f2b07d7a32380e1c67d2cd53b9fbf8e059c181c05f460d2
 + .liza/skills/code-review directory 0755 -
@@ -143,7 +143,7 @@
 + .liza/skills/shared/references/prevention-record.md file 0644 aa86b2fd7627244e32376e4e2f61a467a1cdea8c08dc3de841ab43f0416271a5
 + .liza/skills/shared/references/reference-first-authoring.md file 0644 8e030d8fbccb720dd3c3f788695781f49521ba9d5a479e9680b3c18cedab347b
 + .liza/skills/software-architecture-review directory 0755 -
-+ .liza/skills/software-architecture-review/SKILL.md file 0644 b625a63a978df91f00da153b168d6338b469a0d5c9e973683e322f69f17742e3
++ .liza/skills/software-architecture-review/SKILL.md file 0644 1a3ad6f00f69079a9f9c2147a1fe35ecf88ce440e79e569c3c1d975288cfffe9
 + .liza/skills/spec-backfill directory 0755 -
 + .liza/skills/spec-backfill/SKILL.md file 0644 f45c2f8216f65b26b83e73c13da3fb95a3072eb5d405bca2568e923ab5e1dfab
 + .liza/skills/spec-backfill/references directory 0755 -
