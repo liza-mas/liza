@@ -17,6 +17,7 @@ import (
 func TestRetainedRepositoryEffect_LongTaskIDRetainsListsAndDrains(t *testing.T) {
 	projectRoot := t.TempDir()
 	testhelpers.SetupTestGitRepo(t, projectRoot)
+	testhelpers.MustGit(t, projectRoot, "config", "--local", "core.longpaths", "true")
 	statePath, _ := testhelpers.SetupLizaDir(t, projectRoot)
 	taskID := "a" + strings.Repeat("x", 225)
 	if err := paths.ValidateTaskID(taskID); err != nil {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -1018,7 +1019,15 @@ func TestInstalledIndexScriptIndexesTypeScriptRootWithFallbackTSConfig(t *testin
 	if !containsAll(got, "/typescript-0-fallback", "--root mods/it's a mod --index ") {
 		t.Fatalf("SCIP calls = %q, want the root indexed with the fallback tsconfig and aggregated", got)
 	}
-	if !strings.Contains(got, filepath.Join(repo, ".git")+string(filepath.Separator)) || !strings.Contains(got, "-fallback\n") {
+	// Git Bash logs physical POSIX paths, even when Go uses a Windows short path.
+	pwd := exec.Command(testhelpers.ResolveBashForScripts(t), "-c", "pwd -P")
+	pwd.Dir = filepath.Join(repo, ".git", stagingDirName())
+	root, err := pwd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fallback := regexp.MustCompile(" " + regexp.QuoteMeta(strings.TrimSpace(string(root))) + `/run\.[^/\n]+/typescript-scip/typescript-0-fallback\n`)
+	if !fallback.MatchString(got) {
 		t.Fatalf("SCIP calls = %q, want the fallback tsconfig in the run's staging directory under .git", got)
 	}
 	var config struct {
