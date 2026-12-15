@@ -260,10 +260,11 @@ What happens depends on the session:
 | Pairing on `codex` | Forced reads | Forced reads | Forced reads |
 
 Without the marker, a lane falls back to forced reads, without failing, when
-the contracts do not build, when Codex's do not fit in one argument, or when
-the provider's installed `enforce-init.sh`/`session-context.sh` predates the
-bypass (`liza refresh-project` updates them). After `use-system-prompt`,
-those cases fail the launch with an error instead.
+the contracts do not build, when Codex's do not fit in one argument, when
+they would collide with instructions you already give the CLI, or when the
+provider's installed `enforce-init.sh`/`session-context.sh` predates the bypass (`liza refresh-project` updates them). After `use-system-prompt`,
+those cases fail the launch with an error instead, except a collision: the
+limits below say which side wins.
 
 **Pairing on Claude.** Claude has no settings key that appends to the system
 prompt, so start the session yourself:
@@ -284,18 +285,29 @@ document deleted since is named for the agent to disregard. Re-run
 
 **Codex limits.** The contracts travel as one command-line argument. Past the
 128 KiB Linux argument limit, a lane falls back to forced reads, or fails with a
-clear error in an opted-in project (keep `GUARDRAILS.md` lean, or revert), and the value replaces any
-`developer_instructions` from your Codex config for those sessions.
+clear error in an opted-in project (keep `GUARDRAILS.md` lean, or revert).
+Codex keeps a single `developer_instructions` value. A lane therefore falls back
+to forced reads when `~/.codex/config.toml` (or `$CODEX_HOME`) or the project's
+`.codex/config.toml` sets one; in an opted-in project the contracts replace it.
+When `agent_tools` arguments set one, a lane falls back too, and an opted-in
+project fails to launch. Liza does not read a file selected with `--profile`, or
+a `CODEX_HOME` set only in `codex.env`: the contracts replace a value set there.
+
+**Claude limits.** Claude keeps only the last `--append-system-prompt-file`. When
+`agent_tools` arguments pass one, or its subagent counterpart, a lane falls back
+to forced reads; in an opted-in project the contracts replace it. The
+injected flags need Claude Code 2.1.267 or newer, the version headless lanes
+already require. Interactive lanes do not check it: an older CLI can reject the
+flags, so update it or run `--revert`.
 
 **What the command writes.** `.liza/system-prompts/{multi_agent,pairing,subagent}.md`,
 built verbatim from the installed contracts (except `CORE.md`, which your CLI
 already loads through its contract link) and the project `GUARDRAILS.md`
 (plus `REPOSITORY.md`/`docs/USAGE.md` for pairing), and the marker
 `.liza/system-prompt-mode.json`; it removes the opt-out
-`.liza/do-not-use-system-prompt` that `--revert` writes. Like everything in
-`.liza/`, both last one run: `liza init` deletes them, so re-run `--revert`
-after `init` to keep the forced reads. Whether the opt-out should survive
-`init` remains an open maintainer decision. Lanes build
+`.liza/do-not-use-system-prompt` that `--revert` writes. `liza init`
+deletes the marker with the rest of `.liza/` but keeps the opt-out;
+`liza cleanup` deletes both. Lanes build
 `multi_agent.md` at launch, marker or not, and headless Claude lanes also
 `subagent.md`. It does not edit `.claude/settings.json` or
 `.codex/hooks.json`; it refreshes installed `enforce-init.sh`/`session-context.sh`

@@ -20,7 +20,8 @@ They run with %[3]s=1, which lets them past the enforce-init gate, and skip the
 contract-read turns. The shared prefix lets every agent of a burst reuse the
 provider prompt cache. Without the marker this default falls back to forced
 reads when the contracts do not build, when Codex's do not fit in one argument,
-or when an installed gate script predates the bypass. Other providers, ACPX
+when they would collide with instructions you already give the CLI, or when an
+installed gate script predates the bypass. Other providers, ACPX
 launches and pairing sessions keep the gate and read the contracts.
 
 This command builds the contract files under %[2]s/system-prompts/ from the
@@ -33,8 +34,8 @@ always inject and fail loudly when they cannot, and pairing launches can use
 pairing.md. Re-running refreshes the files.
 
 Use --revert to remove the files and the marker and to write the opt-out
-%[2]s/do-not-use-system-prompt, so lane agents go back to forced reads until
-the next init, which deletes it with the rest of %[2]s.`, brand.NameTitle, brand.RuntimeValues().ProjectDirName, brand.EnvName("SYSTEM_PROMPT_CONTRACTS")),
+%[2]s/do-not-use-system-prompt, so lane agents go back to forced reads. init
+keeps the opt-out; cleanup deletes it with the rest of %[2]s.`, brand.NameTitle, brand.RuntimeValues().ProjectDirName, brand.EnvName("SYSTEM_PROMPT_CONTRACTS")),
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		projectRoot, err := requireProjectRoot()
