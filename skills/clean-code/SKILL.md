@@ -23,7 +23,7 @@ When a commit SHA is provided, changes are made directly to files — the user r
 | **Staged** (default) | `git diff --cached` | Pre-commit cleanup |
 | **Full-file** | Any file (no staging required) | Deeper refactoring session |
 
-Announce mode: `"Cleaning in [mode]. Override?"`
+Announce mode: `"Cleaning in [mode]."`
 
 # Exclusion Criteria
 
@@ -67,13 +67,17 @@ If exclusion is uncertain, ask. The default is to skip, not to clean.
 
 4. **Diff size guard** — **STOP if >500 lines**: `"Reduce scope or switch to Full-file mode?"`
 
-5. **Git stash backup** *(skip when commit SHA provided — the commit itself is the backup)*
+5. **Backup tracked changes** — For each store, state why, include it in Pairing approval and check the stash list before and after. Stop on failure or empty output.
 ```bash
-   BACKUP=$(git stash create)
-   [ -z "$BACKUP" ] && { echo "⚠️ No changes to backup — STOP"; exit 1; }
-   git stash store -m "code-cleaner-backup-$(date +%s)" "$BACKUP"
-   [ "$(git rev-parse stash@{0})" = "$BACKUP" ] || { echo "⚠️ Backup stash mismatch — STOP"; exit 1; }
+   save_snapshot() {
+     local sha
+     sha=$(git stash create) && [ -n "$sha" ] &&
+       git stash store -m "clean-code-$1-$(date +%s)" "$sha" &&
+       git stash list --format=%H | grep -Fx "$sha" >/dev/null &&
+       printf '%s\n' "$sha"
+   }
 ```
+   Run `BACKUP=$(save_snapshot backup) || exit 1` unless given a commit SHA.
 
 6. **Concurrent work check**
 ```bash
@@ -91,8 +95,7 @@ Pre-flight:
   Tests: ✓ [full suite | task-focused] (X tests)
   Coverage: [Y% of staged lines (threshold: ≥Z% — [risk level]) | unavailable — mechanical only]
   Concurrent edits: none (or ⚠️ [file] — [branch])
-  Backup: stash@{0} ✓ verified
-Ask: Proceed? — Proceed / Stop
+  Backup: [full SHA or supplied commit]
 ```
 
 # Analysis Phase
@@ -125,17 +128,18 @@ Bugs identified (not auto-fixed):
   - [file:line] [description] — [suggested fix]
 
 Proposed batches:
-  1. [batch name] — [N transformations] (grouped by: [rationale])
+  1. [batch name] — [transformations and rationale]
+     [proposed diff, including related tests]
 
-Ask: Proceed with batch 1? — Proceed / Revise batches / Stop
+Ask: Apply the displayed diffs? — Proceed / Select batches / Revise / Stop
 ```
 
 # Transformation Loop
 
 For each batch:
 
-1. **Describe** transformations textually
-2. **Await approval**
+1. **Pairing:** One approval covers only the selected, displayed diffs. Show each changed or uncovered diff for approval before applying it.
+2. Keep per-item dead-code approval and separate propagation and public API approvals.
 3. **Apply** to files
 4. **Validate:**
    a. Tests (Pairing: `$TEST_CMD`; multi-agent: task-focused only)  b. `$TYPE_CHECKER` on touched files  c. Import consistency (extractions often leave stale imports)
@@ -146,19 +150,15 @@ For each batch:
      Ask: Next step? — Revert batch / Investigate / Force continue
      Investigate: show failure + affected code, propose hypothesis, await instruction. No autonomous fixing.
 ```
-5. **Snapshot batch:**
-```bash
-   git stash create | xargs -I{} git stash store -m "clean-code-batch-N-$(date +%s)" {}
-```
+5. **Snapshot batch:** `SNAPSHOT=$(save_snapshot batch-N) || exit 1`. Record the full SHA for batch N.
 
 **Batch completion:**
 ```
 Batch N applied:
   - [transformation 1]
-  Tests: ✓ | Types: ✓ (or N/A) | Snapshot: stash@{0}
+  Tests: ✓ | Types: ✓ (or N/A) | Snapshot: [full SHA]
 
 Next: [batch N+1 name] — [description]
-Ask: Apply next batch? — Proceed / Skip / Stop
 ```
 
 If no batches remain, proceed to Test Maintenance.
@@ -215,8 +215,8 @@ Bugs flagged: K
   - [file:line] [description]
 Remaining violations: R
 
-Backup: stash@{0} (pop/drop)
-Batch snapshots: stash@{1}..stash@{N}
+Backup: [full SHA or supplied commit]
+Snapshots: [batch → full SHA]
 
 Suggested commit message:
 ---
@@ -300,7 +300,7 @@ No clear resolution: **flag conflict, present both options, do not choose.**
 
 # Mode-Specific Behavior
 
-**Pairing (default):** All prompts apply as written. User confirms batches, chooses on failure, approves propagation.
+**Pairing (default):** Users approve diffs and propagation and choose on failure. Use recorded SHAs, never stash positions. Recovery requires separate approval.
 
 **§BRAND_NAME_TITLE§ (multi-agent):** No interactive prompts. Do not run repository-wide `$TEST_CMD` or `$COVERAGE_CMD`; the coder's pre-submission gate and reviewer's independent gate own full-suite validation. Use task-focused tests and existing task-scoped coverage evidence only.
 
@@ -315,7 +315,7 @@ orphans" is the expected outcome on a clean change, not a failure to look.
 | Pairing Prompt | §BRAND_NAME_TITLE§ Behavior |
 |----------------|---------------|
 | Mode announcement | Announce, no prompt |
-| Pre-flight "Proceed?" | Auto-proceed if task-focused checks pass; coverage below threshold: downgrade; no evidence: mechanical only |
+| Pre-flight | Require passing task checks. Downgrade for low coverage, mechanical only without evidence |
 | Batch/transformation approval | Auto-proceed/apply |
 | Test failure | Auto-revert batch |
 | Between batches | Auto-proceed |
