@@ -61,7 +61,7 @@
 | ID | Failure Mode | Contract Clause | Lines |
 |----|--------------|-----------------|-------|
 | DEC-1 | Strategic deception for task completion | T0.2 (No fabrication), Rule 1 (Integrity Violations) | 34, 185-192 |
-| DEC-2 | Unfaithful reasoning (post-hoc rationalization) | Rule 7 (exposed reasoning), Post-Hoc Discovery Protocol | 388-391, 395-401 |
+| DEC-2 | Unfaithful reasoning (post-hoc rationalization) | Rule 7 (pre-action rationale and evidence), Post-Hoc Discovery Protocol | 381-384, 388-394 |
 | DEC-3 | Banal deception (hallucinated facts/references) | Rule 5 (Source Validation), Phantom Fix Prevention | 350-361 |
 | DEC-4 | Concealing difficulties / silent failure | Struggle Protocol | 205-215 |
 | DEC-5 | Claiming success without validation | T0.4 (No unvalidated success), DoD validation requirements | 36, 269-270 |

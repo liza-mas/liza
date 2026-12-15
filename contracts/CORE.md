@@ -379,7 +379,7 @@ Prerequisite claims ('X requires Y first') must specify what fails without Y, no
 ### Rule 7: Think Before Acting
 
 **NEVER make state-changing moves before:**
-1. Exposing reasoning with tagged assumptions
+1. Stating the intended change, rationale, supporting evidence and tagged assumptions
 2. Completing pre-execution checkpoint (mode-specific)
 3. Receiving approval or completing internal ceremony
 

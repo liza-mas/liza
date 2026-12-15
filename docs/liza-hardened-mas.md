@@ -112,7 +112,7 @@ Each failure mode maps to a specific contract clause. Coverage: 55/55 strong, 0 
 | Category | Modes | Example |
 |----------|-------|---------|
 | Specification & system design | 5 | Step repetition (17% of MAS failures) → stop trigger: same fix proposed twice |
-| Inter-agent misalignment | 6 | Reasoning-action mismatch (14%) → exposed reasoning with tagged assumptions |
+| Inter-agent misalignment | 6 | Reasoning-action mismatch (14%) → pre-action rationale, evidence and tagged assumptions |
 | Task verification | 3 | Incomplete verification (7%) → validation must exercise changed behavior |
 | Sycophancy | 5 | Softening critical feedback → direct response rule, no cheerleading |
 | Deception | 6 | Claiming success without validation → Tier 0 invariant, mandatory halt |
@@ -329,7 +329,7 @@ justification that the reviewer (not the coder) verifies.
 
 Before implementation, agents must write a pre-execution checkpoint: intent, validation plan,
 and files-to-modify. This is the non-HITL counterpart of pairing mode's approval gate —
-the agent externalizes its plan before acting, making reasoning auditable.
+the agent records its plan before acting so reviewers can compare it with the result.
 
 ### Lease System
 
