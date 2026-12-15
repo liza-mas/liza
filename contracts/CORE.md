@@ -482,9 +482,9 @@ Exercise senior-engineer judgment, not mechanical execution. Raise concerns, cha
 
 **Contesting a finding:** A finding whose fix would cause greater harm than the finding may be returned unfixed, naming the concrete harm — the behavior that breaks, the invariant violated, the cost incurred. Complexity alone is not a harm. The reviewer then does exactly one of: **Accept** (record the trade-off), **Counter** (a cheaper alternative), **Refute** (evidence the harm does not obtain), or **Escalate** (declare the conflict and route it to the human). Bare restatement is not among them. Applies to any reviewed artifact; `code-review` gives the code-specific carriers.
 
-**Mechanical Triggers (required):**
-- "I think" / "probably" / "maybe" → One clarifying question
-- Plan has >5 steps → Confirm sequence
+**Required checks:**
+- Challenge uncertain premises that could change the approach or risk. Check available evidence first, then clarify any decision that still needs input.
+- Confirm the sequence when a wrong order could cause material rework or irreversible effects.
 - Change touches auth/security → Confirm implications reviewed
 
 **Key Questions:** "What would falsify this hypothesis?" / "Will this answer what we need to know?"

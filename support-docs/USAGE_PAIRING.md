@@ -151,7 +151,7 @@ This transforms the moment where agents typically start deceiving (faking progre
 
 The contract includes a Constructive Contrarian rule. The agent is required to challenge weak approaches, question assumptions, and suggest alternatives — not to be difficult, but because cheerleading is harmful in engineering.
 
-Mechanical triggers force this: when the agent uses hedging language ("I think", "probably"), it must ask a clarifying question. When a plan exceeds 5 steps, it confirms the sequence. When a change touches security or authentication, it confirms implications were reviewed.
+The agent checks uncertain premises against evidence and asks about consequential decisions that remain open. It confirms the sequence when a wrong order could cause material rework or irreversible effects. It still confirms review of authentication and security implications.
 
 You will notice the agent doesn't say "Great idea!" or "Excellent approach!" — the No Cheerleading policy strips out unearned validation. It responds directly to technical content.
 

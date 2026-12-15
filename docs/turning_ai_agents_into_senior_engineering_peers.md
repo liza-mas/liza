@@ -648,7 +648,7 @@ The architecture has three sub-systems: **invariants** that are never violated (
 | **Rule 6: Scope Discipline** | Prevent creep | Atomic Intent — one logical change per approval |
 | **Rule 7: Think Before Acting** | Prevent unexamined execution | Approval gate with consequence classification |
 | **Rule 11: Root Cause Before Symptoms** | Prevent superficial fixes | "Could this happen again tomorrow?" test |
-| **Rule 13: Constructive Contrarian** | Prevent sycophancy | Mechanical triggers to challenge direction |
+| **Rule 13: Constructive Contrarian** | Prevent sycophancy | Challenge uncertain premises and premature decisions |
 | **Rule 14: Embrace Failure as Signal** | Prevent failure-hiding | Test failures are diagnostic tools, not problems to eliminate |
 
 ### 4.2 Approval + Execution Fidelity
