@@ -39,7 +39,7 @@ if [ "$needs_go_scip" -eq 1 ] && [ "$missing_go_scip" -eq 0 ]; then
 				set -- "$@" --root . --index "$tmp_go_scip/go-0.scip"
 				indexed_go_roots=$((indexed_go_roots + 1))
 			else
-				echo "liza-index.sh: failed to index go SCIP root .; skipping it" >&2
+				echo "liza-index.sh: failed to index go SCIP root "."; skipping it" >&2
 			fi
 			if [ "$indexed_go_roots" -gt 0 ]; then
 				"$@" --out "$staging_dir/go.scip" 3>&-

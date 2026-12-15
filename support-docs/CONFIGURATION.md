@@ -1061,6 +1061,19 @@ language indexers into temporary SCIP files, then write the final
 `<language>.scip` with `scip-search aggregate-index --project-root <project_root>`.
 Document paths are relative to the project root.
 
+A root whose indexer fails is left out of the aggregate, and the hooks say so
+on stderr (`failed to index <language> SCIP root <root>; skipping it`). A
+TypeScript root gets one retry first: when `scip-typescript` cannot use the
+root's own tsconfig, for example one that extends a file a tool generates
+outside the repository, the hooks index every source under the root with a
+fallback tsconfig written to their staging directory under `.git`, with no
+`extends` and neutral compiler options, and say so on stderr (`indexed
+typescript SCIP root <root> with a fallback tsconfig`). Cross-file resolution
+can then be weaker than with the project's own options (path aliases, JSX),
+and files that config excludes are indexed too, except `node_modules` and
+independently planned descendant roots. Those roots keep their own index inputs,
+so fallback discovery does not duplicate their documents in the aggregate.
+
 Task indexes are never generated. At worktree creation, claim, reviewer worktree
 recovery and submit-for-review, §BRAND_NAME_TITLE§ re-roots each repo-root index into the
 task worktree:
