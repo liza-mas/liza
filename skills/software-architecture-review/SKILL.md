@@ -6,7 +6,6 @@ description: Software Architecture Review Protocol
 **REVIEW_FILE** = `specs/architecture/architecture-review.md`
 
 **Recommended Tools:** Make sure you've read ~/§BRAND_GLOBAL_DIRNAME§/AGENT_TOOLS.md
-list_directory_tree and codebase_search (fast and token-efficient semantic search) may be specifically useful.
 
 Architecture is about trade-offs, not truths. Raise questions, suggest directions, avoid astronautics.
 
