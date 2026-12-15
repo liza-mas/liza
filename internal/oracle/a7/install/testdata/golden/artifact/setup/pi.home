@@ -124,7 +124,7 @@
 + .liza/skills/spec-review directory 0755 -
 + .liza/skills/spec-review/SKILL.md file 0644 f8f47f5f17e5a975af0f963ffceb8231a457b72c14dbbd1c738ab396412ab949
 + .liza/skills/systemic-thinking directory 0755 -
-+ .liza/skills/systemic-thinking/SKILL.md file 0644 db6ff28407b0080f70ef74db1a1fa0bad07f5b93cb7217f479f40227c442951a
++ .liza/skills/systemic-thinking/SKILL.md file 0644 1f6e352cfc4a0b5acc218109380783789dde36bdcf239908a2ad0e33358499b0
 + .liza/skills/testing directory 0755 -
 + .liza/skills/testing/SKILL.md file 0644 15f97f5ca38f58a8e9ebb41ca99923ca14276c335a6826f546bb3c5535526feb
 + .liza/skills/user-story-writing directory 0755 -

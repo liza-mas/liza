@@ -106,7 +106,7 @@ If nothing found: `No systemic issues identified.`
 
 ## Constraints
 
-- Maximum 10 findings per review. If more exist, report the 10 with highest structural impact. If findings are coupled (must be understood together), note the coupling explicitly — coupled findings count as one toward the limit.
+- Report every material risk in scope, highest structural impact first. Keep the summary concise, group coupled findings and explain why they belong together. Omit minor observations.
 - No recommendations. The owner decides what to do.
 - No hedging. "This might possibly sometimes be a concern" is forbidden. Either it's a finding or it isn't.
 - No scope creep into implementation. If you catch yourself discussing how to build something, stop.
