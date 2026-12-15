@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Test Protocol
+description: Use when writing, modifying or evaluating tests, including diagnosing failures and deciding whether the test or implementation needs correction.
 ---
 
 Tests are the immune system — they reject bugs, not document them.

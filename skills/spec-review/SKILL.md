@@ -1,6 +1,6 @@
 ---
 name: spec-review
-description: Specification Review Protocol
+description: Use for read-only reviews of specifications, documentation or technical designs. Report gaps, ambiguities, contradictions and inconsistencies.
 ---
 
 ## Purpose

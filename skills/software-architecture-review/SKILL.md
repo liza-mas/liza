@@ -1,6 +1,6 @@
 ---
 name: software-architecture-review
-description: Software Architecture Review Protocol
+description: Use for implementation planning, architecture evaluation, structural concerns during code review or before proposing an abstraction. Examine boundaries, dependencies and trade-offs.
 ---
 
 **REVIEW_FILE** = `specs/architecture/architecture-review.md`

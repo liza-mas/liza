@@ -1,6 +1,6 @@
 ---
 name: debugging
-description: Debugging Protocol
+description: Use before investigating a bug, error or unexpected behavior. Covers triage, reproduction, root cause, repair and regression checks. Excludes expected TDD failures and self-correction during implementation.
 ---
 
 Debugging optimizes for certainty, not speed. Speed is a byproduct of certainty.

@@ -1,6 +1,6 @@
 ---
 name: systemic-thinking
-description: Systemic Coherence and Risk Analysis
+description: Use to assess systemic coherence and risk across visions, specifications, architectures, processes or policies. Examine assumptions, feedback loops and fragility. Excludes implementation-level correctness.
 ---
 
 ## Purpose
