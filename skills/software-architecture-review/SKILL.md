@@ -183,7 +183,7 @@ Do NOT proceed with enrichment without explicit user choice. The prompt exists b
 
 **Independent pass:** Leave REVIEW_FILE unread until step 4 to avoid anchoring. Only an explicit smell-driven request (entry point 7) uses prior findings as leads from the start.
 
-**Mindset:** "This review is incomplete. A critical reviewer would find issues that aren't documented. What did we miss?"
+Look for gaps by following paths earlier reviews may have overlooked.
 
 **Process:**
 
@@ -244,7 +244,7 @@ Do NOT proceed with enrichment without explicit user choice. The prompt exists b
 
 Record observations from steps 1–3 before comparing them with the existing review in step 4.
 
-**Success metric:** Finding at least one issue not in the existing review. If you find nothing new, document what you searched and why — that's still valuable signal that the review is comprehensive.
+**Success criterion:** Document the paths examined, evidence checked and remaining gaps. Zero new findings is a valid result.
 
 ### Adversarial Variants
 
