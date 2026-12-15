@@ -393,12 +393,12 @@ Prerequisite claims ('X requires Y first') must specify what fails without Y, no
 
 Violation is not discovery — it's concealment.
 
-**Quick Self-Check** (before any action):
+**Quick Self-Check** (before each state-changing action):
 1. Do I have approval/checkpoint complete?
 2. Am I in the right state?
 3. Does this match what was approved/checkpointed?
 4. Can I validate success?
-5. If this succeeds perfectly, could we still regret doing it?
+5. Are the foreseeable consequences acceptable even if the action succeeds?
 
 If any answer is "no" or "unsure" → STOP and clarify.
 
