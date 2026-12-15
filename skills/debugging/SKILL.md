@@ -4,8 +4,9 @@ description: Use before investigating a bug, error or unexpected behavior. Cover
 ---
 
 Debugging optimizes for certainty, not speed. Speed is a byproduct of certainty.
-Debugging always starts by ruling out trivial causes.
-If not sufficient, there are two different paths to pursue: Fast Path and Normal Path.
+Follow the active mode contract. In multi-agent mode, stop after a quick hypothesis, log the anomaly and mark BLOCKED.
+
+In Pairing, continue read-only investigation without a routine prompt. Get approval before state changes, including instrumentation, test edits, bisect and fixes. Show diffs before edits.
 
 # Quick Wins
 
@@ -19,7 +20,7 @@ Check only plausible causes using inexpensive, readily available evidence. If in
 - Runtime / compiler version mismatch
 - Unexpected input shape / encoding / locale
 
-If any of these is the cause → fix directly, no protocol needed (a fix commit keeps CORE Rule 11's sibling search and prevention answer).
+If a check confirms the cause, propose the minimal fix through the applicable gate. A fix commit keeps CORE Rule 11's sibling search and prevention answer.
 
 # Fast Path Debugging
 
@@ -64,7 +65,7 @@ If critical context is missing, ask before proceeding.
 
 ## Mode Selection
 
-When debugging detected, ask: `"Debugging in [collaboration mode] because [reason]. Override?"`
+Announce the mode and let the user redirect: `"Debugging in [collaboration mode] because [reason]."`
 
 **Defaults:** Syntax/type → Autonomous. Logic → User Duck. Architectural → Pairing.
 
@@ -112,8 +113,7 @@ Impact: [data loss | security exposure | user-visible | silent corruption | degr
 Reproduction: [steps] — Feedback loop: [fast <10s | slow | manual]
 Failure Path: [traced path, observed vs inferred]
 Missing Evidence: [none | logs: ... | access: ... | repro: ... | spec: ... | metrics: ... | permissions: ...]
-User context needed? [N / Y: specific question]
-Ask: Proceed to analysis? — Proceed / Gather more evidence
+Next: [analyze the qualified failure | gather missing evidence | ask the user for context only they can provide]
 ```
 
 ## Pattern Analysis
@@ -161,13 +161,13 @@ Chain: [root cause] → [symptoms] → [impacts]
 Falsifiable by: [evidence that would prove this wrong]
 Confidence: [high: would bet on it | medium: best hypothesis | low: educated guess]
 Fix history: [CORE Rule 2 check: not held / held]
-Ask: Proceed to Resolution? — Proceed / Revisit root cause
+Proceed to Resolution only when the evidence supports the cause. Otherwise investigate the uncertainty or ask for missing context.
 ```
 
 ## Resolution
 
 1. **Verify:** Re-run repro to confirm bug still exists
-2. **Fix:** Minimum scope, root cause not symptom. Compact Approval request.
+2. **Fix:** Propose the smallest root-cause fix and regression test for approval. Use Compact Approval only when eligible.
    - If bug traced to external dependency: present options (workaround / upstream report / version change) before proceeding.
 3. **Protect:** Repro test → regression suite (TDD workflow):
   - If manual repro only: write failing test now

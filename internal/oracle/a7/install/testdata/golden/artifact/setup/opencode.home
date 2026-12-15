@@ -85,7 +85,7 @@
 + .liza/skills/context-engineering/scripts directory 0755 -
 + .liza/skills/context-engineering/scripts/context-corpus-index.py file 0644 e353464154dd945a0bd1d937158e15606ae18d97f5826b92ed02e81dcedfa7a1
 + .liza/skills/debugging directory 0755 -
-+ .liza/skills/debugging/SKILL.md file 0644 9309ca69b6612eb072114205a4c2b4989e76f11278e7824797a45dd28fe7e55b
++ .liza/skills/debugging/SKILL.md file 0644 6953571e576c13670b57d20de8eb0b851abd00a23b4aa3c16c4ff1f37f2043e0
 + .liza/skills/detailed-spec-writing directory 0755 -
 + .liza/skills/detailed-spec-writing/SKILL.md file 0644 c2172db9267aec879f9e34bee0c1901b2d7a499b0fae8c13b4b114d57be2ae63
 + .liza/skills/detailed-spec-writing/references directory 0755 -
