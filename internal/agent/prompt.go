@@ -17,6 +17,18 @@ import (
 
 // baseConfigFrom constructs the BasePromptConfig shared by all roles.
 func baseConfigFrom(state *models.State, config SupervisorConfig, taskID string, scipIndexes []prompts.ScipSearchIndex, stacklitIndexes []prompts.StacklitIndex, functionalClusterIndexes []prompts.FunctionalClusterIndex, sembleSearch prompts.SembleSearchMetadata, hasMandatoryDocs bool) prompts.BasePromptConfig {
+	// What the session launch will ask for, so the prompt agrees with it.
+	launch := agentlaunch.LaunchPlanRequest{
+		ToolName:      config.CLIName,
+		ProfileName:   config.ProfileName,
+		ProfileVars:   config.ProfileVars,
+		Model:         config.Model,
+		ProjectRoot:   config.ProjectRoot,
+		AgentID:       config.AgentID,
+		TaskID:        taskID,
+		SessionID:     taskID,
+		RuntimeConfig: state.Config,
+	}
 	return prompts.BasePromptConfig{
 		Role:               config.Role,
 		AgentID:            config.AgentID,
@@ -27,7 +39,7 @@ func baseConfigFrom(state *models.State, config SupervisorConfig, taskID string,
 		GoalDesc:           state.Goal.Description,
 		GoalSpecRef:        state.Goal.SpecRef,
 		HasMandatoryDocs:   hasMandatoryDocs,
-		SystemPromptMode:   agentlaunch.SystemPromptContractsApply(config.ProjectRoot, config.AgentID, config.CLIName, state.Config),
+		SystemPromptMode:   agentlaunch.SystemPromptContractsApply(launch),
 		ScipSearchIndexes:  scipIndexes,
 		StacklitIndexes:    stacklitIndexes,
 		FunctionalClusters: functionalClusterIndexes,

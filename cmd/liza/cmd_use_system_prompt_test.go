@@ -32,3 +32,22 @@ func TestPrintSystemPromptReportNamesSkippedHooks(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintSystemPromptReportNamesOptOut(t *testing.T) {
+	// GIVEN a revert in a project that never opted in, then an enable that clears the opt-out
+	reverted := embedded.SystemPromptModeReport{MarkerPath: "/p/.liza/system-prompt-mode.json", OptOutPath: "/p/.liza/do-not-use-system-prompt"}
+	enabled := reverted
+
+	// WHEN printing them
+	var revertOut, enableOut, errOut bytes.Buffer
+	printSystemPromptReport(&revertOut, &errOut, false, "removed", reverted)
+	printSystemPromptReport(&enableOut, &errOut, false, "written", enabled)
+
+	// THEN the revert names the opt-out and no marker it did not remove; the enable names both
+	if got := revertOut.String(); strings.Contains(got, "marker") || !strings.Contains(got, "opt-out written (lane agents keep the forced reads): /p/.liza/do-not-use-system-prompt") {
+		t.Fatalf("revert output:\n%s", got)
+	}
+	if got := enableOut.String(); !strings.Contains(got, "marker written: /p/.liza/system-prompt-mode.json") || !strings.Contains(got, "opt-out removed (lane agents get the contracts in their system prompt)") {
+		t.Fatalf("enable output:\n%s", got)
+	}
+}

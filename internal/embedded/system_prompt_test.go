@@ -165,6 +165,67 @@ func TestSystemPromptModeRoundTrip(t *testing.T) {
 	}
 }
 
+// Lanes inject by default, so revert must leave a lasting opt-out,
+// even in a project that never opted in, and enable must clear it.
+func TestSystemPromptOptOutLifecycle(t *testing.T) {
+	root := setupSystemPromptProject(t)
+	if SystemPromptOptedOut(root) {
+		t.Fatal("a fresh project must not be opted out")
+	}
+	// Lanes built the mode file at launch without a marker.
+	if _, _, err := EnsureSystemPromptFile(root, SystemPromptModeMultiAgent); err != nil {
+		t.Fatal(err)
+	}
+	dry, err := DisableSystemPromptMode(root, true)
+	if err != nil || dry.WasEnabled || SystemPromptOptedOut(root) {
+		t.Fatalf("dry run: %+v err=%v opted out=%v", dry, err, SystemPromptOptedOut(root))
+	}
+	reverted, err := DisableSystemPromptMode(root, false)
+	if err != nil || reverted.WasEnabled || reverted.OptOutPath != SystemPromptOptOutPath(root) || !SystemPromptOptedOut(root) {
+		t.Fatalf("revert without marker: %+v err=%v", reverted, err)
+	}
+	if !slices.Equal(reverted.Files, []string{SystemPromptFilePath(root, SystemPromptModeMultiAgent)}) {
+		t.Fatalf("revert must remove the file lanes built: %v", reverted.Files)
+	}
+	if _, err := os.Stat(SystemPromptFilePath(root, SystemPromptModeMultiAgent)); !os.IsNotExist(err) {
+		t.Fatalf("mode file survived revert: %v", err)
+	}
+	if again, err := DisableSystemPromptMode(root, false); err != nil || !SystemPromptOptedOut(root) {
+		t.Fatalf("second revert: %+v err=%v", again, err)
+	}
+	enabled, err := EnableSystemPromptMode(root, true)
+	if err != nil || enabled.OptOutPath != SystemPromptOptOutPath(root) || !SystemPromptOptedOut(root) {
+		t.Fatalf("dry-run enable must report the opt-out and keep it: %+v err=%v", enabled, err)
+	}
+	enabled, err = EnableSystemPromptMode(root, false)
+	if err != nil || enabled.OptOutPath == "" || SystemPromptOptedOut(root) || !SystemPromptModeEnabled(root) {
+		t.Fatalf("enable must clear the opt-out: %+v err=%v", enabled, err)
+	}
+	if again, err := EnableSystemPromptMode(root, false); err != nil || again.OptOutPath != "" {
+		t.Fatalf("rerun reports an opt-out it did not find: %+v err=%v", again, err)
+	}
+}
+
+func TestGateHooksHonourBypass(t *testing.T) {
+	root := setupSystemPromptProject(t)
+	dir := filepath.Join(".claude", "hooks")
+	if !GateHooksHonourBypass(root, dir) {
+		t.Fatal("absent gate scripts force no reads")
+	}
+	if err := WriteHooks(root); err != nil {
+		t.Fatal(err)
+	}
+	if !GateHooksHonourBypass(root, dir) {
+		t.Fatal("the scripts this binary installs honour the bypass")
+	}
+	if err := os.WriteFile(filepath.Join(root, dir, "session-context.sh"), []byte("#!/bin/bash\n"), 0o755); err != nil { // a pre-bypass install
+		t.Fatal(err)
+	}
+	if GateHooksHonourBypass(root, dir) {
+		t.Fatal("a script without the bypass must be reported")
+	}
+}
+
 func TestEnableSystemPromptModeRefreshesStaleGateHooks(t *testing.T) {
 	root := setupSystemPromptProject(t)
 	if err := WriteHooks(root); err != nil {

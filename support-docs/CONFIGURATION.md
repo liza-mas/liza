@@ -115,7 +115,7 @@ file links to `~/§BRAND_GLOBAL_DIRNAME§/CORE.md`. When it does, startup notes
 that CORE.md is already loaded; when it does not, or the check cannot run, the
 agent is told to read it and the init gate requires that read. The gate requires
 the other mandatory documents, except for lane sessions whose launcher put the
-contracts in their system prompt (`§BRAND_BINARY_NAME§ use-system-prompt`, ADR-0236),
+contracts in their system prompt (the lane default, ADR-0236 and ADR-0253),
 which need only the CORE.md read. A pairing session launched with `pairing.md`
 is also told which of that file's sources changed since it was built, and to read
 them, and which project documents in it were deleted since, to disregard them;

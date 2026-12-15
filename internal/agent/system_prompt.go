@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/liza-mas/liza/internal/agentlaunch"
 	"github.com/liza-mas/liza/internal/brand"
 )
 
@@ -24,4 +25,15 @@ func systemPromptContractsEnv(base []string, injected, subagentInjected bool) []
 		out = append(out, subagentName+"=1")
 	}
 	return out
+}
+
+// logSystemPromptFallback records why a lane that would get the contracts in
+// its system prompt by default keeps the forced reads, so a project that
+// silently lost the injection (a gate script to refresh, contracts that no
+// longer build or no longer fit Codex's argument) can see the cause.
+func logSystemPromptFallback(plan agentlaunch.LaunchPlan, agentID string) {
+	if plan.SystemPromptFallback == "" {
+		return
+	}
+	GetLogger().Info("Lane keeps the forced contract reads", "agent_id", agentID, "reason", plan.SystemPromptFallback)
 }

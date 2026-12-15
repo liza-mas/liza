@@ -15,12 +15,14 @@ import (
 	"github.com/liza-mas/liza/internal/embedded"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
+	"github.com/liza-mas/liza/internal/prompts"
 	"github.com/liza-mas/liza/internal/providers"
 )
 
 func systemPromptModeProject(t *testing.T, enable bool) string {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", "") // the developer's Codex config must not decide the launch
 	globalDir, err := paths.GlobalLizaDir()
 	if err != nil {
 		t.Fatal(err)
@@ -31,6 +33,25 @@ func systemPromptModeProject(t *testing.T, enable bool) string {
 	root := t.TempDir()
 	if enable {
 		if _, err := embedded.EnableSystemPromptMode(root, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+// systemPromptChoices are the project states a lane launch distinguishes:
+// opted in (marker), the default (no marker) and opted out
+// (use-system-prompt --revert). Only an opt-out keeps the forced reads.
+var systemPromptChoices = []struct {
+	name   string
+	inject bool
+}{{"opted in", true}, {"default", true}, {"opted out", false}}
+
+func systemPromptChoiceProject(t *testing.T, choice string) string {
+	t.Helper()
+	root := systemPromptModeProject(t, choice == "opted in")
+	if choice == "opted out" {
+		if _, err := embedded.DisableSystemPromptMode(root, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -56,9 +77,10 @@ func TestCLIAgentInteractiveSetsSystemPromptContractsEnv(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake CLI shell script test requires /bin/sh")
 	}
-	for _, enabled := range []bool{true, false} {
-		t.Run(fmt.Sprintf("enabled=%v", enabled), func(t *testing.T) {
-			root := systemPromptModeProject(t, enabled)
+	for _, choice := range systemPromptChoices {
+		t.Run(choice.name, func(t *testing.T) {
+			enabled := choice.inject
+			root := systemPromptChoiceProject(t, choice.name)
 			binDir := t.TempDir()
 			name := brand.EnvName("SYSTEM_PROMPT_CONTRACTS")
 			subagent := brand.EnvName("SUBAGENT_SYSTEM_PROMPT_CONTRACTS")
@@ -109,9 +131,10 @@ func TestResolveLaunchEnvironmentDropsInheritedSystemPromptBypass(t *testing.T) 
 }
 
 func TestCLIAgentRunSetsSystemPromptContractsEnv(t *testing.T) {
-	for _, enabled := range []bool{true, false} {
-		t.Run(fmt.Sprintf("enabled=%v", enabled), func(t *testing.T) {
-			root := systemPromptModeProject(t, enabled)
+	for _, choice := range systemPromptChoices {
+		t.Run(choice.name, func(t *testing.T) {
+			enabled := choice.inject
+			root := systemPromptChoiceProject(t, choice.name)
 			executable, err := os.Executable()
 			if err != nil {
 				t.Fatal(err)
@@ -140,6 +163,57 @@ func TestCLIAgentRunSetsSystemPromptContractsEnv(t *testing.T) {
 			want := enabled && runtime.GOOS != "windows"
 			if injected != want || bypass != want {
 				t.Fatalf("injected=%v bypass=%v; want both %v", injected, bypass, want)
+			}
+		})
+	}
+}
+
+// The bootstrap prompt must reach the launch's decision whichever launch input
+// carries the flag, headless or interactive: told its contracts are loaded, a
+// forced-read lane would skip them.
+func TestBootstrapPromptFollowsLaunchDecision(t *testing.T) {
+	root := systemPromptModeProject(t, false)
+	for _, tc := range []struct {
+		name   string
+		arg    string
+		config SupervisorConfig
+		want   bool
+	}{
+		{name: "no collision", arg: "--add-dir={{profile}}", config: SupervisorConfig{ProfileName: "system-prompt"}, want: true},
+		{name: "profile variable", arg: "{{profile.flag}}", config: SupervisorConfig{ProfileVars: map[string]string{"flag": "--append-system-prompt-file"}}},
+		{name: "profile name", arg: "--append-{{profile}}-file", config: SupervisorConfig{ProfileName: "system-prompt"}},
+		{name: "task", arg: "--append-{{taskID}}-file"},
+		{name: "session", arg: "--append-{{sessionID}}-file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const taskID = "system-prompt"
+			state := &models.State{Config: models.Config{AgentTools: map[string]models.AgentToolConfig{
+				"claude": {RunArgs: []string{"-p", tc.arg, "mine.md"}, InteractiveArgs: []string{tc.arg, "mine.md"}},
+			}}}
+			config := tc.config
+			config.AgentID, config.CLIName, config.ProjectRoot = "coder-1", "claude", root
+
+			prompt := baseConfigFrom(state, config, taskID, nil, nil, nil, prompts.SembleSearchMetadata{}, false).SystemPromptMode
+			if prompt != tc.want {
+				t.Errorf("prompt says injected = %v, want %v", prompt, tc.want)
+			}
+			for mode, req := range map[string]agentlaunch.LaunchPlanRequest{
+				"headless": NewCLIAgent("/logs").runLaunchRequest(LLMAgentRunRequest{
+					BackendName: config.CLIName, AgentID: config.AgentID, TaskID: taskID, SessionID: taskID, ProfileName: config.ProfileName,
+					ProfileVars: config.ProfileVars, ProjectRoot: root, Prompt: "the prompt", RuntimeConfig: state.Config,
+				}, "", false),
+				"interactive": interactiveLaunchRequest(LLMAgentInteractiveRequest{
+					BackendName: config.CLIName, AgentID: config.AgentID, TaskID: taskID, SessionID: taskID, ProfileName: config.ProfileName,
+					ProfileVars: config.ProfileVars, ProjectRoot: root, RuntimeConfig: state.Config,
+				}),
+			} {
+				plan, err := agentlaunch.ResolveLaunchPlan(req)
+				if err != nil {
+					t.Fatalf("%s: %v", mode, err)
+				}
+				if plan.SystemPromptContracts != tc.want {
+					t.Errorf("%s launch injected = %v, want %v", mode, plan.SystemPromptContracts, tc.want)
+				}
 			}
 		})
 	}

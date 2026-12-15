@@ -140,7 +140,7 @@ TaskOutput — ending the turn while it runs abandons the task. Without the sync
 
 Key command groups:
 
-**Initialization & validation subcommands:** `init`, `cleanup`, `validate`, `use-system-prompt` (opt-in contracts in the CLI system prompt, [ADR-0236](specs/architecture/ADR/0236-opt-in-contracts-in-the-cli-system-prompt.md))
+**Initialization & validation subcommands:** `init`, `cleanup`, `validate`, `use-system-prompt` (contracts in the CLI system prompt: opt in for every mode file, or opt lanes out of the default with `--revert`, [ADR-0236](specs/architecture/ADR/0236-opt-in-contracts-in-the-cli-system-prompt.md), [ADR-0253](specs/architecture/ADR/0253-lane-contracts-in-the-system-prompt-by-default.md))
 
 **Agent supervision:** `liza agent`, `liza tui`, `liza analyze`, `liza sprint-checkpoint`, `liza handoff`, `liza delete`
 

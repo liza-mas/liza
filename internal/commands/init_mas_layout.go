@@ -17,8 +17,10 @@ const (
 )
 
 // cleanPriorProject asks to remove a previous runtime directory, then prewarms
-// the Semble index.
+// the Semble index. It notes a system-prompt opt-out first, so the new runtime
+// directory keeps it.
 func (m *masInit) cleanPriorProject() error {
+	m.systemPromptOptedOut = embedded.SystemPromptOptedOut(m.lizaPaths.ProjectRoot())
 	if _, err := CleanupProjectCommand(CleanupParams{
 		ProjectRoot: m.lizaPaths.ProjectRoot(),
 		Stdin:       m.stdin,
@@ -50,13 +52,29 @@ func (m *masInit) createLayout() error {
 	if err := os.Mkdir(archiveDir, initDirMode); err != nil {
 		return fmt.Errorf("failed to create archive directory: %w", err)
 	}
+	return m.keepSystemPromptOptOut()
+}
+
+// keepSystemPromptOptOut rewrites the opt-out the previous runtime directory
+// held: it is the project's rollback from injected contracts, so init must not
+// undo it.
+func (m *masInit) keepSystemPromptOptOut() error {
+	if !m.systemPromptOptedOut {
+		return nil
+	}
+	if err := embedded.WriteSystemPromptOptOut(m.lizaPaths.ProjectRoot()); err != nil {
+		return fmt.Errorf("failed to keep the system-prompt opt-out: %w", err)
+	}
 	return nil
 }
 
 // cleanupInit removes the runtime directory of a run that failed after
-// createLayout.
+// createLayout, except a system-prompt opt-out, which the next init must find.
 func (m *masInit) cleanupInit() {
 	os.RemoveAll(m.lizaPaths.LizaDir())
+	if err := m.keepSystemPromptOptOut(); err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
+	}
 }
 
 // writeRuntimeFiles writes the support doc, the frozen pipeline and the models

@@ -44,6 +44,15 @@ Agent receives:
         4. Follow Agent Startup Procedure below
 ```
 
+Claude lanes, and Codex lanes outside Windows, skip the reads above by
+default: the launch puts `MULTI_AGENT_MODE.md`, `AGENT_TOOLS.md` and
+`GUARDRAILS.md` in their system prompt, and only `CORE.md` still comes through
+the contract link
+([ADR-0253](../architecture/ADR/0253-lane-contracts-in-the-system-prompt-by-default.md)).
+The chain above applies to the other providers, to ACPX launches, and to a lane
+the launch kept on forced reads (opt-out, contracts that do not build, a stale
+gate script, contracts too large for Codex).
+
 ---
 
 ## Agent Startup Procedure
@@ -279,6 +288,8 @@ Supervisor                    Agent                         Blackboard
     │                           │                               │
     │                           │  read CLAUDE.md → CORE.md     │
     │                           │  read MULTI_AGENT_MODE.md     │
+    │                           │  (in the system prompt by     │
+    │                           │   default: ADR-0253)          │
     │                           │                               │
     │                           │  extract task from prompt     │
     │                           │  (TASK ID, WORKTREE)          │
