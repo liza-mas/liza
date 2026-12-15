@@ -18,6 +18,7 @@ import (
 func systemPromptModeProject(t *testing.T, enable bool) string {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", "") // the developer's Codex config must not decide the launch
 	globalDir, err := paths.GlobalLizaDir()
 	if err != nil {
 		t.Fatal(err)
