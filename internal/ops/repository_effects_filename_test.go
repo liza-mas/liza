@@ -27,7 +27,10 @@ func TestRetainedRepositoryEffect_LongTaskIDRetainsListsAndDrains(t *testing.T) 
 	state.Tasks = []models.Task{testhelpers.BuildTaskByStatus(taskID, models.TaskStatusReady, time.Now().UTC())}
 	testhelpers.WriteInitialState(t, statePath, state)
 	branch := paths.TaskBranchPrefix + taskID
-	testhelpers.CreateTestWorktree(t, projectRoot, taskID)
+	// Git for Windows limits GIT_DIR in the checkout subprocess even
+	// with core.longpaths. Cleanup needs only the registered worktree.
+	worktree := filepath.Join(projectRoot, paths.WorktreesDirName, taskID)
+	testhelpers.MustGit(t, projectRoot, "worktree", "add", "--no-checkout", "-b", branch, worktree, "integration")
 	effect := repositoryEffect{TaskID: taskID, Kind: repositoryEffectAttemptWorktree}
 
 	short := filepath.Base(repositoryEffectFile(projectRoot, repositoryEffect{TaskID: "task-1", Kind: effect.Kind}))
@@ -53,7 +56,12 @@ func TestRetainedRepositoryEffect_LongTaskIDRetainsListsAndDrains(t *testing.T) 
 	if len(warnings) != 0 || len(records) != 1 || records[0].effect.TaskID != taskID {
 		t.Fatalf("records=%d warnings=%v, want the long TaskID record", len(records), warnings)
 	}
-	DrainRetainedRepositoryEffects(projectRoot)
+	if warnings := DrainRetainedRepositoryEffects(projectRoot); len(warnings) != 0 {
+		t.Fatalf("drain long TaskID cleanup: %v", warnings)
+	}
+	if worktreeDirExists(t, projectRoot, taskID) {
+		t.Fatal("long TaskID worktree still exists after drain")
+	}
 	if exists, err := gitBranchExistsForEffectTest(projectRoot, branch); err != nil || exists {
 		t.Fatalf("long TaskID branch after drain: exists=%v err=%v, want deleted", exists, err)
 	}
