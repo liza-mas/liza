@@ -115,6 +115,8 @@ Before any state-changing action, the agent presents a structured proposal. The 
 
 You review, approve, redirect, or challenge. The agent executes exactly what was approved. If it discovers something mid-execution that requires a different approach, it stops and re-proposes — no silent pivots.
 
+For example, a project can say when to move a ticket. The agent needs your approval or a delegation covering that move. Deleting a remote branch still requires your explicit approval for that exact operation.
+
 ### The agent validates before claiming done
 
 Task completion requires evidence, not claims:
