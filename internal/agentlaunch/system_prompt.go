@@ -47,7 +47,7 @@ func systemPromptDecision(projectRoot, agentID, toolName string, tool models.Age
 	if embedded.SystemPromptModeEnabled(projectRoot) {
 		return key, ""
 	}
-	if reason := defaultInjectionBlocker(projectRoot, key); reason != "" {
+	if reason := defaultInjectionBlocker(projectRoot, key, tool); reason != "" {
 		return "", reason
 	}
 	return key, ""
@@ -56,10 +56,11 @@ func systemPromptDecision(projectRoot, agentID, toolName string, tool models.Age
 // defaultInjectionBlocker returns why a project that did not opt in cannot get
 // the contracts injected for provider, or "" when it can. The bundles must build (a missing
 // global contract would otherwise fail a launch that used to work), Codex's
-// must fit in one argument, and the provider's installed gate scripts must
-// honour the bypass. A script that predates it would still force the reads
-// that the bootstrap prompt no longer asks for.
-func defaultInjectionBlocker(projectRoot, provider string) string {
+// must fit in one argument and must not displace the user's own instructions,
+// and the provider's installed gate scripts must honour the bypass. A script
+// that predates it would still force the reads that the bootstrap prompt no
+// longer asks for.
+func defaultInjectionBlocker(projectRoot, provider string, tool models.AgentToolConfig) string {
 	hookDir := filepath.Join("."+provider, "hooks")
 	if !embedded.GateHooksHonourBypass(projectRoot, hookDir) {
 		return fmt.Sprintf("an installed gate script in %s predates the system-prompt bypass; run %s refresh-project", hookDir, brand.RuntimeValues().BinaryName)
@@ -69,10 +70,16 @@ func defaultInjectionBlocker(projectRoot, provider string) string {
 		return fmt.Sprintf("the multi-agent contracts do not build: %v", err)
 	}
 	if provider == "codex" {
+		if reason := codexInstructionsConflict(projectRoot, tool); reason != "" {
+			return reason
+		}
 		if size := len(codexDeveloperInstructions(content)); size >= maxCodexArgBytes {
 			return fmt.Sprintf("the contracts (%d bytes) exceed Codex's %d-byte argument limit; shorten GUARDRAILS.md", size, maxCodexArgBytes)
 		}
 		return ""
+	}
+	if reason := claudePromptFileConflict(tool); reason != "" {
+		return reason
 	}
 	if _, _, err := embedded.BuildSystemPrompt(projectRoot, embedded.SystemPromptModeSubagent); err != nil {
 		return fmt.Sprintf("the subagent contracts do not build: %v", err)
@@ -82,7 +89,7 @@ func defaultInjectionBlocker(projectRoot, provider string) string {
 
 // codexDeveloperInstructions is the -c value that carries content to Codex.
 func codexDeveloperInstructions(content []byte) string {
-	return "developer_instructions=" + tomlBasicString(string(content))
+	return codexInstructionsKey + "=" + tomlBasicString(string(content))
 }
 
 // SystemPromptContractsApply reports whether an agent launched with cliName
@@ -131,6 +138,9 @@ func injectSystemPromptArgs(args []string, provider, projectRoot string, write, 
 	}
 	// Codex has no file key that adds instructions (model_instructions_file
 	// replaces its own), so the contracts travel as one argv string.
+	if setsCodexInstructions(args) {
+		return nil, fmt.Errorf("the codex arguments set %s, which would replace the contracts; remove it from agent_tools or run `%s use-system-prompt --revert`", codexInstructionsKey, brand.RuntimeValues().BinaryName)
+	}
 	value := codexDeveloperInstructions(content)
 	if len(value) >= maxCodexArgBytes {
 		return nil, fmt.Errorf("%s is too large for a codex argument (%d bytes, limit %d on Linux); shorten GUARDRAILS.md or run `%s use-system-prompt --revert`", path, len(value), maxCodexArgBytes, brand.RuntimeValues().BinaryName)
