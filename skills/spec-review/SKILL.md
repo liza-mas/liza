@@ -62,17 +62,6 @@ To review your specifications, I need:
 
 ## Protocol
 
-### Corpus Size
-
-- **Under 50 files**: Process normally
-- **50-100 files**: Warn user that quality may degrade; suggest focusing on specific subsystems
-- **Over 100 files**: Require user to specify focus areas or subdirectories; refuse to review entire corpus in single pass
-
-If token limits force truncation mid-analysis, stop and report:
-- What was fully reviewed
-- What was partially reviewed
-- What was not reviewed
-
 ### Phase 1: Discovery
 
 1. **Map the specification corpus**
@@ -84,10 +73,14 @@ If token limits force truncation mid-analysis, stop and report:
    - **Primary specs**: Markdown/text documents defining the system (review targets)
    - **Reference material**: OpenAPI schemas, JSON schemas, ADRs, code comments (use for cross-validation, don't review independently)
 
-3. **Read all documents completely**
-   - Read every spec file before beginning analysis
+3. **Check review capacity** — Estimate text volume, cross-references and space for analysis against available context. If a complete review will not fit, agree on smaller scopes before analysis. Keep closely related specs together and track cross-scope references for reconciliation.
+
+4. **Read all documents in the agreed scope completely**
+   - Read every in-scope spec before beginning analysis
    - Track key terms, states, field names, and identifiers as you read
    - Note cross-references between documents
+
+If context runs short, stop and report which documents were fully reviewed, partially reviewed or unread, plus unresolved cross-scope references. Reconcile those references before claiming full coverage.
 
 ### Phase 2: Analysis
 
