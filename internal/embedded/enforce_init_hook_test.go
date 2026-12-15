@@ -64,8 +64,8 @@ func TestEnforceInitHook_AllowsCodexBashDocReads(t *testing.T) {
 	defer os.RemoveAll(stateDir)
 
 	runHook(t, hookPath, bashPayload(t, sessionID, projectRoot, "cat ~/"+paths.GlobalDirName()+"/CORE.md"), 0)
-	runHook(t, hookPath, bashPayload(t, sessionID, projectRoot, "sed -n '1,120p' ~/"+paths.GlobalDirName()+"/AGENT_TOOLS.md"), 0)
-	runHook(t, hookPath, bashPayload(t, sessionID, projectRoot, "cat ~/"+paths.GlobalDirName()+"/PAIRING_MODE.md"), 0)
+	runHook(t, hookPath, bashPayload(t, sessionID, projectRoot, "rtk sed -n '1,120p' ~/"+paths.GlobalDirName()+"/AGENT_TOOLS.md"), 0)
+	runHook(t, hookPath, bashPayload(t, sessionID, projectRoot, "rtk cat ~/"+paths.GlobalDirName()+"/PAIRING_MODE.md"), 0)
 	runHook(t, hookPath, bashPayload(t, sessionID, projectRoot, "sed -n '1,260p' "+bashProjectRoot+"/REPOSITORY.md"), 0)
 	runHook(t, hookPath, bashPayload(t, sessionID, projectRoot, "sed -n '1,20p' "+bashProjectRoot+"/docs/USAGE.md"), 0)
 	runHook(t, hookPath, bashPayload(t, sessionID, projectRoot, "cat ~/"+paths.GlobalDirName()+"/COLLABORATION_CONTINUITY.md"), 0)
@@ -918,6 +918,22 @@ func TestEnforceInitHook_BlocksUnsafeCodexBashDocReads(t *testing.T) {
 		{
 			name:    "cat redirected",
 			command: "cat ~/" + paths.GlobalDirName() + "/AGENT_TOOLS.md > /tmp/copy",
+		},
+		{
+			name:    "rtk cat extra operand",
+			command: "rtk cat ~/" + paths.GlobalDirName() + "/AGENT_TOOLS.md /tmp/not-a-doc",
+		},
+		{
+			name:    "rtk cat unrecognized path",
+			command: "rtk cat /tmp/not-an-init-root/AGENT_TOOLS.md",
+		},
+		{
+			name:    "rtk sed in-place",
+			command: "rtk sed -i s/x/y/ ~/" + paths.GlobalDirName() + "/AGENT_TOOLS.md",
+		},
+		{
+			name:    "repeated rtk prefix",
+			command: "rtk rtk cat ~/" + paths.GlobalDirName() + "/AGENT_TOOLS.md",
 		},
 		{
 			name:    "guardrails conditional with extra command",

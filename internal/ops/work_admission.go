@@ -24,8 +24,10 @@ import (
 // the work-admission lock shared across their mode check and start, and a halt
 // transition takes it exclusively after committing, as a barrier: once the
 // barrier returns, every start admitted before the halt has happened and no
-// later start can be admitted. The lock is never held across a provider turn,
-// and no state, integration or project-lifecycle lock is taken while holding it.
+// later start can be admitted. Git writes the engine admits outside a merge
+// hold it the same way through their last Git effect (repository_effects.go). The lock is never
+// held across a provider turn, and no state, integration or project-lifecycle
+// lock is taken while holding it.
 
 // ErrSystemHalted matches every refusal caused by a halt mode.
 var ErrSystemHalted = stderrors.New("system halted")
@@ -84,7 +86,8 @@ func SetWorkAdmissionBarrierTimeoutForTest(timeout time.Duration) func() {
 }
 
 // WorkAdmissionBarrierError reports a halt that committed while a provider
-// start admitted before it had not finished within the barrier timeout. The
+// start or repository write admitted before it had not finished within the
+// barrier timeout. The
 // halt mode stays committed; rerunning the halt command waits again.
 type WorkAdmissionBarrierError struct {
 	Operation string
@@ -93,7 +96,7 @@ type WorkAdmissionBarrierError struct {
 }
 
 func (e *WorkAdmissionBarrierError) Error() string {
-	return fmt.Sprintf("%s committed, but a provider start admitted before it did not finish within %s; rerun %q to wait for it: %v",
+	return fmt.Sprintf("%s committed, but a provider start or repository write admitted before it did not finish within %s; rerun %q to wait for it: %v",
 		e.Operation, e.Timeout, brand.Command(e.Operation), e.Err)
 }
 
@@ -114,8 +117,8 @@ func WithWorkAdmissionSharedLock(ctx context.Context, projectRoot, operation str
 	return lock.WithSharedLockOperationContext(ctx, operation, fn)
 }
 
-// AwaitWorkAdmissionBarrier waits until no provider start admitted before the
-// caller's committed halt is still in progress. Callers must hold no other lock.
+// AwaitWorkAdmissionBarrier waits until no provider start or repository write
+// admitted before the caller's committed halt is still in progress. Callers must hold no other lock.
 func AwaitWorkAdmissionBarrier(projectRoot, operation string) error {
 	lock, err := projectFileLock(projectRoot, workAdmissionLockName)
 	if err != nil {

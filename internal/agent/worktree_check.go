@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -26,6 +27,8 @@ var (
 	reviewerWorktreeRefreshStacklitIndex           = stacklit.RefreshIndex
 	reviewerWorktreeRefreshFunctionalClustersIndex = functionalclusters.RefreshIndex
 	reviewerWorktreePrepareSembleIgnore            = ops.PrepareSembleWorktreeIgnore
+	reviewerWorktreeAttachHook                     func()
+	reviewerWorktreeSetupHook                      func()
 )
 
 // ensureReviewerWorktree verifies the worktree exists for a reviewer task and
@@ -67,13 +70,29 @@ func ensureReviewerWorktreeLocked(projectRoot string, bb *db.Blackboard, taskID 
 
 	GetLogger().Warn("Worktree missing for reviewer task", "task_id", taskID)
 
-	state, branchName, err := attachReviewerWorktree(projectRoot, bb, taskID, authority)
+	_, branchName, err := reviewerWorktreeRecoveryTarget(projectRoot, bb, taskID, authority)
 	if err != nil {
 		return false, err
 	}
 
-	if err := prepareRecoveredReviewerWorktree(projectRoot, taskID, wtPath, state.Config, authority); err != nil {
+	gitWrapper := git.New(projectRoot)
+	var reconcile func()
+	err = withReviewerWorktreeSetupAdmission(projectRoot, bb, "reviewer-worktree-recovery-setup", func(state *models.State) error {
+		if reviewerWorktreeAttachHook != nil {
+			reviewerWorktreeAttachHook()
+		}
+		if err := gitWrapper.AttachWorktree(taskID, branchName); err != nil {
+			return fmt.Errorf("worktree recreation failed: %w", err)
+		}
+		var prepareErr error
+		reconcile, prepareErr = prepareRecoveredReviewerWorktreeAdmitted(projectRoot, taskID, wtPath, state.Config, authority)
+		return prepareErr
+	})
+	if err != nil {
 		return false, err
+	}
+	if reconcile != nil {
+		reconcile()
 	}
 
 	recordReviewerWorktreeRecovery(bb, taskID, authority)
@@ -82,11 +101,7 @@ func ensureReviewerWorktreeLocked(projectRoot string, bb *db.Blackboard, taskID 
 	return true, nil
 }
 
-// attachReviewerWorktree decides whether the missing worktree is recoverable
-// and, when it is, recreates it from the task branch. A worktree already
-// recovered once, or a missing branch, blocks the task (errTaskBlocked). It
-// returns the state it read and the branch it attached.
-func attachReviewerWorktree(projectRoot string, bb *db.Blackboard, taskID string, authority models.AgentAuthority) (*models.State, string, error) {
+func reviewerWorktreeRecoveryTarget(projectRoot string, bb *db.Blackboard, taskID string, authority models.AgentAuthority) (*models.State, string, error) {
 	logger := GetLogger()
 
 	// Check if already recovered once.
@@ -124,20 +139,11 @@ func attachReviewerWorktree(projectRoot string, bb *db.Blackboard, taskID string
 		return nil, "", fmt.Errorf("task %s: branch missing: %w", taskID, errTaskBlocked)
 	}
 
-	// Recreate worktree from existing branch.
-	if attachErr := gitWrapper.AttachWorktree(taskID, branchName); attachErr != nil {
-		logger.Error("Failed to recreate worktree", "task_id", taskID, "error", attachErr)
-		return nil, "", fmt.Errorf("worktree recreation failed: %w", attachErr)
-	}
 	return state, branchName, nil
 }
 
-// prepareRecoveredReviewerWorktree makes a recovered worktree build-ready: env
-// files, the configured setup command (fail closed), the semble ignore file,
-// then the index refreshes (warnings only).
-func prepareRecoveredReviewerWorktree(projectRoot, taskID, wtPath string, cfg models.Config, authority models.AgentAuthority) error {
+func prepareRecoveredReviewerWorktreeAdmitted(projectRoot, taskID, wtPath string, cfg models.Config, authority models.AgentAuthority) (func(), error) {
 	logger := GetLogger()
-
 	if cfg.CopyWorktreeEnvFiles {
 		for _, warning := range ops.ProvisionWorktreeEnvFiles(projectRoot, wtPath) {
 			logger.Warn("copy worktree env files warning after worktree recovery", "task_id", taskID, "warning", warning)
@@ -148,10 +154,13 @@ func prepareRecoveredReviewerWorktree(projectRoot, taskID, wtPath string, cfg mo
 	// Fail closed: an unprepared worktree must not reach a provider session. The
 	// error is returned plain — the caller releases the reviewer claim back to
 	// reviewable and degrades this reviewer, preserving the doer's work.
+	var reconcile func()
 	if cfg.PostWorktreeCmd != nil {
-		if postErr := ops.RunPostWorktreeCmd(projectRoot, *cfg.PostWorktreeCmd, wtPath, models.EffectivePostWorktreeCmdTimeout(cfg), &authority); postErr != nil {
+		var postErr error
+		reconcile, postErr = ops.RunPostWorktreeCmdDeferredReconcile(projectRoot, *cfg.PostWorktreeCmd, wtPath, models.EffectivePostWorktreeCmdTimeout(cfg), &authority)
+		if postErr != nil {
 			logger.Error("post-worktree-cmd failed after worktree recovery", "task_id", taskID, "error", postErr)
-			return postErr
+			return nil, postErr
 		}
 	}
 
@@ -160,7 +169,7 @@ func prepareRecoveredReviewerWorktree(projectRoot, taskID, wtPath string, cfg mo
 	}
 
 	refreshRecoveredReviewerIndexes(projectRoot, taskID, wtPath, cfg)
-	return nil
+	return reconcile, nil
 }
 
 // refreshRecoveredReviewerIndexes refreshes the scip-search, stacklit and
@@ -228,20 +237,43 @@ func recordReviewerWorktreeRecovery(bb *db.Blackboard, taskID string, authority 
 // intact reviewer worktree. Returns the setup error unchanged; the caller owns
 // claim release and agent degradation.
 func runReviewerWorktreeSetup(projectRoot string, bb *db.Blackboard, taskID, wtPath string, authority models.AgentAuthority) error {
-	state, err := bb.ReadSnapshot()
+	var reconcile func()
+	err := withReviewerWorktreeSetupAdmission(projectRoot, bb, "reviewer-worktree-setup", func(state *models.State) error {
+		if state.Config.PostWorktreeCmd == nil {
+			return nil
+		}
+		if task := state.FindTask(taskID); task != nil && len(task.ValidationPrerequisites) > 0 {
+			// Protected reviewer claims ran setup before preflight and assignment.
+			return nil
+		}
+		var postErr error
+		reconcile, postErr = ops.RunPostWorktreeCmdDeferredReconcile(projectRoot, *state.Config.PostWorktreeCmd, wtPath, models.EffectivePostWorktreeCmdTimeout(state.Config), &authority)
+		if postErr != nil {
+			GetLogger().Error("post-worktree-cmd failed for reviewer worktree", "task_id", taskID, "error", postErr)
+		}
+		return postErr
+	})
 	if err != nil {
-		return fmt.Errorf("read state: %w", err)
+		return err
 	}
-	if state.Config.PostWorktreeCmd == nil {
-		return nil
+	if reconcile != nil {
+		reconcile()
 	}
-	if task := state.FindTask(taskID); task != nil && len(task.ValidationPrerequisites) > 0 {
-		// Protected reviewer claims ran setup before preflight and assignment.
-		return nil
-	}
-	postErr := ops.RunPostWorktreeCmd(projectRoot, *state.Config.PostWorktreeCmd, wtPath, models.EffectivePostWorktreeCmdTimeout(state.Config), &authority)
-	if postErr != nil {
-		GetLogger().Error("post-worktree-cmd failed for reviewer worktree", "task_id", taskID, "error", postErr)
-	}
-	return postErr
+	return nil
+}
+
+func withReviewerWorktreeSetupAdmission(projectRoot string, bb *db.Blackboard, operation string, fn func(*models.State) error) error {
+	return ops.WithWorkAdmissionSharedLock(context.Background(), projectRoot, operation, func() error {
+		state, err := bb.ReadSnapshot()
+		if err != nil {
+			return fmt.Errorf("read state before %s: %w", operation, err)
+		}
+		if err := ops.RequireWorkAdmitted(state, operation); err != nil {
+			return err
+		}
+		if reviewerWorktreeSetupHook != nil {
+			reviewerWorktreeSetupHook()
+		}
+		return fn(state)
+	})
 }

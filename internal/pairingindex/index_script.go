@@ -1,6 +1,7 @@
 package pairingindex
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -204,10 +205,17 @@ fi
 	fmt.Fprintf(&commands, "\t\t\t%s=0\n", indexedVar)
 	for i, indexPlan := range plan.IndexPlans {
 		outputExpr := fmt.Sprintf("\"$%s/%s-%d.scip\"", tmpVar, plan.Language, i)
+		aggregateRoot := fmt.Sprintf("\t\t\t\tset -- \"$@\" --root %s --index %s\n\t\t\t\t%s=$((%s + 1))\n", shellWord(indexPlan.Root), outputExpr, indexedVar, indexedVar)
 		fmt.Fprintf(&commands, "\t\t\tif %s%s; then\n", shellCommandWithOutput(indexPlan, outputExpr), closeLockFD)
-		fmt.Fprintf(&commands, "\t\t\t\tset -- \"$@\" --root %s --index %s\n", shellWord(indexPlan.Root), outputExpr)
-		fmt.Fprintf(&commands, "\t\t\t\t%s=$((%s + 1))\n", indexedVar, indexedVar)
-		fmt.Fprintf(&commands, "\t\t\telse\n\t\t\t\techo \"%s: failed to index %s SCIP root %s; skipping it\" >&2\n\t\t\tfi\n", scriptName(), plan.Language, shellWord(indexPlan.Root))
+		commands.WriteString(aggregateRoot)
+		if indexPlan.Language == scipsearch.LanguageTypeScript {
+			fallbackDir := fmt.Sprintf("\"$%s/%s-%d-fallback\"", tmpVar, plan.Language, i)
+			fmt.Fprintf(&commands, "\t\t\telif %s%s; then\n", typeScriptFallbackCommand(indexPlan, plan.IndexPlans, fallbackDir, outputExpr), closeLockFD)
+			fmt.Fprintf(&commands, "\t\t\t\techo \"%s: indexed %s SCIP root \"%s\" with a fallback tsconfig: its own could not be used\" >&2\n", scriptName(), plan.Language, shellWord(indexPlan.Root))
+			commands.WriteString(aggregateRoot)
+		}
+		// The root closes the double-quoted message, so a quoted root prints as its value.
+		fmt.Fprintf(&commands, "\t\t\telse\n\t\t\t\techo \"%s: failed to index %s SCIP root \"%s\"; skipping it\" >&2\n\t\t\tfi\n", scriptName(), plan.Language, shellWord(indexPlan.Root))
 	}
 	fmt.Fprintf(&commands, "\t\t\tif [ \"$%s\" -gt 0 ]; then\n", indexedVar)
 	fmt.Fprintf(&commands, "\t\t\t\t\"$@\" --out %s%s\n", stagedOutput, closeLockFD)
@@ -224,6 +232,51 @@ fi
 	cd %s
 %sfi
 `, freshness.String(), commandChecks.String(), needsVar, missingVar, tmpVar, shellIdentifier(string(plan.Language)), tmpVar, shellQuote(plan.ProjectRoot), commands.String())
+}
+
+// typeScriptFallbackCommand indexes a TypeScript root whose own tsconfig
+// scip-typescript could not use, for example one that extends a file a tool
+// generates outside the repository. It writes a tsconfig with no extends and
+// neutral compiler options into the run's staging directory, never into the
+// checkout, and indexes sources under the root's --cwd with it, excluding
+// independently planned descendant roots so their documents are not duplicated
+// in the aggregate. Cross-file
+// resolution can be weaker than with the project's own options (path aliases,
+// JSX), and files the project's config excludes are indexed too: the script
+// says the root used the fallback.
+func typeScriptFallbackCommand(plan scipsearch.RuntimeCommandPlan, plans []scipsearch.RuntimeCommandPlan, dirExpr, outputExpr string) string {
+	sourceRoot := filepath.ToSlash(scipSourceRoot(plan))
+	exclude := []string{sourceRoot + "/**/node_modules"}
+	for _, other := range plans {
+		otherRoot := scipSourceRoot(other)
+		relative, err := filepath.Rel(scipSourceRoot(plan), otherRoot)
+		if err == nil && relative != "." && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && !filepath.IsAbs(relative) {
+			exclude = append(exclude, filepath.ToSlash(otherRoot)+"/**/*")
+		}
+	}
+	config, err := json.Marshal(struct {
+		CompilerOptions map[string]any `json:"compilerOptions"`
+		Include         []string       `json:"include"`
+		Exclude         []string       `json:"exclude"`
+	}{
+		CompilerOptions: map[string]any{
+			"allowJs":                    true,
+			"allowImportingTsExtensions": true,
+			"jsx":                        "preserve",
+			"module":                     "esnext",
+			"moduleResolution":           "bundler",
+			"noEmit":                     true,
+			"skipLibCheck":               true,
+			"target":                     "esnext",
+		},
+		Include: []string{sourceRoot + "/**/*"},
+		Exclude: exclude,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("marshal fallback tsconfig: %v", err)) // static shape: cannot fail
+	}
+	return fmt.Sprintf("mkdir %s && printf '%%s\\n' %s > %s/tsconfig.json && %s index --cwd %s --output %s %s",
+		dirExpr, shellQuote(string(config)), dirExpr, shellWord(plan.Name), shellWord(scipSourceRoot(plan)), outputExpr, dirExpr)
 }
 
 func renderFunctionalClustersCommand(repoRoot string, plans []scipsearch.LanguageAggregatePlan) string {

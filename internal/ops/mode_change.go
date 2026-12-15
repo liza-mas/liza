@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -16,11 +17,12 @@ import (
 	"github.com/liza-mas/liza/internal/paths"
 )
 
-// Operation names of the two mode commands that also label their locks and
+// Operation names of the mode changes that also label their locks and
 // refusals.
 const (
-	pauseOperation  = "pause"
-	resumeOperation = "resume"
+	pauseOperation      = "pause"
+	resumeOperation     = "resume"
+	autoResumeOperation = "auto-resume"
 )
 
 const (
@@ -556,6 +558,10 @@ func resume(projectRoot, changedBy string, origin resumeOrigin) (*ResumeResult, 
 	if err != nil {
 		return nil, fmt.Errorf("failed to resume system: %w", err)
 	}
+	// Repository cleanup a halt refused runs now that work is admitted again.
+	for _, warning := range DrainRetainedRepositoryEffects(projectRoot) {
+		log.Printf("WARNING: %s: %s", resumeOperation, warning)
+	}
 
 	var transitions resumeTransitionReport
 	if decision.runTransitions {
@@ -619,6 +625,11 @@ func (d *resumeDecision) apply(s *models.State, projectRoot, changedBy string, o
 		return &PreconditionError{Reason: "cannot resume from STOPPED state (system must be restarted)"}
 	}
 
+	// The automatic resume reads the mode before this transaction and never
+	// lifts a halt: one committed since that read stays.
+	if origin == resumeOriginAutomatic && currentMode.HaltsWork() {
+		return &SystemHaltedError{Operation: autoResumeOperation, Mode: currentMode}
+	}
 	canResumeMode := currentMode == models.SystemModePaused || currentMode == models.SystemModeCircuitBreakerTripped || stoppedWithActiveHalt
 	canResumeSprint := s.Sprint.Status == models.SprintStatusCheckpoint || s.Sprint.Status == models.SprintStatusCompleted
 

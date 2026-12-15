@@ -1,10 +1,12 @@
 package pairingindex
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -921,6 +923,7 @@ func TestInstalledIndexScriptUsesScipCommandRootForFreshness(t *testing.T) {
 }
 
 func TestInstalledIndexScriptAggregatesSuccessfulTypeScriptRootsWhenAnotherFails(t *testing.T) {
+	// The failing root fails with its own tsconfig and with the fallback one.
 	repo := initGitRepo(t)
 	workingSrc := filepath.Join(repo, "apps", "web", "src")
 	failingSrc := filepath.Join(repo, "apps", "mobile", "src")
@@ -956,11 +959,13 @@ func TestInstalledIndexScriptAggregatesSuccessfulTypeScriptRootsWhenAnotherFails
 	runIndexScriptWithPath(t, result.Path, pathDir,
 		"LIZA_TEST_SCIP_LOG="+logPath,
 		"LIZA_TEST_SCIP_TYPESCRIPT_FAIL_ROOT="+filepath.Join(repo, "apps", "mobile"),
+		"LIZA_TEST_SCIP_TYPESCRIPT_FAIL_FALLBACK=1",
 	)
 
 	if got := readFile(t, logPath); !containsAll(got,
 		"scip-typescript index --cwd "+workingSrc,
 		"scip-typescript index --cwd "+failingSrc,
+		"/typescript-1-fallback",
 		"scip-search aggregate-index --project-root "+repo+" --root apps/web/src --index ",
 	) {
 		t.Fatalf("SCIP calls = %q, want the successful TypeScript root aggregated", got)
@@ -969,6 +974,81 @@ func TestInstalledIndexScriptAggregatesSuccessfulTypeScriptRootsWhenAnotherFails
 	}
 	if got := readFile(t, outputPath); got != "aggregated scip index\n" {
 		t.Fatalf("typescript.scip = %q, want aggregate from successful root", got)
+	}
+}
+
+func TestInstalledIndexScriptIndexesTypeScriptRootWithFallbackTSConfig(t *testing.T) {
+	repo := initGitRepo(t)
+	src := filepath.Join(repo, "mods", "it's a mod")
+	if err := os.MkdirAll(src, 0755); err != nil {
+		t.Fatalf("MkdirAll(%q) error = %v", src, err)
+	}
+	writeFile(t, filepath.Join(src, "mod.ts"), "export const mod = 1\n", 0644)
+	outputPath := filepath.Join(repo, "typescript.scip")
+	plan := typescriptAggregatePlan(repo, outputPath, src, src)
+	nested := filepath.Join(src, "nested")
+	peer := src + "-peer"
+	for _, root := range []string{nested, peer} {
+		if err := os.MkdirAll(root, 0755); err != nil {
+			t.Fatal(err)
+		}
+		plan.IndexPlans = append(plan.IndexPlans, typescriptAggregatePlan(repo, outputPath, root, root).IndexPlans...)
+	}
+	result, err := InstallIndexScript(InstallIndexScriptOptions{
+		RepoRoot:        repo,
+		DisableStacklit: true,
+		ScipPlans:       []scipsearch.LanguageAggregatePlan{plan},
+	})
+	if err != nil {
+		t.Fatalf("InstallIndexScript() error = %v", err)
+	}
+	logPath := filepath.Join(t.TempDir(), "scip.log")
+	configCopy := filepath.Join(t.TempDir(), "tsconfig.json")
+	pathDir := writeFakeScipTypeScript(t)
+
+	output := runIndexScriptWithPath(t, result.Path, pathDir,
+		"LIZA_TEST_SCIP_LOG="+logPath,
+		"LIZA_TEST_SCIP_TYPESCRIPT_FAIL_ROOT="+src,
+		"LIZA_TEST_SCIP_TYPESCRIPT_TSCONFIG_COPY="+configCopy,
+	)
+
+	if want := "indexed typescript SCIP root mods/it's a mod with a fallback tsconfig: its own could not be used"; !strings.Contains(output, want) {
+		t.Fatalf("index script output = %q, want %q", output, want)
+	}
+	got := readFile(t, logPath)
+	if !containsAll(got, "/typescript-0-fallback", "--root mods/it's a mod --index ") {
+		t.Fatalf("SCIP calls = %q, want the root indexed with the fallback tsconfig and aggregated", got)
+	}
+	// Git Bash logs physical POSIX paths, even when Go uses a Windows short path.
+	pwd := exec.Command(testhelpers.ResolveBashForScripts(t), "-c", "pwd -P")
+	pwd.Dir = filepath.Join(repo, ".git", stagingDirName())
+	root, err := pwd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fallback := regexp.MustCompile(" " + regexp.QuoteMeta(strings.TrimSpace(string(root))) + `/run\.[^/\n]+/typescript-scip/typescript-0-fallback\n`)
+	if !fallback.MatchString(got) {
+		t.Fatalf("SCIP calls = %q, want the fallback tsconfig in the run's staging directory under .git", got)
+	}
+	var config struct {
+		Extends         string         `json:"extends"`
+		CompilerOptions map[string]any `json:"compilerOptions"`
+		Include         []string       `json:"include"`
+		Exclude         []string       `json:"exclude"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, configCopy)), &config); err != nil {
+		t.Fatalf("fallback tsconfig is not JSON: %v", err)
+	}
+	if config.Extends != "" || len(config.Include) != 1 || config.Include[0] != filepath.ToSlash(src)+"/**/*" ||
+		!slices.Equal(config.Exclude, []string{filepath.ToSlash(src) + "/**/node_modules", filepath.ToSlash(nested) + "/**/*"}) ||
+		config.CompilerOptions["allowJs"] != true {
+		t.Fatalf("fallback tsconfig = %+v, want no extends, root sources included, node_modules and independent descendants excluded without excluding peers", config)
+	}
+	if got := readFile(t, outputPath); got != "aggregated scip index\n" {
+		t.Fatalf("typescript.scip = %q, want aggregate from the fallback-indexed root", got)
+	}
+	if out, err := exec.Command("git", "-C", repo, "status", "--porcelain", "--untracked-files=all").Output(); err != nil || strings.Contains(string(out), "tsconfig.json") {
+		t.Fatalf("git status = %q (err %v), want no fallback tsconfig in the checkout", out, err)
 	}
 }
 
@@ -1361,7 +1441,7 @@ func assertStagingCleanedUp(t *testing.T, repo string) {
 	}
 }
 
-func runIndexScriptWithPath(t *testing.T, scriptPath, pathDir string, extraEnv ...string) {
+func runIndexScriptWithPath(t *testing.T, scriptPath, pathDir string, extraEnv ...string) string {
 	t.Helper()
 
 	cmd := scriptCommand(t, scriptPath)
@@ -1371,6 +1451,7 @@ func runIndexScriptWithPath(t *testing.T, scriptPath, pathDir string, extraEnv .
 	if err != nil {
 		t.Fatalf("%s failed: %v\n%s", scriptPath, err, output)
 	}
+	return string(output)
 }
 
 func runInstalledIndexScript(t *testing.T, scriptPath string) {
@@ -1487,6 +1568,16 @@ done
 if [ -n "${LIZA_TEST_SCIP_TYPESCRIPT_FAIL_ROOT:-}" ] && [ "$target" = "$LIZA_TEST_SCIP_TYPESCRIPT_FAIL_ROOT" ]; then
 	exit 1
 fi
+case "$target" in
+*-fallback)
+	if [ -n "${LIZA_TEST_SCIP_TYPESCRIPT_TSCONFIG_COPY:-}" ]; then
+		cp "$target/tsconfig.json" "$LIZA_TEST_SCIP_TYPESCRIPT_TSCONFIG_COPY"
+	fi
+	if [ -n "${LIZA_TEST_SCIP_TYPESCRIPT_FAIL_FALLBACK:-}" ]; then
+		exit 1
+	fi
+	;;
+esac
 if [ -n "$output" ]; then
 	printf '%s\n' "generated scip index" > "$output"
 fi

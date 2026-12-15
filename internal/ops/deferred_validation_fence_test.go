@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -189,6 +190,110 @@ func TestDeferredValidationHaltedWorktreeRemovalKeepsDirectory(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err != nil {
 		t.Fatalf("worktree was deleted after cleanup became unsettled: %v", err)
+	}
+}
+
+func TestDeferredValidationPauseWaitsThroughEnvCopyAndSetup(t *testing.T) {
+	t.Parallel()
+	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+	started := filepath.Join(t.TempDir(), "setup-started")
+	release := filepath.Join(t.TempDir(), "setup-release")
+	setup := fmt.Sprintf("test -f .env && touch %q && while [ ! -f %q ]; do sleep 0.02; done", started, release)
+	f.setup(setup)
+	f.modify(func(state *models.State) { state.Config.CopyWorktreeEnvFiles = true })
+	if err := os.WriteFile(filepath.Join(f.root, ".env"), []byte("SAFE_FIXTURE=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.root, ".git", "info", "exclude"), []byte(".env\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.merge("task-1", map[string]string{"a.txt": "a\n"}, dvCommand(dvCheckValue, 60))
+
+	done := f.runInBackground()
+	waitForFile(t, started, time.Minute)
+	type pauseResult struct {
+		result *ModeChangeResult
+		err    error
+	}
+	paused := make(chan pauseResult, 1)
+	go func() {
+		result, err := Pause(f.root, "setup fence test", "test")
+		paused <- pauseResult{result, err}
+	}()
+	select {
+	case got := <-paused:
+		t.Fatalf("pause crossed deferred env/setup effect: result=%+v err=%v", got.result, got.err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := awaitOutcome(t, done, time.Minute, "deferred setup did not finish"); got.result == nil {
+		t.Fatalf("runner result = nil, err=%v", got.err)
+	}
+	if got := <-paused; got.err != nil {
+		t.Fatalf("Pause() error = %v", got.err)
+	}
+}
+
+func TestDeferredValidationPauseRefusesSetupRetryAfterHalt(t *testing.T) {
+	t.Parallel()
+	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+	started := filepath.Join(t.TempDir(), "first-setup-started")
+	release := filepath.Join(t.TempDir(), "first-setup-release")
+	retried := filepath.Join(t.TempDir(), "second-setup-started")
+	setup := fmt.Sprintf("if [ ! -f %q ]; then touch %q; while [ ! -f %q ]; do sleep 0.02; done; exit 1; fi; touch %q", started, started, release, retried)
+	f.setup(setup)
+	f.merge("task-1", map[string]string{"a.txt": "a\n"}, dvCommand(dvCheckValue, 60))
+
+	done := f.runInBackground()
+	waitForFile(t, started, time.Minute)
+	paused := make(chan error, 1)
+	go func() {
+		_, err := Pause(f.root, "setup retry fence test", "test")
+		paused <- err
+	}()
+	waitForPausedMode(t, f.bb)
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := awaitOutcome(t, done, time.Minute, "deferred setup did not stop after the halt"); got.result == nil {
+		t.Fatalf("runner result = nil, err=%v", got.err)
+	}
+	if err := <-paused; err != nil {
+		t.Fatalf("Pause() error = %v", err)
+	}
+	if _, err := os.Stat(retried); err == nil {
+		t.Fatal("post-worktree setup retry started after the system was paused")
+	} else if !os.IsNotExist(err) {
+		t.Fatalf("inspect retry marker: %v", err)
+	}
+}
+
+func TestDeferredValidationHeldAdmissionRechecksHaltBeforeEveryProcess(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []models.SystemMode{models.SystemModePaused, models.SystemModeStopped} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+			if err := f.setMode(mode); err != nil {
+				t.Fatal(err)
+			}
+			r := &deferredValidationRunner{root: f.root, bb: f.bb, mask: func(s string) string { return s }, reap: reapProcessGroup}
+			r.beginBatch(context.Background())
+			t.Cleanup(func() { r.endWaits(); r.endKill() })
+			marker := filepath.Join(t.TempDir(), "process-started")
+			ctx := context.WithValue(context.Background(), gitAdmissionHeldKey{}, true)
+			result := r.run(ctx, time.Minute, true, func(ctx context.Context) (*exec.Cmd, error) {
+				return shellCommandContext(ctx, fmt.Sprintf("touch %q", marker), f.root)
+			})
+			if !result.halted {
+				t.Fatalf("held admitted process result = %+v, want halt refusal", result)
+			}
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Fatalf("process started while mode was %s: stat err=%v", mode, err)
+			}
+		})
 	}
 }
 

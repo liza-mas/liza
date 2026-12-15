@@ -187,3 +187,54 @@ func TestReviewerClaimLifecyclePreflightRejectsGenerationTurnover(t *testing.T) 
 		t.Fatal("stale preflight changed the replacement generation's state")
 	}
 }
+
+func TestPauseWaitsForProtectedReviewerClaimSetupAndPreflight(t *testing.T) {
+	f := newAssignmentPreflightFixture(t, models.TaskStatusReadyForReview)
+	authority := models.AgentAuthority{ID: "code-reviewer-1", Generation: lifecycleGenerationA}
+	worktree := filepath.Join(f.root, paths.WorktreesDirName, "task-1")
+	marker := filepath.Join(worktree, ".review-setup-started")
+	releaseFile := filepath.Join(worktree, ".review-setup-release")
+	t.Cleanup(func() { _ = os.WriteFile(releaseFile, nil, 0o600) })
+	setup := "touch .review-setup-started; while [ ! -f .review-setup-release ]; do sleep 0.02; done; printf 'setup-complete\\n' >> tracked.txt"
+	if err := f.bb.Modify(func(state *models.State) error {
+		state.Config.PostWorktreeCmd = &setup
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	claimDone := make(chan error, 1)
+	go func() {
+		_, err := ClaimReviewerTask(ClaimReviewerTaskInput{
+			ProjectRoot: f.root, TaskID: "task-1", AgentID: authority.ID, Authority: &authority,
+			Session: f.session(true), RequestOptions: ownershipRequestOptions(t, f.bb, "pause-during-review-setup"),
+		})
+		claimDone <- err
+	}()
+	waitForFile(t, marker, 10*time.Second)
+
+	pauseDone := make(chan error, 1)
+	go func() {
+		_, err := Pause(f.root, "contain", "human")
+		pauseDone <- err
+	}()
+	waitForPausedMode(t, f.bb)
+	select {
+	case err := <-pauseDone:
+		t.Fatalf("pause returned while protected reviewer setup could still mutate its worktree: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := os.WriteFile(releaseFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-pauseDone; err != nil {
+		t.Fatalf("Pause: %v", err)
+	}
+	if err := <-claimDone; !errors.Is(err, ErrSystemHalted) {
+		t.Fatalf("ClaimReviewerTask() error = %v, want halt refusal after admitted setup and probes drain", err)
+	}
+	tracked, err := os.ReadFile(filepath.Join(worktree, "tracked.txt"))
+	if err != nil || !bytes.Contains(tracked, []byte("setup-complete")) {
+		t.Fatalf("reviewer setup result = %q, %v; want final setup mutation before pause returns", tracked, err)
+	}
+}

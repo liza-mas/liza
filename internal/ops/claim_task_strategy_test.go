@@ -18,7 +18,7 @@ func TestFreshClaimStrategy_CreatesCapturedBase(t *testing.T) {
 	fixture := newPreservedInitialClaimFixture(t)
 	advancePreservedClaimIntegration(t, fixture.projectRoot, "later.txt", "later", "Integration moved")
 	ctx := &claimContext{
-		taskID: "fresh-task", taskStatus: models.TaskStatusReady,
+		projectRoot: fixture.projectRoot, taskID: "fresh-task", taskStatus: models.TaskStatusReady,
 		worktreeDir:       filepath.Join(fixture.projectRoot, paths.WorktreesDirName, "fresh-task"),
 		worktreeRel:       filepath.ToSlash(filepath.Join(paths.WorktreesDirName, "fresh-task")),
 		integrationBranch: "integration", baseCommit: fixture.originalBase,

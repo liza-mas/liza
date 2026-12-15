@@ -23,6 +23,18 @@ type DeleteWorktreeResult struct {
 // branch are deleted. Only BLOCKED, ABANDONED, SUPERSEDED, or MERGED tasks are
 // eligible. No terminal I/O.
 func DeleteWorktree(projectRoot, taskID string) (*DeleteWorktreeResult, error) {
+	return deleteWorktree(projectRoot, taskID, false)
+}
+
+// DeleteCleanTaskWorktree is DeleteWorktree for the supervisor's clean-task
+// sweep: its Git effects run under the halt fence. In a halt mode it changes
+// nothing and returns ErrSystemHalted; the task still records its worktree, so
+// the next sweep after resume removes it.
+func DeleteCleanTaskWorktree(projectRoot, taskID string) (*DeleteWorktreeResult, error) {
+	return deleteWorktree(projectRoot, taskID, true)
+}
+
+func deleteWorktree(projectRoot, taskID string, fenced bool) (*DeleteWorktreeResult, error) {
 	if taskID == "" {
 		return nil, &PreconditionError{Reason: "task ID is required"}
 	}
@@ -56,18 +68,24 @@ func DeleteWorktree(projectRoot, taskID string) (*DeleteWorktreeResult, error) {
 		}, nil
 	}
 
-	gitWrapper := git.New(projectRoot)
-
-	if task.Status == models.TaskStatusSuperseded {
-		// Superseded tasks preserve their branch — successors may need it
-		// via git show. Branch cleanup happens when all successors are terminal.
-		if err := gitWrapper.RemoveWorktreeDir(taskID); err != nil {
-			warnings = append(warnings, fmt.Sprintf("failed to remove worktree directory: %v", err))
+	removeWorktree := func(*models.State) {
+		gitWrapper := git.New(projectRoot)
+		if task.Status == models.TaskStatusSuperseded {
+			// Superseded tasks preserve their branch — successors may need it
+			// via git show. Branch cleanup happens when all successors are terminal.
+			if err := gitWrapper.RemoveWorktreeDir(taskID); err != nil {
+				warnings = append(warnings, fmt.Sprintf("failed to remove worktree directory: %v", err))
+			}
+		} else {
+			if err := gitWrapper.RemoveWorktree(taskID); err != nil {
+				warnings = append(warnings, fmt.Sprintf("failed to remove worktree: %v", err))
+			}
 		}
-	} else {
-		if err := gitWrapper.RemoveWorktree(taskID); err != nil {
-			warnings = append(warnings, fmt.Sprintf("failed to remove worktree: %v", err))
-		}
+	}
+	if !fenced {
+		removeWorktree(nil)
+	} else if err := withRepositoryEffectAdmission(projectRoot, removeWorktree); err != nil {
+		return nil, err
 	}
 
 	err = bb.Modify(func(state *models.State) error {

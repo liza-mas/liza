@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/liza-mas/liza/internal/db"
-	"github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/log"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
@@ -162,17 +161,18 @@ func (p *replacePass) conclude(err error) (*ReplaceTaskResult, error) {
 	return p.result, nil
 }
 
-// cleanup removes the source worktree directory and its predecessor branches,
-// then logs the activity; failures are warnings, never a failed replacement.
+// cleanup removes the source worktree directory and its predecessor branches
+// under the halt fence (a halt retains them), then logs the activity;
+// failures are warnings, never a failed replacement.
 func (p *replacePass) cleanup() {
-	gw := git.New(p.projectRoot)
+	var effects []repositoryEffect
 	if p.hadWorktree {
-		if err := gw.RemoveWorktreeDir(p.input.SourceTaskID); err != nil {
-			p.result.Warnings = append(p.result.Warnings, fmt.Sprintf("failed to remove source worktree directory: %v", err))
-		}
+		effects = append(effects, repositoryEffect{TaskID: p.input.SourceTaskID, Kind: repositoryEffectWorktreeDir})
 	}
 	// A replacement exists, so keep the source branch for successor salvage.
-	p.result.Warnings = append(p.result.Warnings, cleanupPredecessorBranches(p.bb, gw, p.input.SourceTaskID)...)
+	effects = append(effects, repositoryEffect{TaskID: p.input.SourceTaskID, Kind: repositoryEffectPredecessorBranches})
+	_, warnings := runRepositoryEffects(p.bb, p.projectRoot, effects)
+	p.result.Warnings = append(p.result.Warnings, warnings...)
 	entry := log.Entry{Timestamp: time.Now().UTC(), Agent: p.authority.ID, Action: replaceTaskOperation, Task: &p.input.SourceTaskID, Detail: "replacement=" + p.input.Replacement.ID}
 	if err := log.New(paths.New(p.projectRoot).LogPath()).Append(entry); err != nil {
 		p.result.Warnings = append(p.result.Warnings, fmt.Sprintf("activity log write failed: %v", err))

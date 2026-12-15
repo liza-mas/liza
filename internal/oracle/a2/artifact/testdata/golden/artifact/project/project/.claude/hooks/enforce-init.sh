@@ -372,10 +372,8 @@ is_safe_read_command_for_allowed_paths() {
 }
 
 is_safe_bash_init_read() {
-  # The first check rejects shell metacharacters that would make token-level
-  # validation misleading. Quoted paths are intentionally unsupported here:
-  # Liza init docs do not need spaces or shell expansion.
-  is_safe_read_command_for_allowed_paths is_session_init_doc_path "$command"
+  # Codex may explicitly prefix a standalone read with rtk.
+  is_safe_read_command_for_allowed_paths is_session_init_doc_path "${command#rtk }"
 }
 
 is_safe_guardrails_conditional_read() {
@@ -534,8 +532,8 @@ EOF
       echo "On Windows use forward slashes: cat C:/proj/GUARDRAILS.md" >&2
     fi
     cat <<EOF >&2
-Allowed commands: cat, sed, an exact GUARDRAILS.md existence
-probe, or a narrow \`test -f GUARDRAILS.md && ... || ...\` wrapper.
+Allowed commands: cat or sed (optionally prefixed with rtk), an exact GUARDRAILS.md
+existence probe, or a narrow \`test -f GUARDRAILS.md && ... || ...\` wrapper.
 EOF
     collect_missing_init_docs
     if [[ -n "$missing" ]]; then
@@ -602,6 +600,6 @@ ${agent_id:+
 As a subagent you may use Read, Grep, Glob, WebFetch and WebSearch before that.}
 
 Use Read, an MCP filesystem read tool, or a simple Bash read command
-(cat, sed) on each path above, then retry your action.
+(cat or sed, optionally prefixed with rtk) on each path above, then retry your action.
 EOF
 exit 2

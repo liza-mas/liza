@@ -434,7 +434,7 @@ func setupAgentSymlinks(homeDir, lizaDir string, agents []providers.Provider, re
 	for _, provider := range agents {
 		cfg := provider.Setup
 		if cfg.ConfigDir == "" || cfg.SkillsDir == "" {
-			return fmt.Errorf("provider %s does not define setup skill symlinks", provider.ID)
+			continue // no skills folder (Kimi): no links, as doctor treats it
 		}
 
 		configDir := filepath.Join(homeDir, cfg.ConfigDir)

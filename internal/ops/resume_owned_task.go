@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -107,6 +108,9 @@ func ResumeOwnedTask(input ResumeOwnedTaskInput) (*ResumeOwnedTaskResult, error)
 
 		preflight, err := prepareResumedValidation(input.ProjectRoot, task.ID, input.AgentID, *task.Worktree, input.Session, input.Authority)
 		if err != nil {
+			if errors.Is(err, ErrSystemHalted) {
+				return nil, err
+			}
 			if releaseErr := ReleaseValidationOwnership(input.ProjectRoot, task.ID, input.AgentID, input.Authority); releaseErr != nil {
 				return nil, releaseErr
 			}

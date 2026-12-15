@@ -28,7 +28,7 @@ func TestOracleSetup(t *testing.T) {
 				copyFixture(t, "agent-tools.md", path)
 				args = append(args, "--agent-tools", path)
 			case "provider-kimi":
-				args, expected = append(args, "--provider", "kimi"), 1
+				args = append(args, "--provider", "kimi")
 			default:
 				args = append(args, "--"+name)
 			}

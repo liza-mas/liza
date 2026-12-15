@@ -113,13 +113,28 @@ func SetPostWorktreeSetupRetryDelayForTest(delay time.Duration) func() {
 // repo (same trust boundary as Makefile, .github/workflows/, package.json
 // scripts). No additional confirmation gate is needed.
 func RunPostWorktreeCmd(projectRoot, cmdStr, dir string, timeout time.Duration, authority *models.AgentAuthority) error {
+	reconcile, err := RunPostWorktreeCmdDeferredReconcile(projectRoot, cmdStr, dir, timeout, authority)
+	if err != nil {
+		return err
+	}
+	if reconcile != nil {
+		reconcile()
+	}
+	return nil
+}
+
+// RunPostWorktreeCmdDeferredReconcile runs the mutating setup and records its
+// outcome without taking the blackboard state lock. The returned best-effort
+// reconciliation may mutate agent health and must run after any work-admission
+// fence held by the caller has been released.
+func RunPostWorktreeCmdDeferredReconcile(projectRoot, cmdStr, dir string, timeout time.Duration, authority *models.AgentAuthority) (func(), error) {
 	artifacts, err := newWorktreeSetupArtifacts(projectRoot, dir)
 	if err != nil {
-		return newPostWorktreeSetupError(cmdStr, dir, err)
+		return nil, newPostWorktreeSetupError(cmdStr, dir, err)
 	}
 	lock, err := worktreeSetupLock(projectRoot, artifacts.digest)
 	if err != nil {
-		return newPostWorktreeSetupError(cmdStr, dir, err)
+		return nil, newPostWorktreeSetupError(cmdStr, dir, err)
 	}
 	lockWait := timeout + time.Duration(worktreeSetupLockSlackNanos.Load())
 	var setupErr *PostWorktreeSetupError
@@ -136,15 +151,15 @@ func RunPostWorktreeCmd(projectRoot, cmdStr, dir string, timeout time.Duration, 
 		if filelock.IsLockErrorType(lockErr, filelock.LockErrorTimeout) {
 			lockErr = fmt.Errorf("another setup in this worktree is still running after %s: %w", lockWait, lockErr)
 		}
-		return newPostWorktreeSetupError(cmdStr, dir, lockErr)
+		return nil, newPostWorktreeSetupError(cmdStr, dir, lockErr)
 	}
 	if setupErr != nil {
-		return setupErr
+		return nil, setupErr
 	}
 	if passedSeq > 0 {
-		reconcileSetupDegradation(projectRoot, dir, artifacts.outcomePath, passedSeq, authority)
+		return func() { reconcileSetupDegradation(projectRoot, dir, artifacts.outcomePath, passedSeq, authority) }, nil
 	}
-	return nil
+	return nil, nil
 }
 
 // runPostWorktreeSetupLocked runs the attempts and records their evidence. It

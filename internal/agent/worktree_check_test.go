@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -115,6 +116,261 @@ func TestEnsureReviewerWorktree_MissingRecoverable(t *testing.T) {
 	}
 	if !found {
 		t.Error("Expected 'worktree_recovered' history entry")
+	}
+}
+
+func TestEnsureReviewerWorktree_RecoveryRefusesAfterPause(t *testing.T) {
+	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
+	statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.SetupPipelineConfig(t, tmpDir)
+
+	state := testhelpers.CreateValidState()
+	state.Config.Mode = models.SystemModePaused
+	state.Tasks = []models.Task{testhelpers.BuildTaskByStatus("task-1", models.TaskStatusReviewing, time.Now().UTC())}
+	bb := testhelpers.WriteInitialState(t, statePath, state)
+	testhelpers.MustGit(t, tmpDir, "branch", paths.TaskBranchPrefix+"task-1")
+	authority := testWorktreeAuthority(t, bb, "code-reviewer-1")
+
+	// WHEN reviewer recovery runs after the pause has committed
+	recovered, err := ensureReviewerWorktree(tmpDir, bb, "task-1", authority)
+
+	// THEN it refuses before attaching the existing task branch
+	if err == nil || !errors.Is(err, ops.ErrSystemHalted) {
+		t.Fatalf("ensureReviewerWorktree() error = %v, want system-halted refusal", err)
+	}
+	if recovered {
+		t.Fatal("recovered = true after halt refusal")
+	}
+	if _, statErr := os.Stat(filepath.Join(tmpDir, paths.WorktreesDirName, "task-1")); !os.IsNotExist(statErr) {
+		t.Fatalf("worktree after refusal: stat error = %v, want absent", statErr)
+	}
+}
+
+func TestPause_WaitsForReviewerWorktreeRecovery(t *testing.T) {
+	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
+	commitReviewerEnvIgnoreForWorktreeTest(t, tmpDir)
+	writeReviewerRootFile(t, tmpDir, ".env", "ROOT_ENV=1\n")
+	statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.SetupPipelineConfig(t, tmpDir)
+
+	state := testhelpers.CreateValidState()
+	state.Config.CopyWorktreeEnvFiles = true
+	postCmd := "test -f .env && touch ../reviewer-saw-env"
+	state.Config.PostWorktreeCmd = &postCmd
+	state.Tasks = []models.Task{testhelpers.BuildTaskByStatus("task-1", models.TaskStatusReviewing, time.Now().UTC())}
+	bb := testhelpers.WriteInitialState(t, statePath, state)
+	testhelpers.MustGit(t, tmpDir, "branch", paths.TaskBranchPrefix+"task-1")
+	authority := testWorktreeAuthority(t, bb, "code-reviewer-1")
+
+	entered, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	previous := reviewerWorktreeAttachHook
+	reviewerWorktreeAttachHook = func() {
+		close(entered)
+		<-release
+	}
+	t.Cleanup(func() {
+		unlock()
+		reviewerWorktreeAttachHook = previous
+	})
+
+	ensureDone := make(chan error, 1)
+	go func() {
+		_, err := ensureReviewerWorktree(tmpDir, bb, "task-1", authority)
+		ensureDone <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("reviewer recovery did not enter the admission fence")
+	}
+
+	// WHEN pause commits while the attach is admitted
+	pauseDone := make(chan error, 1)
+	go func() {
+		_, err := ops.Pause(tmpDir, "contain", "human")
+		pauseDone <- err
+	}()
+	waitForPausedCommit(t, statePath)
+	select {
+	case err := <-pauseDone:
+		t.Fatalf("pause returned before reviewer attach completed: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	// THEN the barrier returns only after the admitted Git effect finishes
+	unlock()
+	if err := <-pauseDone; err != nil {
+		t.Fatalf("Pause: %v", err)
+	}
+	if err := <-ensureDone; err != nil && !errors.Is(err, ops.ErrSystemHalted) {
+		t.Fatalf("ensureReviewerWorktree: %v, want recovery to finish or halt before setup", err)
+	}
+	if _, err := ops.Resume(tmpDir, "human"); err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	if _, err := ensureReviewerWorktree(tmpDir, bb, "task-1", authority); err != nil {
+		t.Fatalf("ensureReviewerWorktree after resume: %v", err)
+	}
+	wtPath := filepath.Join(tmpDir, paths.WorktreesDirName, "task-1")
+	if _, err := os.Stat(wtPath); err != nil {
+		t.Fatalf("admitted reviewer attach after pause: %v", err)
+	}
+	assertReviewerWorktreeFileExists(t, wtPath, ".env")
+	assertReviewerWorktreePathIgnored(t, wtPath, ".env")
+	if _, err := os.Stat(filepath.Join(tmpDir, paths.WorktreesDirName, "reviewer-saw-env")); err != nil {
+		t.Fatalf("post-worktree command did not run with copied env: %v", err)
+	}
+}
+
+func TestPause_WaitsForReviewerRecoverySetupThroughPostCommand(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("POSIX shell is required for the post-worktree command")
+	}
+	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
+	statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.SetupPipelineConfig(t, tmpDir)
+	if err := os.WriteFile(filepath.Join(tmpDir, "tracked.txt"), []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelpers.MustGit(t, tmpDir, "add", "tracked.txt")
+	testhelpers.MustGit(t, tmpDir, "commit", "-m", "add tracked setup target")
+	state := testhelpers.CreateValidState()
+	postCmd := "touch .post-worktree-started; while [ ! -f .post-worktree-release ]; do sleep 0.02; done; printf 'setup-complete\\n' >> tracked.txt"
+	state.Config.PostWorktreeCmd = &postCmd
+	state.Tasks = []models.Task{testhelpers.BuildTaskByStatus("task-1", models.TaskStatusReviewing, time.Now().UTC())}
+	bb := testhelpers.WriteInitialState(t, statePath, state)
+	testhelpers.MustGit(t, tmpDir, "branch", paths.TaskBranchPrefix+"task-1")
+	authority := testWorktreeAuthority(t, bb, "code-reviewer-1")
+
+	entered, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	previous := reviewerWorktreeSetupHook
+	reviewerWorktreeSetupHook = func() {
+		close(entered)
+		<-release
+	}
+	t.Cleanup(func() {
+		unlock()
+		reviewerWorktreeSetupHook = previous
+	})
+
+	ensureDone := make(chan error, 1)
+	go func() {
+		_, err := ensureReviewerWorktree(tmpDir, bb, "task-1", authority)
+		ensureDone <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("reviewer setup did not enter the admission fence")
+	}
+	wtPath := filepath.Join(tmpDir, paths.WorktreesDirName, "task-1")
+	releaseFile := filepath.Join(wtPath, ".post-worktree-release")
+	t.Cleanup(func() { _ = os.WriteFile(releaseFile, nil, 0o600) })
+
+	pauseDone := make(chan error, 1)
+	go func() {
+		_, err := ops.Pause(tmpDir, "contain", "human")
+		pauseDone <- err
+	}()
+	waitForPausedCommit(t, statePath)
+	select {
+	case err := <-pauseDone:
+		t.Fatalf("pause returned before admitted recovery setup completed: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	unlock()
+	waitForWorktreeMarker(t, filepath.Join(wtPath, ".post-worktree-started"), 10*time.Second)
+	select {
+	case err := <-pauseDone:
+		t.Fatalf("pause returned while admitted post-worktree command was still blocked: %v", err)
+	default:
+	}
+	if err := os.WriteFile(releaseFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-pauseDone; err != nil {
+		t.Fatalf("Pause: %v", err)
+	}
+	if err := <-ensureDone; err != nil {
+		t.Fatalf("ensureReviewerWorktree: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(wtPath, ".post-worktree-started")); err != nil {
+		t.Fatalf("post-worktree command did not start: %v", err)
+	}
+	tracked, err := os.ReadFile(filepath.Join(tmpDir, paths.WorktreesDirName, "task-1", "tracked.txt"))
+	if err != nil || !strings.Contains(string(tracked), "setup-complete") {
+		t.Fatalf("tracked setup result = %q, %v; want final post-command mutation before pause returns", tracked, err)
+	}
+}
+
+func waitForWorktreeMarker(t *testing.T, path string, limit time.Duration) {
+	t.Helper()
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	deadline := time.After(limit)
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		select {
+		case <-ticker.C:
+		case <-deadline:
+			t.Fatalf("%s did not appear within %s", path, limit)
+		}
+	}
+}
+
+func TestEnsureReviewerWorktreeReadsSnapshotWhileStateLockHeld(t *testing.T) {
+	shortenStateLockWaits(t)
+	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
+	statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.SetupPipelineConfig(t, tmpDir)
+
+	state := testhelpers.CreateValidState()
+	postCmd := "touch .post-worktree-ran"
+	state.Config.PostWorktreeCmd = &postCmd
+	state.Tasks = []models.Task{testhelpers.BuildTaskByStatus("task-1", models.TaskStatusReviewing, time.Now().UTC())}
+	bb := testhelpers.WriteInitialState(t, statePath, state)
+	testhelpers.MustGit(t, tmpDir, "branch", paths.TaskBranchPrefix+"task-1")
+	authority := testWorktreeAuthority(t, bb, "code-reviewer-1")
+
+	// GIVEN another writer holds the state lock
+	release := testhelpers.HoldFileLock(t, statePath)
+	defer release()
+
+	// WHEN recovery checks admission, attaches the existing task branch, and
+	// runs its configured setup without waiting on the state lock.
+	type result struct {
+		recovered bool
+		err       error
+	}
+	done := make(chan result, 1)
+	go func() {
+		recovered, err := ensureReviewerWorktree(tmpDir, bb, "task-1", authority)
+		done <- result{recovered: recovered, err: err}
+	}()
+	wtPath := filepath.Join(tmpDir, paths.WorktreesDirName, "task-1")
+	waitForWorktreeMarker(t, filepath.Join(wtPath, ".post-worktree-ran"), 5*time.Second)
+	if _, err := os.Stat(wtPath); err != nil {
+		t.Fatalf("recovered worktree while state lock held: %v", err)
+	}
+	release()
+	select {
+	case got := <-done:
+		if got.err != nil || !got.recovered {
+			t.Fatalf("ensureReviewerWorktree() = (%v, %v)", got.recovered, got.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reviewer recovery did not finish after releasing the state lock")
 	}
 }
 

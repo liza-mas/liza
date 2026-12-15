@@ -71,6 +71,11 @@ func PipelineConfigPath(targetDir string) string {
 
 func WritePipelineConfigWithOptions(targetDir string, stdin *bufio.Reader, opts ConfirmOptions) error {
 	pipelinePath := PipelineConfigPath(targetDir)
+	// Already the embedded version: nothing to ask, and no backup, which would
+	// replace an earlier pipeline.yaml.bak holding the person's own edits.
+	if existing, err := os.ReadFile(pipelinePath); err == nil && bytes.Equal(existing, PipelineConfigContent()) {
+		return nil
+	}
 	if _, err := os.Stat(pipelinePath); err == nil {
 		if stdin == nil {
 			return nil

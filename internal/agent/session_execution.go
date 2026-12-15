@@ -118,6 +118,9 @@ func prepareAgentSession(ctx context.Context, config SupervisorConfig, taskID st
 	if taskID != "" {
 		validation, err = ops.PrepareValidationPreflightContext(ctx, config.ProjectRoot, taskID, config.AgentID, "", environment)
 		if err != nil {
+			if errors.Is(err, ops.ErrSystemHalted) {
+				return nil, errLaunchHalted
+			}
 			return nil, releaseFailedValidation(config, taskID, err)
 		}
 	} else if environment.PreparationError != nil {

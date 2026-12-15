@@ -6,7 +6,6 @@ import (
 
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/errors"
-	"github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
 )
@@ -207,19 +206,16 @@ func (p *cancelPass) result(warnings []string) *CancelResult {
 	}
 }
 
-// cleanup is best-effort and runs after the state commit. The task's own
-// branch is always deleted — cancelled tasks have no successors that need it.
-// Unconditional: the branch can outlive the worktree directory after recovery
-// or manual cleanup.
+// cleanup is best-effort and runs after the state commit, under the halt
+// fence (a halt retains it). The task's own branch is always deleted —
+// cancelled tasks have no successors that need it. Unconditional: the branch
+// can outlive the worktree directory after recovery or manual cleanup. The
+// cancelled task may also be the last live successor of a predecessor.
 func (p *cancelPass) cleanup() []string {
-	var warnings []string
-	gw := git.New(p.projectRoot)
-	if rmErr := gw.RemoveWorktreeDir(p.taskID); rmErr != nil {
-		warnings = append(warnings, fmt.Sprintf("failed to remove worktree directory: %v", rmErr))
-	}
-	warnings = append(warnings, deleteOwnTaskBranch(gw, p.taskID)...)
-
-	// This cancelled task may be a successor — check if its terminal
-	// transition releases an older predecessor's branch.
-	return append(warnings, cleanupPredecessorBranches(p.bb, gw, p.taskID)...)
+	_, warnings := runRepositoryEffects(p.bb, p.projectRoot, []repositoryEffect{
+		{TaskID: p.taskID, Kind: repositoryEffectWorktreeDir},
+		{TaskID: p.taskID, Kind: repositoryEffectOwnBranch},
+		{TaskID: p.taskID, Kind: repositoryEffectPredecessorBranches},
+	})
+	return warnings
 }

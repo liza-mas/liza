@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -93,6 +94,11 @@ func resumeDoerTask(projectRoot, agentID, role string, authority *models.AgentAu
 // resumedDoerTaskSetup fails a resume closed on an unprepared worktree.
 func resumedDoerTaskSetup(projectRoot, agentID, role, taskID, worktree string, authority *models.AgentAuthority) (string, string, bool, error) {
 	if setupErr := ensureDoerWorktreeSetup(projectRoot, agentID, role, taskID, worktree, authority); setupErr != nil {
+		if errors.Is(setupErr, ops.ErrSystemHalted) && authority != nil {
+			if releaseErr := ops.ReleaseClaimForHalt(db.For(paths.New(projectRoot).StatePath()), *authority, loadPipelineForRelease(projectRoot), taskID); releaseErr != nil {
+				return "", "", false, errors.Join(setupErr, fmt.Errorf("release resumed doer claim after halt: %w", releaseErr))
+			}
+		}
 		return "", "", false, setupErr
 	}
 	return taskID, worktree, true, nil
@@ -220,18 +226,31 @@ func ensureDoerWorktreeSetup(projectRoot, agentID, role, taskID, worktreeRel str
 	if worktreeRel == "" {
 		return nil
 	}
-	state, err := db.For(paths.New(projectRoot).StatePath()).ReadSnapshot()
-	if err != nil {
-		return fmt.Errorf("read state for worktree setup: %w", err)
-	}
-	if state.Config.PostWorktreeCmd == nil {
+	var setupErr error
+	var reconcile func()
+	if err := ops.WithWorkAdmissionSharedLock(context.Background(), projectRoot, "resume-doer-post-worktree-setup", func() error {
+		state, err := db.For(paths.New(projectRoot).StatePath()).ReadSnapshot()
+		if err != nil {
+			return fmt.Errorf("read state for worktree setup: %w", err)
+		}
+		if err := ops.RequireWorkAdmitted(state, "resume-doer-post-worktree-setup"); err != nil {
+			return err
+		}
+		if state.Config.PostWorktreeCmd == nil {
+			return nil
+		}
+		if task := state.FindTask(taskID); task != nil && len(task.ValidationPrerequisites) > 0 {
+			// Protected resumes ran setup before preflight and ownership renewal.
+			return nil
+		}
+		reconcile, setupErr = ops.RunPostWorktreeCmdDeferredReconcile(projectRoot, *state.Config.PostWorktreeCmd, filepath.Join(projectRoot, worktreeRel), models.EffectivePostWorktreeCmdTimeout(state.Config), authority)
 		return nil
+	}); err != nil {
+		return err
 	}
-	if task := state.FindTask(taskID); task != nil && len(task.ValidationPrerequisites) > 0 {
-		// Protected resumes ran setup before preflight and ownership renewal.
-		return nil
+	if reconcile != nil {
+		reconcile()
 	}
-	setupErr := ops.RunPostWorktreeCmd(projectRoot, *state.Config.PostWorktreeCmd, filepath.Join(projectRoot, worktreeRel), models.EffectivePostWorktreeCmdTimeout(state.Config), authority)
 	if setupErr == nil {
 		return nil
 	}
@@ -467,7 +486,12 @@ func handleCleanTaskCleanup(projectRoot string, authority models.AgentAuthority)
 		if err := ops.RequireAgentAuthority(state, authority); err != nil {
 			return err
 		}
-		result, err := ops.DeleteWorktree(projectRoot, task.ID)
+		result, err := ops.DeleteCleanTaskWorktree(projectRoot, task.ID)
+		if errors.Is(err, ops.ErrSystemHalted) {
+			// The task still records its worktree; the sweep after resume
+			// removes it.
+			return nil
+		}
 		if err != nil {
 			logger.Warn("Failed to cleanup clean task worktree", "task_id", task.ID, "error", err)
 			continue

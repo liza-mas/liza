@@ -302,7 +302,7 @@ func worktreeEnvFileDenyNames(projectRoot string) (map[string]bool, error) {
 	if _, err := os.Stat(statePath); os.IsNotExist(err) {
 		return nil, nil
 	}
-	state, err := db.For(statePath).Read()
+	state, err := db.For(statePath).ReadSnapshot()
 	if err != nil {
 		return nil, err
 	}

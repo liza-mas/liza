@@ -202,7 +202,6 @@ exit 0
 <HOME>/.liza/support-docs/USAGE_PAIRING.md
 <HOME>/.liza/support-docs/how-to-produce-a-goal.md
 Overwrite? (y/n): yes
-pipeline.yaml already exists. Overwrite with embedded version? (y/n): yes
 Liza global config written to <HOME>/.liza (91 files + pipeline.yaml):
 <HOME>/.liza/AGENT_TOOLS.md
 <HOME>/.liza/COLLABORATION_CONTINUITY.md

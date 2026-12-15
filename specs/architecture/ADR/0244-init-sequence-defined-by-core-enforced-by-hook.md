@@ -103,6 +103,12 @@ ID is set. The gate lists and accepts the worktree's GUARDRAILS.md, the copy the
 startup context names; the parent's copy no longer clears it (issue #216). The
 CORE link probe uses the same root, replacing its separate `probe_root`.
 
+## Implementation note — RTK-prefixed reads
+
+The hook also accepts a single `rtk` prefix on standalone `cat` and `sed -n`
+initialization reads so Codex can follow its shell tool guidance. The existing
+command, argument, and document path checks apply after removing the prefix.
+
 ## Related Decisions
 
 - [ADR-0111](0111-capability-aware-global-first-contract-activation.md) —

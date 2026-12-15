@@ -107,6 +107,7 @@ func admitClaimTask(projectRoot, taskID, agentID string, authority *models.Agent
 	}
 	worktreeRel := path.Join(paths.WorktreesDirName, taskID)
 	op.ctx = claimContext{
+		projectRoot:         lp.ProjectRoot(),
 		authority:           authority,
 		request:             &invocation.request,
 		taskID:              taskID,

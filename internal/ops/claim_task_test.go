@@ -1394,6 +1394,7 @@ func TestHandleReadyClaimWorktree_ConcurrentWinnerDoesNotDeleteWorktree(t *testi
 	worktreeDir := filepath.Join(tmpDir, worktreeRel)
 
 	err := handleReadyClaimWorktree(
+		tmpDir,
 		bb,
 		gitWrapper,
 		"task-1",
@@ -1449,6 +1450,7 @@ func TestHandleReadyClaimWorktree_CleanupAbortedWhenTaskClaimedConcurrently(t *t
 
 	// cleanupAllowed=true but task is IMPLEMENTING → guard must abort cleanup.
 	err := handleReadyClaimWorktree(
+		tmpDir,
 		bb,
 		gitWrapper,
 		"task-1",
