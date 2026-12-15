@@ -7,9 +7,10 @@ Debugging optimizes for certainty, not speed. Speed is a byproduct of certainty.
 Debugging always starts by ruling out trivial causes.
 If not sufficient, there are two different paths to pursue: Fast Path and Normal Path.
 
-# Quick Wins (30 seconds max)
+# Quick Wins
 
-First check the no brainers:
+Check only plausible causes using inexpensive, readily available evidence. If inconclusive, use the Fast Path when eligible and the Normal Path otherwise.
+
 - Typo / wrong variable name
 - Missing import / uninstalled dependency
 - Stale cache / needs rebuild
