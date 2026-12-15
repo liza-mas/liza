@@ -742,15 +742,9 @@ Never leave repository in inconsistent partial-change state without acknowledgme
 - MUST include a body with both why and what of the change
 - **Breaking changes:** `!` after type/scope AND `BREAKING CHANGE:` footer stating what breaks and migration path
 
-**Selective Commits (committing specific files while preserving other changes):**
-Leave untracked files untouched and restore the original staged state afterward:
-
-1. `git stash`
-2. `git checkout stash -- <files-to-commit>`
-3. `git add <files> && git commit`
-4. `git stash pop --index`
-
-**NEVER** use `git commit -- <pathspec>` with other uncommitted changes — it can discard them.
+**Selective Commits:** Check staged and unstaged diffs separately. Stop for direction on partial staging or unapproved changes in a selected file.
+For approved whole tracked files, use `git --literal-pathspecs commit --only -- <files>` from the repo root. This commits working-tree contents. Never stash unrelated work.
+Verify the commit and confirm unrelated staged, unstaged and untracked changes are intact.
 
 **Renames/Moves:** Always use `git mv`, never `mv`. Plain `mv` breaks history tracking.
 
