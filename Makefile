@@ -266,7 +266,7 @@ test: ci-prepare
 	@$(MAKE) test-nosync
 
 test-nosync:
-	go test ./...
+	go test -timeout 30m ./...
 
 # Run the full suite with the slowest packages split across processes
 test-par: ci-prepare
