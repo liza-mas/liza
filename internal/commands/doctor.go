@@ -192,7 +192,10 @@ func globalFileUnit(globalDir, path string) string {
 }
 
 func globalUnitCheck(definition jsonout.CheckDefinition, unit string, files []string) jsonout.Check {
-	fix := fmt.Sprintf("re-run %s", brand.Command("setup"))
+	// --force: on a computer already set up, setup alone stops at "global config already exists".
+	// Not --yes: setup would replace an edited AGENT_TOOLS.md without asking, and a second run
+	// would replace the .bak holding those edits.
+	fix := fmt.Sprintf("re-run %s", brand.Command("setup", "--force"))
 	for _, file := range files {
 		info, err := os.Stat(file)
 		if os.IsNotExist(err) {
@@ -228,7 +231,7 @@ func (d doctorRun) checkProviderLinks(provider providers.Provider, plannedSkills
 
 // linkCheck compares the link setup creates at linkPath with what is there.
 func linkCheck(definition jsonout.CheckDefinition, providerID, linkPath, target string) jsonout.Check {
-	fix := fmt.Sprintf("re-run %s", brand.Command("setup", "--provider", providerID))
+	fix := fmt.Sprintf("re-run %s", brand.Command("setup", "--force", "--provider", providerID))
 	state, err := inspectLink(linkPath, target)
 	if err != nil {
 		return definition.Check(jsonout.CheckFailed, providerID, linkPath, err.Error(), fix)

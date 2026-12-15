@@ -195,6 +195,11 @@ func TestDoctorGlobalFileStates(t *testing.T) {
 	if check.Status != jsonout.CheckMissing || check.Severity != jsonout.SeverityWarn {
 		t.Fatalf("missing skill file = %+v, want missing warn", check)
 	}
+	// The fix must run on a computer already set up, where setup alone stops at
+	// "global config already exists".
+	if check.Fix != "re-run "+brand.Command("setup", "--force") {
+		t.Fatalf("fix = %q, want setup with --force", check.Fix)
+	}
 	if err := os.Mkdir(file, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -237,6 +242,9 @@ func TestDoctorSkillLinkStates(t *testing.T) {
 			check := findCheck(t, f.doctor(t, DoctorOptions{}), "doctor.skill-link", link)
 			if check.Status != tc.status || check.Provider != "claude" {
 				t.Fatalf("check = %+v, want %s for claude", check, tc.status)
+			}
+			if tc.status != jsonout.CheckOK && !strings.HasSuffix(check.Fix, "re-run "+brand.Command("setup", "--force", "--provider", "claude")) {
+				t.Fatalf("fix = %q, want setup with --force for claude", check.Fix)
 			}
 		})
 	}

@@ -314,3 +314,19 @@ func TestSetupDegradedSitesReachTheReport(t *testing.T) {
 		}
 	})
 }
+
+// An agent with no skills folder (Kimi) is set up beside the others, not a reason to stop
+// setup: the agents chosen with it still get their links.
+func TestSetupAgentSymlinksSkipsAnAgentWithoutSkillsFolder(t *testing.T) {
+	f := newAssetFixture(t)
+	globalDir := filepath.Join(t.TempDir(), "global")
+	blockWithDir(t, filepath.Join(globalDir, "skills", "debugging"))
+	kimi := providers.Provider{ID: "kimi"}
+	claude := providers.Provider{ID: "claude", Setup: providers.Setup{ConfigDir: ".claude", SkillsDir: "skills"}}
+	if err := setupAgentSymlinks(f.home, globalDir, []providers.Provider{kimi, claude}, emptyStdin(), true, f.report); err != nil {
+		t.Fatalf("setup with kimi first = %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(f.home, ".claude", "skills", "debugging")); err != nil {
+		t.Fatalf("claude's link after kimi: %v", err)
+	}
+}

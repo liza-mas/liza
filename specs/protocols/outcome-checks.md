@@ -123,6 +123,12 @@ uses. User-owned templates `init` creates
 only when missing (`GUARDRAILS.md`, `INVARIANTS.md`) are not checked: the user
 may delete or move them.
 
+The fix of `doctor.global-file` is `setup --force`, and of `doctor.skill-link`
+and `doctor.provider-link` `setup --force --provider <id>`: `--force` passes an
+existing global setup. It leaves out `--yes`, so setup still asks before it
+replaces an `AGENT_TOOLS.md`. Setup leaves a `pipeline.yaml` identical to the
+release's alone: no question, no backup, no write.
+
 ## Changing the format
 
 Agents and scripts parse this output. A change to the fields, the severity

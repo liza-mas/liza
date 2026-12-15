@@ -4,7 +4,6 @@
 + .liza/MULTI_AGENT_MODE.md.bak file 0644 3c31cf8ecf170f2a3d442e1065cde03f7b88eb2bdc56b2b77d0115e4a4110a26
 + .liza/PAIRING_MODE.md.bak file 0644 0fe67671a4e526942f55aef3a9248995e056b7c3d92a28f8f01f8c72c75cb189
 + .liza/SUBAGENT_MODE.md.bak file 0644 bbeb573e0c18d3ea6f9753cd4664e2a337bc479dccd844d7a0c107b183fbdf00
-+ .liza/pipeline.yaml.bak file 0644 4fe3c7c5b49dc6815d885cfb3efeba57179f0599ded9388e4e87078b8aa328a9
 + .liza/skills/adr-backfill/SKILL.md.bak file 0644 1530a4540a5db5a81eae2fcc7b270b87cd240a5fd4e0073b64876de20f541219
 + .liza/skills/adversarial-pairing/SKILL.md.bak file 0644 7da317436093774145bcaeccf20694a01ea475bffc51978793a41264c68b955b
 + .liza/skills/adversarial-pairing/scripts/blackboard_op.py.bak file 0644 975d50dd0415afda5684f2cfb88b79b58d9f42cd753e2e9c60dbfeadb0e248e4
