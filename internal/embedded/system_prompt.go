@@ -475,7 +475,7 @@ func DisableSystemPromptMode(projectRoot string, dryRun bool) (SystemPromptModeR
 	}
 	// The opt-out goes first: a lane launching meanwhile then either sees it
 	// and keeps the forced reads, or built its file before the removal below.
-	if err := writeFileAtomic(report.OptOutPath, systemPromptOptOutContent()); err != nil {
+	if err := WriteSystemPromptOptOut(projectRoot); err != nil {
 		return report, err
 	}
 	for _, path := range report.Files {
@@ -490,9 +490,16 @@ func DisableSystemPromptMode(projectRoot string, dryRun bool) (SystemPromptModeR
 	return report, nil
 }
 
+// WriteSystemPromptOptOut writes the opt-out file. init calls it too: it
+// recreates the runtime directory, and an opt-out outlives the run it was
+// made in.
+func WriteSystemPromptOptOut(projectRoot string) error {
+	return writeFileAtomic(SystemPromptOptOutPath(projectRoot), systemPromptOptOutContent())
+}
+
 // systemPromptOptOutContent explains the opt-out file to whoever finds it.
 func systemPromptOptOutContent() []byte {
-	return []byte(fmt.Sprintf("Written by `%[1]s use-system-prompt --revert`: lane agents read the contracts\ninstead of receiving them in their system prompt. Run `%[1]s use-system-prompt`\nor delete this file to restore the default; `%[1]s init` deletes it too.\n", brand.RuntimeValues().BinaryName))
+	return []byte(fmt.Sprintf("Written by `%[1]s use-system-prompt --revert`: lane agents read the contracts\ninstead of receiving them in their system prompt. Run `%[1]s use-system-prompt`\nor delete this file to restore the default; `%[1]s init` keeps it.\n", brand.RuntimeValues().BinaryName))
 }
 
 func readSystemPromptMarker(projectRoot string) (*systemPromptMarker, error) {

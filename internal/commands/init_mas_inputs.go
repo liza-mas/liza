@@ -45,6 +45,9 @@ type masInit struct {
 	scipSearchConfig  scipsearch.InitResult
 	postWorktreeCmd   string
 	validationTools   map[string]models.AgentToolConfig
+	// systemPromptOptedOut: the previous runtime directory held the opt-out of
+	// `use-system-prompt --revert`.
+	systemPromptOptedOut bool
 }
 
 // newMASInit validates the flag values that need no project and resolves the
