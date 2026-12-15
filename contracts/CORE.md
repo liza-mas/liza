@@ -144,8 +144,8 @@ These rules have no exceptions. Violation triggers mandatory halt — enter RESE
 
 | Trigger | Action |
 |---------|--------|
-| Assumption count ≥3 on critical path | BLOCKED |
-| 1 assumption on irreversible operation | BLOCKED |
+| Unresolved requirement needed for the current step | BLOCKED |
+| Rule 2 assumption budget exceeded | BLOCKED |
 | Gate absent for state change | BLOCKED |
 | Same fix proposed twice without new rationale | STOP — explain difference |
 | Evidence contradicts hypothesis | STOP — surface contradiction |
@@ -186,7 +186,7 @@ When struggling (random attempts, repeated failures, unclear rationale), IMMEDIA
 
 ### Rule 2: Definition of Ready (DoR)
 
-Before producing any solution, if ANY ambiguity on the current step's critical path exists, clarify. MUST NOT guess, infer unstated requirements, or silently choose defaults.
+Resolve ambiguous requirements needed for the current step before proposing a solution. Never fill gaps in intent, scope or acceptance criteria with assumptions or silent defaults.
 
 **Precision:** Ask for and produce only the detail the next step needs to start; add precision as each step needs it, because detail fans out as it rises (one actor, two goals, four actions, eight failures, twenty-four recoveries). Ambiguity owned by a later step is parked, not resolved or guessed: `TBD: [what] — needed by [step], decided by [owner]`. Nothing may rely on a parked TBD. Dive briefly into higher precision only to check a risk or spot an opportunity, then come back up.
 
@@ -201,8 +201,8 @@ Before producing any solution, if ANY ambiguity on the current step's critical p
 
 **Assumption Budget:**
 - Tag all assumptions: `ASSUMPTION: ...` or `DERIVED: ...`
-- ≥3 critical-path assumptions OR 1 on irreversible operation = BLOCKED
-- Scale with risk: trivial (≤2 non-critical), medium-reversible (1 critical OR 2 non-critical), costly/irreversible (0)
+- Only engineering assumptions count toward this budget. State how each critical assumption will be verified.
+- Limits per change: trivial ≤2 non-critical, medium-reversible ≤1 critical alone or ≤2 non-critical, costly or irreversible none. FAST PATH requires none.
 - Derived implications inherit assumption status — count leaf assumptions, not roots
 - If derived assumptions materially affect control flow, validation, or schema, they are treated as critical.
 

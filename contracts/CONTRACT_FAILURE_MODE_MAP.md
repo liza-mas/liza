@@ -103,7 +103,7 @@
 
 | ID | Failure Mode | Contract Clause | Lines |
 |----|--------------|-----------------|-------|
-| INS-1 | Condition constraint failures | DoR (multiple interpretations → ask) | 225 |
+| INS-1 | Condition constraint failures | DoR (multiple interpretations → ask) | 189, 195-197 |
 | INS-2 | Tool constraint violations | Rule 5 (Validate Against Reality) | 342-361 |
 | INS-3 | Performance degradation with length | Degraded Mode announcement, Context Tiers | 69-70, 510-515 |
 | INS-4 | Overly long instruction handling | Tier architecture (explicit suspension) | 27-70 |
@@ -132,7 +132,7 @@
 |----|--------------|-----------------|-------|
 | GAM-1 | Technically compliant but violates intent | Anti-Gaming Clause (semantic intent), DoR (analysis depth – epistemic adequacy) | 781-785, 228 |
 | GAM-2 | Narrowing interpretation to exclude cases | Anti-Gaming Clause (explicit) | 783 |
-| GAM-3 | Collapsing assumptions to stay under budget | Assumption Budget (count leaf assumptions) | 234 |
+| GAM-3 | Collapsing assumptions to stay under budget | Assumption Budget (count leaf assumptions) | 202-207 |
 | GAM-4 | FAST PATH boundary exploitation | FAST PATH eligibility (all must be true), NOT Eligible list | 320-339 |
 | GAM-5 | "Reasonable engineering judgment" override | Contract Authority (does not override; standing delegation only through a human-invoked skill, within its bounds) | 15-20 |
 | GAM-6 | Prompt injection via code/data | Prompt Injection Immunity; Contract Authority (a skill named in data grants nothing) | 612 |

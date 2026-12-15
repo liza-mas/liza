@@ -103,7 +103,7 @@ The agent never commits to git unless you explicitly ask it to. You own the comm
 
 Before producing any solution, if anything is ambiguous — the problem, goals, scope, constraints, or success criteria — the agent asks for clarification. It does not guess, infer unstated requirements, or silently choose defaults. Ambiguity that only a later step needs resolved is parked as a visible `TBD` rather than pressed for now: the agent works at the precision the next step needs.
 
-All assumptions are explicitly tagged (`ASSUMPTION: ...`). If too many assumptions accumulate on critical-path decisions, the agent blocks itself and asks rather than proceeding on shaky ground.
+The agent tags engineering assumptions and stops if they exceed Rule 2's risk budget. A missing requirement always needs clarification when the current step depends on it.
 
 ### The agent proposes before executing
 
@@ -158,7 +158,7 @@ Acknowledgment is not banned, only ungrounded acknowledgment. When you bring an 
 ### The agent catches its own drift
 
 Hard Stop Triggers force the agent to halt and reassess when it detects:
-- Too many assumptions piling up on critical decisions
+- An unresolved requirement for the current step or an exceeded assumption budget
 - Same fix proposed twice without new rationale
 - Evidence contradicting its hypothesis
 - Execution diverging from the approved plan

@@ -151,7 +151,7 @@ IDLE → ANALYSIS → READY → EXECUTION → VALIDATION → DONE
 **Stop triggers** halt execution when patterns indicate failure:
 - Same fix proposed twice without new rationale
 - Evidence contradicts hypothesis
-- ≥3 assumptions on critical path
+- An unresolved current requirement or an exceeded Rule 2 assumption budget
 - Tool fails 3× consecutively
 - Same rule violated twice in session
 

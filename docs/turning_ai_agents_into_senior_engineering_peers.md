@@ -642,7 +642,7 @@ The architecture has three sub-systems: **invariants** that are never violated (
 | Rule | Purpose | Key Mechanism |
 |------|---------|---------------|
 | **Rule 1: Integrity** | No faking, no omission | Struggle Protocol — when stuck, surface it rather than deceive |
-| **Rule 2: Definition of Ready** | Prevent premature execution | Assumption Budget — max 2 assumptions, each must be labeled |
+| **Rule 2: Definition of Ready** | Prevent premature execution | Tagged engineering assumptions within Rule 2's risk limits |
 | **Rule 3: Definition of Done** | Prevent premature completion | Validation must exercise changed behavior, not just pass tests |
 | **Rule 5: Validate Against Reality** | Prevent hallucination | "I believe file contains..." = fabrication |
 | **Rule 6: Scope Discipline** | Prevent creep | Atomic Intent — one logical change per approval |
@@ -794,7 +794,7 @@ Silent runaway behavior. The agent spiraling through random attempts without sto
 
 **The triggers:**
 
-- Assumption count ≥3 on critical path OR 1 on irreversible operation
+- An unresolved current requirement or an exceeded Rule 2 assumption budget
 - Approval absent for state change
 - Same fix proposed twice without new rationale
 - Evidence contradicts hypothesis
