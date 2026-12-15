@@ -55,7 +55,7 @@ SCOPE: {{files, directories, or boundaries}}
 
 ## 3. Dispatch
 
-Use Task tool. Subagent inherits contract but operates in Subagent Mode (no external gates, compressed output). Default is read-only; `READ-WRITE` permits state modification with mandatory Intent Gate per action.
+Use the available subagent tool. Subagents inherit the contract and operate in Subagent Mode (no external gates, compressed output). Default is read-only. `READ-WRITE` requires an Intent Gate per mutation.
 
 ## 3b. Model Selection
 
@@ -129,7 +129,7 @@ These support Bug Qualification / Pattern Analysis phases without owning the hyp
 Independent research tasks can run simultaneously:
 1. Identify independent subtasks
 2. Generate briefs for each
-3. Dispatch in parallel (multiple Task tool calls)
+3. Dispatch independent subagents in parallel
 4. Await all results
 5. Integrate digests
 

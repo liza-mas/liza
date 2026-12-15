@@ -1,6 +1,6 @@
 + .liza/AGENT_TOOLS.md.bak file 0644 f764254dec2a16d13af201e368bd7438307651388c98d0b8f28f170196fb46a0
 + .liza/COLLABORATION_CONTINUITY.md.bak file 0644 b0e072990ea3a6ab47e62480132acc31a8d65f9e8759c471da2f1d55c01584d0
-+ .liza/CORE.md.bak file 0644 c63a16ae6baeb5cbded0eaff324be45230f3056beb0d4a6b3a59f33b7d903956
++ .liza/CORE.md.bak file 0644 70db397cc09ba65096c9ec995046f33cc3a0d6588b932d0e9747147fa02b8eae
 + .liza/MULTI_AGENT_MODE.md.bak file 0644 3c31cf8ecf170f2a3d442e1065cde03f7b88eb2bdc56b2b77d0115e4a4110a26
 + .liza/PAIRING_MODE.md.bak file 0644 9bce298721f46f8f504991ca590e9530c090cd13414a7f730983749e5fc94ea7
 + .liza/SUBAGENT_MODE.md.bak file 0644 bbeb573e0c18d3ea6f9753cd4664e2a337bc479dccd844d7a0c107b183fbdf00
@@ -37,7 +37,7 @@
 + .liza/skills/fix-history-analysis/SKILL.md.bak file 0644 402d831e2c7c31e080975813624d1a12eba4f23584110767bbc923c47536eb30
 + .liza/skills/fix-history-analysis/references/full-mode.md.bak file 0644 f778452d3e2f9ed91df5f57612bf1bb05a36ff1f124fbc789da6edf4ffa554ab
 + .liza/skills/fix-history-analysis/references/light-mode.md.bak file 0644 be26ca14d8627e92fa70d8bb90fcc6457590232f570903f88567601792217e11
-+ .liza/skills/generic-subagent/SKILL.md.bak file 0644 d01a27630035dbb7a6dd4cdc22ed4bb36bb62791759f2b97bc466a413ac29b01
++ .liza/skills/generic-subagent/SKILL.md.bak file 0644 984427acba8bae90f92ef334905f88b08355d0f01cc10d412b4a065f49b6cfcc
 + .liza/skills/goal-writing/SKILL.md.bak file 0644 b62286485948cc97dc04b3516ba3944d62d8117ad8e3aa54f854745840cb4038
 + .liza/skills/goal-writing/references/rubrics.md.bak file 0644 c089e09678bf632c6aa36efab1a06245d56a9df69646f90d1dea56038933ba81
 + .liza/skills/have-you-considered/SKILL.md.bak file 0644 52cbe62df6b87836fcb92a8395809c87b4c9303a3b375de70fbb7f38aa09e55a

@@ -560,7 +560,7 @@ MANDATORY: For implementation planning, architectural evaluation, or structural 
 **Subagent Delegation Protocol**
 MANDATORY: When considering delegation, read and comply with `~/§BRAND_GLOBAL_DIRNAME§/skills/generic-subagent/SKILL.md`.
 
-**Precondition:** Requires the subagent delegation tool (e.g. Task). If unavailable or disabled, skip this protocol — handle work inline.
+**Precondition:** If the subagent tool is unavailable or disabled, handle the work inline.
 
 **Triggers:**
 
@@ -572,7 +572,7 @@ MANDATORY: When considering delegation, read and comply with `~/§BRAND_GLOBAL_D
 
 The main agent retains accountability. Subagent output is advisory digest.
 
-**Task Tool Rule:** All agents spawned via Task tool are subagents. Read `~/§BRAND_GLOBAL_DIRNAME§/skills/generic-subagent/SKILL.md` before delegating. Include `MODE: SUBAGENT` (read-only) or `MODE: SUBAGENT READ-WRITE` (state-modifying) in every Task tool prompt.
+**Subagent Rule:** All agents spawned via the delegation tool are subagents. Include `MODE: SUBAGENT` (read-only) or `MODE: SUBAGENT READ-WRITE` (state-modifying) in every delegation prompt.
 
 **Tools**
 MANDATORY (all modes): Read and comply with `~/§BRAND_GLOBAL_DIRNAME§/AGENT_TOOLS.md`.
