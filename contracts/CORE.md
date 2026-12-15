@@ -330,7 +330,7 @@ Note: Debugging Protocol has its own Fast Path.
 **Source Validation:**
 - Before analysis, state: `"Based on: [files read / test output / assumptions]."`
 - Unread files: prefix claims with `ASSUMPTION`
-- Stale reads (>5 min or git ops since): re-read before editing
+- Re-read before editing if the file may have changed since inspection (e.g. another writer, formatter or checkout).
 - Partial reads: declare scope (`'Read lines X-Y only'`)
 - Never invent files/APIs/configs not in repo/docs
 
