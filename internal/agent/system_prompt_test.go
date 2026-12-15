@@ -168,18 +168,43 @@ func TestCLIAgentRunSetsSystemPromptContractsEnv(t *testing.T) {
 	}
 }
 
-// The bootstrap prompt must reach the launch's decision, profile variables
-// included: told its contracts are loaded, a forced-read lane would skip them.
-func TestBootstrapPromptFollowsProfileDecidedFallback(t *testing.T) {
+// The bootstrap prompt must reach the launch's decision whichever launch input
+// carries the flag: told its contracts are loaded, a forced-read lane would skip
+// them.
+func TestBootstrapPromptFollowsLaunchDecision(t *testing.T) {
 	root := systemPromptModeProject(t, false)
-	state := &models.State{Config: models.Config{AgentTools: map[string]models.AgentToolConfig{
-		"claude": {RunArgs: []string{"-p", "{{profile.flag}}", "mine.md"}},
-	}}}
-	for flag, want := range map[string]bool{"--append-system-prompt-file": false, "--add-dir": true} {
-		config := SupervisorConfig{AgentID: "coder-1", CLIName: "claude", ProjectRoot: root, ProfileVars: map[string]string{"flag": flag}}
-		got := baseConfigFrom(state, config, "", nil, nil, nil, prompts.SembleSearchMetadata{}, false).SystemPromptMode
-		if got != want {
-			t.Errorf("%s: SystemPromptMode = %v, want %v", flag, got, want)
-		}
+	for _, tc := range []struct {
+		name   string
+		arg    string
+		config SupervisorConfig
+		want   bool
+	}{
+		{name: "no collision", arg: "--add-dir={{profile}}", config: SupervisorConfig{ProfileName: "system-prompt"}, want: true},
+		{name: "profile variable", arg: "{{profile.flag}}", config: SupervisorConfig{ProfileVars: map[string]string{"flag": "--append-system-prompt-file"}}},
+		{name: "profile name", arg: "--append-{{profile}}-file", config: SupervisorConfig{ProfileName: "system-prompt"}},
+		{name: "task", arg: "--append-{{taskID}}-file"},
+		{name: "session", arg: "--append-{{sessionID}}-file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const taskID = "system-prompt"
+			state := &models.State{Config: models.Config{AgentTools: map[string]models.AgentToolConfig{
+				"claude": {RunArgs: []string{"-p", tc.arg, "mine.md"}},
+			}}}
+			config := tc.config
+			config.AgentID, config.CLIName, config.ProjectRoot = "coder-1", "claude", root
+
+			prompt := baseConfigFrom(state, config, taskID, nil, nil, nil, prompts.SembleSearchMetadata{}, false).SystemPromptMode
+			plan, err := agentlaunch.ResolveLaunchPlan(NewCLIAgent("/logs").runLaunchRequest(LLMAgentRunRequest{
+				BackendName: config.CLIName, AgentID: config.AgentID, TaskID: taskID, SessionID: taskID, ProfileName: config.ProfileName,
+				ProfileVars: config.ProfileVars, ProjectRoot: root, Prompt: "the prompt", RuntimeConfig: state.Config,
+			}, "", false))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if prompt != tc.want || plan.SystemPromptContracts != tc.want {
+				t.Fatalf("prompt says injected = %v, launch injected = %v, want %v", prompt, plan.SystemPromptContracts, tc.want)
+			}
+		})
 	}
 }

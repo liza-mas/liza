@@ -22,15 +22,16 @@ import (
 // A project that opted in (marker present) always injects, so a broken
 // bundle fails the launch loudly. Without the marker the injection is a
 // default, so it falls back to the forced reads wherever it cannot work.
-func systemPromptProvider(projectRoot, agentID, toolName string, tool models.AgentToolConfig, profileVars map[string]string) string {
-	provider, _ := systemPromptDecision(projectRoot, agentID, toolName, tool, profileVars)
+func systemPromptProvider(req LaunchPlanRequest, toolName string, tool models.AgentToolConfig) string {
+	provider, _ := systemPromptDecision(req, toolName, tool)
 	return provider
 }
 
 // systemPromptDecision is systemPromptProvider with, when a default launch
 // falls back to the forced reads, the reason it did, for the launch to log.
-func systemPromptDecision(projectRoot, agentID, toolName string, tool models.AgentToolConfig, profileVars map[string]string) (provider, fallback string) {
-	if agentID == "" || projectRoot == "" || embedded.SystemPromptOptedOut(projectRoot) {
+func systemPromptDecision(req LaunchPlanRequest, toolName string, tool models.AgentToolConfig) (provider, fallback string) {
+	projectRoot := req.ProjectRoot
+	if req.AgentID == "" || projectRoot == "" || embedded.SystemPromptOptedOut(projectRoot) {
 		return "", ""
 	}
 	if backend := strings.TrimSpace(tool.Backend); backend != "" && backend != string(providers.BackendCLI) {
@@ -48,7 +49,7 @@ func systemPromptDecision(projectRoot, agentID, toolName string, tool models.Age
 	if embedded.SystemPromptModeEnabled(projectRoot) {
 		return key, ""
 	}
-	if reason := defaultInjectionBlocker(projectRoot, key, tool, profileVars); reason != "" {
+	if reason := defaultInjectionBlocker(req, key, toolName, tool); reason != "" {
 		return "", reason
 	}
 	return key, ""
@@ -61,7 +62,8 @@ func systemPromptDecision(projectRoot, agentID, toolName string, tool models.Age
 // and the provider's installed gate scripts must honour the bypass. A script
 // that predates it would still force the reads that the bootstrap prompt no
 // longer asks for.
-func defaultInjectionBlocker(projectRoot, provider string, tool models.AgentToolConfig, profileVars map[string]string) string {
+func defaultInjectionBlocker(req LaunchPlanRequest, provider, toolName string, tool models.AgentToolConfig) string {
+	projectRoot := req.ProjectRoot
 	if reason := staleGateReason(projectRoot, provider); reason != "" {
 		return reason
 	}
@@ -70,7 +72,7 @@ func defaultInjectionBlocker(projectRoot, provider string, tool models.AgentTool
 		return fmt.Sprintf("the multi-agent contracts do not build: %v", err)
 	}
 	if provider == "codex" {
-		if reason := codexInstructionsConflict(projectRoot, tool, profileVars); reason != "" {
+		if reason := codexInstructionsConflict(req, toolName, tool); reason != "" {
 			return reason
 		}
 		if size := len(codexDeveloperInstructions(content)); size >= maxCodexArgBytes {
@@ -78,7 +80,7 @@ func defaultInjectionBlocker(projectRoot, provider string, tool models.AgentTool
 		}
 		return ""
 	}
-	if reason := claudePromptFileConflict(tool, profileVars); reason != "" {
+	if reason := claudePromptFileConflict(req, toolName, tool); reason != "" {
 		return reason
 	}
 	if _, _, err := embedded.BuildSystemPrompt(projectRoot, embedded.SystemPromptModeSubagent); err != nil {
@@ -102,12 +104,13 @@ func codexDeveloperInstructions(content []byte) string {
 	return codexInstructionsKey + "=" + tomlBasicString(string(content))
 }
 
-// SystemPromptContractsApply reports whether an agent launched with cliName
-// gets the contracts in its system prompt, so its bootstrap prompt must not
-// ask it to read them. profileVars are the launch's, since they can decide it.
-func SystemPromptContractsApply(projectRoot, agentID, cliName string, config models.Config, profileVars map[string]string) bool {
-	tool, ok := AgentToolRegistry(config)[cliName]
-	return ok && systemPromptProvider(projectRoot, agentID, cliName, tool, profileVars) != ""
+// SystemPromptContractsApply reports whether the launch req describes puts the
+// contracts in the agent's system prompt, so its bootstrap prompt must not ask it
+// to read them. req needs no prompt, prompt file or outputs directory.
+func SystemPromptContractsApply(req LaunchPlanRequest) bool {
+	toolName := strings.TrimSpace(req.ToolName)
+	tool, ok := AgentToolRegistry(req.RuntimeConfig)[toolName]
+	return ok && systemPromptProvider(req, toolName, tool) != ""
 }
 
 // injectSystemPromptArgs adds the contract injection for provider.

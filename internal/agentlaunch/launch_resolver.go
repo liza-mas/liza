@@ -49,9 +49,6 @@ const (
 	templateExprClose = "}}"
 )
 
-// templateProfileVarPrefix starts the name of a template variable a profile sets.
-const templateProfileVarPrefix = "profile."
-
 var templateExprRE = regexp.MustCompile(`\{\{([^{}]+)\}\}`)
 
 var (
@@ -248,7 +245,7 @@ func ResolveLaunchPlan(req LaunchPlanRequest) (LaunchPlan, error) {
 		return LaunchPlan{}, err
 	}
 	systemPromptContracts, subagentSystemPromptContracts := false, false
-	provider, systemPromptFallback := systemPromptDecision(req.ProjectRoot, req.AgentID, toolName, tool, req.ProfileVars)
+	provider, systemPromptFallback := systemPromptDecision(req, toolName, tool)
 	if provider != "" {
 		// Claude documents --append-subagent-system-prompt-file for -p runs only.
 		subagentSystemPromptContracts = provider == "claude" && !req.Interactive
@@ -564,7 +561,7 @@ func launchTemplateVars(req LaunchPlanRequest, toolName string) map[string]strin
 	}
 	for key, value := range req.ProfileVars {
 		if key = strings.TrimSpace(key); key != "" {
-			vars[templateProfileVarPrefix+key] = value
+			vars["profile."+key] = value
 		}
 	}
 	return vars
