@@ -10,10 +10,9 @@ import (
 
 // retireMergedTask removes the worktree directory and branch of a task whose
 // MERGED state is already committed, then the predecessor branches it was the
-// last active successor of. Shared by the merge and by external-merge
-// reconciliation. Every failure is non-fatal and returned as a warning, in the
-// order the steps run. Sprint metrics stay with the callers: their authority
-// differs.
+// last active successor of. Shared by post-commit merge finalization. Every
+// failure is non-fatal and returned as a warning, in the order the steps run.
+// Sprint metrics stay with the caller.
 func retireMergedTask(bb *db.Blackboard, gw *git.Git, taskID string) []string {
 	var warnings []string
 	if err := gw.RemoveWorktreeDir(taskID); err != nil {

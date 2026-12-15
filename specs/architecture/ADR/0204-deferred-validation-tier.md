@@ -82,7 +82,8 @@ it.
    recorded as `aborted` by its successor. A predecessor whose lock did not
    pass to its children, or whose record is unsettled, is refused until the
    operator runs `settle`. Every process start is admitted under the work-admission lock and
-   refused while halted or STOPPED. Each probe force-checks out the revision,
+   refused while halted or STOPPED; an admitted Git step keeps the lock until it exits, so a
+   halt's barrier waits for it (ADR-0173 decision 7). Each probe force-checks out the revision,
    cleans it, provisions configured env files and runs `post_worktree_cmd`
    within `setup_timeout_seconds`, then requires a clean tree. A failed
    preparation makes the batch `infra_failed` (a bisect probe `unavailable`).

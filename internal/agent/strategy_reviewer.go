@@ -125,6 +125,11 @@ func (s *reviewerStrategy) PreWork(ctx context.Context, bb *db.Blackboard, confi
 		logger.Warn("Clean task cleanup error", "error", err)
 	}
 
+	// Run repository cleanup a halt refused, now that the gate admitted work.
+	for _, warning := range ops.DrainRetainedRepositoryEffects(config.ProjectRoot) {
+		logger.Warn("Retained repository cleanup warning", "warning", warning)
+	}
+
 	// If there are still pending merges (transient errors), retry with
 	// backoff up to a max count, then keep retrying on a bounded wake.
 	if prErr == nil && hasPendingMerges(bb, config.AgentID, pr) {

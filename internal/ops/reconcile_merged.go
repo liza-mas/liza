@@ -84,7 +84,13 @@ func reconcileMergedWithOptionalAuthority(projectRoot, taskID, mergeCommit, prUR
 		return nil, fmt.Errorf("failed to reconcile task as MERGED: %w", err)
 	}
 
-	warnings := retireMergedTask(bb, gw, taskID)
+	// Unlike a merge, reconciliation has no settlement marker: its retirement
+	// runs under the halt fence, and a halt retains it.
+	_, warnings := runRepositoryEffects(bb, projectRoot, []repositoryEffect{
+		{TaskID: taskID, Kind: repositoryEffectWorktreeDir},
+		{TaskID: taskID, Kind: repositoryEffectOwnBranch},
+		{TaskID: taskID, Kind: repositoryEffectPredecessorBranches},
+	})
 	var metricsErr error
 	if authority == nil {
 		_, metricsErr = UpdateSprintMetrics(projectRoot)

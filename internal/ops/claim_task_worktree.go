@@ -1,6 +1,7 @@
 package ops
 
 import (
+	stderrors "errors"
 	"fmt"
 	"log"
 	"os"
@@ -34,14 +35,16 @@ func (w claimSetupWarnings) all() []string {
 
 // claimPreparedWorktree is what phase two produced outside the state lock.
 type claimPreparedWorktree struct {
-	phase     claimWorktreePhaseResult
-	warnings  claimSetupWarnings
-	preflight *ValidationPreflight
+	phase          claimWorktreePhaseResult
+	warnings       claimSetupWarnings
+	preflight      *ValidationPreflight
+	reconcileSetup func()
 }
 
-// prepareWorktree runs phase two: the strategy's worktree handling, setup and
-// index refreshes, and the validation preflight. It holds no state lock and
-// writes no task or agent state.
+// prepareWorktree runs phase two: worktree handling, build setup and index
+// refreshes, then validation probes. Repository mutations and probes hold the
+// admission fence; setup reconciliation and readiness writes happen after it
+// is released, with no state lock held across repository work.
 func (op *claimOperation) prepareWorktree() (claimPreparedWorktree, error) {
 	var prepared claimPreparedWorktree
 	phase, err := op.strategy.handleWorktree(op.bb, op.git, &op.ctx)
@@ -49,15 +52,51 @@ func (op *claimOperation) prepareWorktree() (claimPreparedWorktree, error) {
 		return prepared, err
 	}
 	prepared.phase = phase
-	if op.config.copyWorktreeEnvFiles {
-		prepared.warnings.env = ProvisionWorktreeEnvFiles(op.projectRoot, op.ctx.worktreeDir)
-		op.logWarnings(prepared.warnings.env)
+	if _, fresh := op.strategy.(freshClaimStrategy); fresh && phase.created {
+		if err := retireRetainedAttemptWorktree(op.projectRoot, op.taskID); err != nil {
+			return prepared, fmt.Errorf("retire superseded attempt cleanup: %w", err)
+		}
 	}
-	if err := op.runPostWorktreeCmd(phase); err != nil {
+	err = withRepositoryWriteAdmission(op.projectRoot, "claim-worktree-setup", func(_ *models.State) error {
+		if op.config.copyWorktreeEnvFiles {
+			prepared.warnings.env = ProvisionWorktreeEnvFiles(op.projectRoot, op.ctx.worktreeDir)
+			op.logWarnings(prepared.warnings.env)
+		}
+		reconcile, err := op.runPostWorktreeCmd(phase)
+		if err != nil {
+			return err
+		}
+		op.refreshIndexes(&prepared.warnings)
+		prepared.reconcileSetup = reconcile
+		return nil
+	})
+	if err != nil {
 		return prepared, err
 	}
-	op.refreshIndexes(&prepared.warnings)
-	prepared.preflight, err = PrepareValidationPreflight(op.projectRoot, op.taskID, op.agentID, op.ctx.worktreeDir, op.session)
+	if prepared.reconcileSetup != nil {
+		prepared.reconcileSetup()
+	}
+	state, task, err := readTaskState(op.bb, op.taskID)
+	if err != nil {
+		return prepared, err
+	}
+	if err := checkAgentRuntimeInputReadiness(op.projectRoot, op.bb, state, task, op.agentID); err != nil {
+		return prepared, err
+	}
+	var observation *validationPreflightObservation
+	err = withRepositoryWriteAdmission(op.projectRoot, "claim-validation-preflight", func(current *models.State) error {
+		currentTask := current.FindTask(op.taskID)
+		if currentTask == nil {
+			return fmt.Errorf("task %s disappeared before validation preflight", op.taskID)
+		}
+		var observeErr error
+		observation, observeErr = observeValidationPreflight(op.projectRoot, op.taskID, op.agentID, op.ctx.worktreeDir, op.session, current, currentTask)
+		return observeErr
+	})
+	if err != nil {
+		return prepared, err
+	}
+	prepared.preflight, err = observation.record(op.bb, op.projectRoot, op.agentID)
 	return prepared, err
 }
 
@@ -70,15 +109,15 @@ func (op *claimOperation) prepareWorktree() (claimPreparedWorktree, error) {
 // on disk so the failure can be reproduced against it; a later fresh claim
 // treats it as a stale resource. The caller classifies this error as an
 // infrastructure failure and degrades the agent, which bounds retries.
-func (op *claimOperation) runPostWorktreeCmd(phase claimWorktreePhaseResult) error {
+func (op *claimOperation) runPostWorktreeCmd(phase claimWorktreePhaseResult) (func(), error) {
 	if op.config.postWorktreeCmd == nil || !op.strategy.shouldRunPostWorktreeCmd(phase) {
-		return nil
+		return nil, nil
 	}
-	postErr := RunPostWorktreeCmd(op.projectRoot, *op.config.postWorktreeCmd, op.ctx.worktreeDir, op.config.postWorktreeCmdTimeout, op.authority)
+	reconcile, postErr := RunPostWorktreeCmdDeferredReconcile(op.projectRoot, *op.config.postWorktreeCmd, op.ctx.worktreeDir, op.config.postWorktreeCmdTimeout, op.authority)
 	if postErr != nil {
 		log.Printf("ERROR: claim-task %s: %v", op.taskID, postErr)
 	}
-	return postErr
+	return reconcile, postErr
 }
 
 func (op *claimOperation) refreshIndexes(warnings *claimSetupWarnings) {
@@ -100,15 +139,20 @@ func (op *claimOperation) logWarnings(warnings []string) {
 }
 
 func handleReadyClaimWorktree(
+	projectRoot string,
 	bb *db.Blackboard,
 	gitWrapper *git.Git,
 	taskID string, initialStatus models.TaskStatus,
 	capturedBaseCommit, worktreeDir, worktreeRel string,
 	cleanupAllowed bool,
 ) error {
-	branchName := paths.TaskBranchPrefix + taskID
-	if _, err := gitWrapper.CreateWorktree(taskID, capturedBaseCommit); err == nil {
+	if err := claimGitWrite(projectRoot, func() error {
+		_, createErr := gitWrapper.CreateWorktree(taskID, capturedBaseCommit)
+		return createErr
+	}); err == nil {
 		return nil
+	} else if stderrors.Is(err, ErrSystemHalted) {
+		return err
 	} else if !isCreateWorktreeConflict(err) {
 		return fmt.Errorf("failed to create worktree: %w", err)
 	}
@@ -128,6 +172,16 @@ func handleReadyClaimWorktree(
 		return fmt.Errorf("race condition: task %s claimed concurrently (status: %s)", taskID, task.Status)
 	}
 
+	return claimGitWrite(projectRoot, func() error {
+		return replaceStaleReadyClaimWorktree(gitWrapper, taskID, capturedBaseCommit, worktreeDir, worktreeRel)
+	})
+}
+
+// replaceStaleReadyClaimWorktree removes the stale worktree or branch a READY
+// task's earlier claim left and creates the claim's worktree, as one fenced
+// sequence.
+func replaceStaleReadyClaimWorktree(gitWrapper *git.Git, taskID, capturedBaseCommit, worktreeDir, worktreeRel string) error {
+	branchName := paths.TaskBranchPrefix + taskID
 	branchExists, err := gitWrapper.BranchExists(branchName)
 	if err != nil {
 		return fmt.Errorf("failed to check branch existence: %w", err)
@@ -210,11 +264,16 @@ func ensureRejectedWorktreeExists(
 	}
 
 	if branchExists {
-		if err := gitWrapper.RemoveWorktreeDir(ctx.taskID); err != nil {
-			return result, fmt.Errorf("failed to clear stale worktree registration for %s: %w", ctx.worktreeRel, err)
-		}
-		if err := gitWrapper.AttachWorktree(ctx.taskID, branchName); err != nil {
-			return result, fmt.Errorf("failed to reattach rejected task branch %s: %w", branchName, err)
+		if err := ctx.gitWrite(func() error {
+			if err := gitWrapper.RemoveWorktreeDir(ctx.taskID); err != nil {
+				return fmt.Errorf("failed to clear stale worktree registration for %s: %w", ctx.worktreeRel, err)
+			}
+			if err := gitWrapper.AttachWorktree(ctx.taskID, branchName); err != nil {
+				return fmt.Errorf("failed to reattach rejected task branch %s: %w", branchName, err)
+			}
+			return nil
+		}); err != nil {
+			return result, err
 		}
 		if err := validateRejectedWorktree(gitWrapper, ctx); err != nil {
 			return result, err
@@ -222,7 +281,15 @@ func ensureRejectedWorktreeExists(
 		return result, rebaseRejectedWorktree(gitWrapper, ctx)
 	}
 
-	createdBase, err := gitWrapper.CreateWorktree(ctx.taskID, ctx.integrationBranch)
+	var createdBase string
+	err = ctx.gitWrite(func() error {
+		var createErr error
+		createdBase, createErr = gitWrapper.CreateWorktree(ctx.taskID, ctx.integrationBranch)
+		return createErr
+	})
+	if stderrors.Is(err, ErrSystemHalted) {
+		return result, err
+	}
 	if err != nil {
 		return result, fmt.Errorf("failed to recreate worktree for REJECTED task from integration branch: %w", err)
 	}

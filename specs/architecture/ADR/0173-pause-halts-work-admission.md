@@ -2,7 +2,7 @@
 
 ## Status
 
-ACCEPTED — 2026-10-01.
+ACCEPTED — 2026-10-01. Amended 2026-12-13 (decision 7).
 
 ## Context
 
@@ -59,6 +59,29 @@ not tell when the system was quiet. A circuit-breaker trip had the same gap.
    preparation is left untouched while halted and resumes after `resume`. The
    reviewer merge loop stops its batch at the first halt refusal.
 
+7. **Git writes outside a merge are halt-fenced.** When `pause` or a breaker
+   trip returns 0, no Git write the engine admits outside a merge is running,
+   and none starts until `resume`: claim provisioning and rollback, the
+   orphaned-base heal, deferred-validation lane Git steps, and retirement
+   cleanup (cancel, supersede, replace, proceed, reconcile-merged, attempt
+   rollover, clean-task sweep, retired originals, predecessor branches). Each
+   holds the `work-admission` lock shared from a lock-free mode check through
+   its last Git effect, so the barrier in decision 2 waits for it. Excluded: a
+   merge prepared before the halt (decision 6); commits by running provider
+   turns and the supervisor's WIP commit of a turn it terminated (that turn's
+   own effects); operator recovery commands. A refused claim or heal write
+   fails the step, which retires the claim's preparation or keeps the heal's
+   for the next invocation to settle from Git. A cleanup refused by the halt
+   is kept as a record written after its state commit; `resume` and the
+   reviewer's PreWork replay it, worktrees before branches, only while still
+   owed and the branch tip is unchanged. Once its task is terminal or gone, an
+   attempt removal keeps the branch and removes only the directory; an
+   unreadable record is set aside with a warning. A replayed effect is
+   attempted once and its failure warns like the unpaused path. A crash before
+   the record is written leaves the artifacts on disk, as before this change.
+   The automatic resume re-checks the mode in its transaction and never lifts
+   a halt.
+
 ## Consequences
 
 - After `pause` returns, no claim, provider start or merge preparation begins
@@ -68,7 +91,11 @@ not tell when the system was quiet. A circuit-breaker trip had the same gap.
   affected.
 - Every supervisor provider start takes one more file lock. It is shared, so
   starts do not wait for each other.
-- `pause` may block for as long as an admitted start takes, up to 60s.
+- `pause` may block for as long as an admitted start or Git write takes, up
+  to 60s.
+- When `pause` returns 0, no Git write the engine admits outside a merge is
+  still running, and none starts until `resume`. A paused cancel, rollover or
+  failed claim leaves its worktree and branches on disk until then.
 
 ## Alternatives Considered
 

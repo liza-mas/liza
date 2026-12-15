@@ -282,25 +282,26 @@ func (p *supersedePass) result(warnings []string) *SupersedeResult {
 
 // cleanup is best-effort and runs after the state commit, so losing the
 // worktree is safe: the worktree directory, the task's own branch, and the
-// branches of predecessors this task was the last live successor of.
+// branches of predecessors this task was the last live successor of. It runs
+// under the halt fence; a halt retains it.
 func (p *supersedePass) cleanup() []string {
-	var warnings []string
+	var effects []repositoryEffect
 	if p.hadWorktree {
-		if rmErr := p.gw.RemoveWorktreeDir(p.taskID); rmErr != nil {
-			warnings = append(warnings, fmt.Sprintf("failed to remove worktree directory: %v", rmErr))
-		}
+		effects = append(effects, repositoryEffect{TaskID: p.taskID, Kind: repositoryEffectWorktreeDir})
 	}
 
 	// When there are no successors, delete the branch immediately — no successor
 	// will ever trigger cleanup via cleanupPredecessorBranches.
 	// When successors exist, branch is preserved for git show access.
 	if len(p.replacementIDs) == 0 {
-		warnings = append(warnings, deleteOwnTaskBranch(p.gw, p.taskID)...)
+		effects = append(effects, repositoryEffect{TaskID: p.taskID, Kind: repositoryEffectOwnBranch})
 	}
 
 	// This superseded task may itself be a successor — check if its terminal
 	// transition releases an older predecessor's branch.
-	return append(warnings, cleanupPredecessorBranches(p.bb, p.gw, p.taskID)...)
+	effects = append(effects, repositoryEffect{TaskID: p.taskID, Kind: repositoryEffectPredecessorBranches})
+	_, warnings := runRepositoryEffects(p.bb, p.projectRoot, effects)
+	return warnings
 }
 
 // supersedeTaskInState retires one task inside an already-locked candidate

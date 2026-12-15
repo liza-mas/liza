@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -203,7 +204,7 @@ func ValidationRetryPending(projectRoot string, state *models.State, task *model
 // patiently for the state lock and aborts when ctx is canceled. Claim paths,
 // including the CLI, keep the ordinary wait of PrepareValidationPreflight.
 func PrepareValidationPreflightContext(ctx context.Context, projectRoot, taskID, agentID, worktree string, session *ValidationSession) (*ValidationPreflight, error) {
-	return prepareValidationPreflight(projectRoot, taskID, agentID, worktree, session, func(bb *db.Blackboard) (*models.State, *models.Task, error) {
+	return prepareValidationPreflightContext(ctx, projectRoot, taskID, agentID, worktree, session, func(bb *db.Blackboard) (*models.State, *models.Task, error) {
 		return readTaskStatePatient(ctx, bb, taskID)
 	})
 }
@@ -211,12 +212,12 @@ func PrepareValidationPreflightContext(ctx context.Context, projectRoot, taskID,
 // PrepareValidationPreflight always reruns successful checks. Only an unchanged
 // failure in this producing process has a bounded retry delay.
 func PrepareValidationPreflight(projectRoot, taskID, agentID, worktree string, session *ValidationSession) (*ValidationPreflight, error) {
-	return prepareValidationPreflight(projectRoot, taskID, agentID, worktree, session, func(bb *db.Blackboard) (*models.State, *models.Task, error) {
+	return prepareValidationPreflightContext(context.Background(), projectRoot, taskID, agentID, worktree, session, func(bb *db.Blackboard) (*models.State, *models.Task, error) {
 		return readTaskState(bb, taskID)
 	})
 }
 
-func prepareValidationPreflight(projectRoot, taskID, agentID, worktree string, session *ValidationSession, readTask func(*db.Blackboard) (*models.State, *models.Task, error)) (*ValidationPreflight, error) {
+func prepareValidationPreflightContext(ctx context.Context, projectRoot, taskID, agentID, worktree string, session *ValidationSession, readTask func(*db.Blackboard) (*models.State, *models.Task, error)) (*ValidationPreflight, error) {
 	bb := db.For(paths.New(projectRoot).StatePath())
 	state, task, err := readTask(bb)
 	if err != nil {
@@ -227,11 +228,58 @@ func prepareValidationPreflight(projectRoot, taskID, agentID, worktree string, s
 	if err := checkAgentRuntimeInputReadiness(projectRoot, bb, state, task, agentID); err != nil {
 		return nil, err
 	}
+	var observation *validationPreflightObservation
+	err = withRepositoryWriteAdmissionContext(ctx, projectRoot, "validation-preflight", func(current *models.State) error {
+		currentTask := current.FindTask(taskID)
+		if currentTask == nil {
+			return fmt.Errorf("task %s disappeared before validation preflight", taskID)
+		}
+		var observeErr error
+		observation, observeErr = observeValidationPreflight(projectRoot, taskID, agentID, worktree, session, current, currentTask)
+		return observeErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	return observation.record(bb, projectRoot, agentID)
+}
+
+type validationPreflightObservation struct {
+	preflight *ValidationPreflight
+	checkErr  error
+	key       string
+}
+
+// record persists the observation and alert after any repository admission
+// fence used to run its probes has been released.
+func (o *validationPreflightObservation) record(bb *db.Blackboard, projectRoot, agentID string) (*ValidationPreflight, error) {
+	if o.preflight == nil {
+		return nil, o.checkErr
+	}
+	newFailure, err := o.preflight.recordReadiness(bb)
+	if err != nil {
+		return nil, err
+	}
+	if newFailure {
+		writeValidationPreflightAlert(projectRoot, agentID, o.preflight.record)
+	}
+	rememberValidationOutcome(o.key, o.checkErr)
+	if o.checkErr != nil {
+		return nil, o.checkErr
+	}
+	return o.preflight, nil
+}
+
+// observeValidationPreflight prepares and runs the filesystem probes from a
+// caller-supplied snapshot without taking a state lock or writing readiness.
+// Callers that admit probes as repository effects record the returned result
+// only after releasing that admission.
+func observeValidationPreflight(projectRoot, taskID, agentID, worktree string, session *ValidationSession, state *models.State, task *models.Task) (*validationPreflightObservation, error) {
 	if len(task.ValidationPrerequisites) == 0 {
 		if session != nil {
-			return nil, session.PreparationError
+			return &validationPreflightObservation{checkErr: session.PreparationError}, nil
 		}
-		return nil, nil
+		return &validationPreflightObservation{}, nil
 	}
 	p, agent, err := snapshotValidationPreflight(projectRoot, taskID, agentID, worktree, session, state, task)
 	if err != nil {
@@ -248,18 +296,7 @@ func prepareValidationPreflight(projectRoot, taskID, agentID, worktree string, s
 		checkErr = p.probePrerequisites(state, task, session, inSession)
 	}
 	p.recordObservation(checkErr)
-	newFailure, err := p.recordReadiness(bb)
-	if err != nil {
-		return nil, err
-	}
-	if newFailure {
-		writeValidationPreflightAlert(projectRoot, agentID, p.record)
-	}
-	rememberValidationOutcome(key, checkErr)
-	if checkErr != nil {
-		return nil, checkErr
-	}
-	return p, nil
+	return &validationPreflightObservation{preflight: p, checkErr: checkErr, key: key}, nil
 }
 
 // snapshotValidationPreflight binds the task, registration, worktree and
@@ -345,7 +382,7 @@ func (p *ValidationPreflight) observeSession(agent models.Agent, session *Valida
 var validationPreflightLimits = models.EffectiveValidationPreflightLimits
 
 // probePrerequisites applies the execution policy and runs the task's declared
-// prerequisite probes against the session environment, outside any lock.
+// prerequisite probes against the session environment, outside the state lock.
 func (p *ValidationPreflight) probePrerequisites(state *models.State, task *models.Task, session *ValidationSession, inSession bool) error {
 	if session.Execution != validationExecutionLocal {
 		if session.Execution == validationExecutionArtifactOnly {
@@ -389,7 +426,8 @@ func validationSession(sessions []*ValidationSession) *ValidationSession {
 // prepareResumedValidation runs setup before session probes and before renewed
 // executable ownership. Legacy setup remains in the supervisor for compatibility.
 func prepareResumedValidation(projectRoot, taskID, agentID, worktree string, session *ValidationSession, authority *models.AgentAuthority) (*ValidationPreflight, error) {
-	state, task, err := readTaskState(db.For(paths.New(projectRoot).StatePath()), taskID)
+	bb := db.For(paths.New(projectRoot).StatePath())
+	state, task, err := readTaskState(bb, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -405,15 +443,39 @@ func prepareResumedValidation(projectRoot, taskID, agentID, worktree string, ses
 	if !filepath.IsAbs(worktree) {
 		worktree = filepath.Join(projectRoot, worktree)
 	}
-	if state.Config.PostWorktreeCmd != nil {
-		if err := RunPostWorktreeCmd(projectRoot, *state.Config.PostWorktreeCmd, worktree, models.EffectivePostWorktreeCmdTimeout(state.Config), authority); err != nil {
-			if degraded := degradeOnPostWorktreeSetupFailure(projectRoot, taskID, agentID, authority, err); degraded != nil {
+	if err := checkAgentRuntimeInputReadiness(projectRoot, bb, state, task, agentID); err != nil {
+		return nil, err
+	}
+	var observation *validationPreflightObservation
+	var reconcile func()
+	var setupErr error
+	err = withRepositoryWriteAdmission(projectRoot, "resume-validation-preflight", func(current *models.State) error {
+		currentTask := current.FindTask(taskID)
+		if currentTask == nil {
+			return fmt.Errorf("task %s disappeared before resumed validation preflight", taskID)
+		}
+		if current.Config.PostWorktreeCmd != nil {
+			reconcile, setupErr = RunPostWorktreeCmdDeferredReconcile(projectRoot, *current.Config.PostWorktreeCmd, worktree, models.EffectivePostWorktreeCmdTimeout(current.Config), authority)
+			if setupErr != nil {
+				return setupErr
+			}
+		}
+		var observeErr error
+		observation, observeErr = observeValidationPreflight(projectRoot, taskID, agentID, worktree, session, current, currentTask)
+		return observeErr
+	})
+	if err != nil {
+		if setupErr != nil {
+			if degraded := degradeOnPostWorktreeSetupFailure(projectRoot, taskID, agentID, authority, setupErr); degraded != nil {
 				return nil, degraded
 			}
-			return nil, err
 		}
+		return nil, err
 	}
-	return PrepareValidationPreflight(projectRoot, taskID, agentID, worktree, session)
+	if reconcile != nil {
+		reconcile()
+	}
+	return observation.record(bb, projectRoot, agentID)
 }
 
 // ReleaseValidationOwnership preserves artifacts and releases only this agent's

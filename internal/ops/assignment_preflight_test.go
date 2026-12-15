@@ -15,6 +15,7 @@ import (
 	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/models"
+	"github.com/liza-mas/liza/internal/paths"
 	"github.com/liza-mas/liza/internal/sessionvalidation"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
@@ -146,6 +147,36 @@ func TestResumeValidationPreflightPreservesWorkAndReleasesOwnership(t *testing.T
 			}
 			if content, err := os.ReadFile(path); err != nil || string(content) != "preserve unfinished work" {
 				t.Fatalf("reclaim lost unfinished work: %v", err)
+			}
+		})
+	}
+}
+
+func TestResumePreflightHaltPreservesUnrenewedOwnership(t *testing.T) {
+	for _, handoff := range []bool{false, true} {
+		t.Run(map[bool]string{false: "owned", true: "handoff"}[handoff], func(t *testing.T) {
+			f := newAssignmentPreflightFixture(t, models.TaskStatusImplementing)
+			if err := f.bb.Modify(func(state *models.State) error {
+				task := state.FindTask("task-1")
+				task.AssignedTo = &f.authority.ID
+				task.HandoffPending = handoff
+				state.Config.Mode = models.SystemModePaused
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			if handoff {
+				_, err = ResumeHandoff(ResumeHandoffInput{ProjectRoot: f.root, AgentID: f.authority.ID, Authority: &f.authority, Session: f.session(true)})
+			} else {
+				_, err = ResumeOwnedTask(ResumeOwnedTaskInput{ProjectRoot: f.root, AgentID: f.authority.ID, Authority: &f.authority, Session: f.session(true)})
+			}
+			if !errors.Is(err, ErrSystemHalted) {
+				t.Fatalf("resume error = %v, want system halt", err)
+			}
+			task := f.state(t).FindTask("task-1")
+			if task.AssignedTo == nil || *task.AssignedTo != f.authority.ID || task.HandoffPending != handoff || task.Status != models.TaskStatusImplementing {
+				t.Fatalf("halt before resume renewal changed prior claim: %#v", task)
 			}
 		})
 	}
@@ -640,6 +671,49 @@ func TestValidationPreflightInSessionCeiling(t *testing.T) {
 	t.Setenv(raceName, raceValue)
 	_, err := PrepareValidationPreflight(f.root, "task-1", f.authority.ID, "", nil)
 	requireProbeTimeoutAt(t, err, 0)
+}
+
+func TestPauseWaitsForProviderLaunchValidationProbe(t *testing.T) {
+	f := newAssignmentPreflightFixture(t, models.TaskStatusReadyForReview)
+	shell := testhelpers.ResolveBashForScripts(t)
+	worktree := filepath.Join(f.root, paths.WorktreesDirName, "task-1")
+	marker := filepath.Join(t.TempDir(), "probe-started")
+	releaseFile := filepath.Join(t.TempDir(), "probe-release")
+	probe := []string{shell, "-c", `touch "$1"; while [ ! -f "$2" ]; do sleep 0.02; done`, "probe", marker, releaseFile}
+	if err := f.bb.Modify(func(state *models.State) error {
+		state.FindTask("task-1").ValidationPrerequisites[0].Probes = [][]string{probe}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	session := f.session(true)
+	preflightDone := make(chan error, 1)
+	go func() {
+		_, err := PrepareValidationPreflightContext(context.Background(), f.root, "task-1", "code-reviewer-1", worktree, session)
+		preflightDone <- err
+	}()
+	waitForFile(t, marker, 10*time.Second)
+
+	pauseDone := make(chan error, 1)
+	go func() {
+		_, err := Pause(f.root, "contain", "human")
+		pauseDone <- err
+	}()
+	waitForPausedMode(t, f.bb)
+	select {
+	case err := <-pauseDone:
+		t.Fatalf("pause returned while the provider-launch validation probe could still mutate its worktree: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := os.WriteFile(releaseFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-pauseDone; err != nil {
+		t.Fatalf("Pause: %v", err)
+	}
+	if err := <-preflightDone; err != nil {
+		t.Fatalf("PrepareValidationPreflightContext: %v", err)
+	}
 }
 
 // TestValidationPreflightSlowProbe is the slow-success probe: it sleeps for

@@ -5,9 +5,9 @@ import (
 	"log"
 	"time"
 
+	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/errors"
 	"github.com/liza-mas/liza/internal/filelock"
-	"github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
 )
@@ -284,16 +284,18 @@ func finalizeAttemptBoundary(state *models.State, pb *pipelineBundle, taskID str
 	return NewLifecycleOutcome(transitionAttemptOperation, task, models.LifecycleCompleted, LifecycleSafeActionContinue, LifecycleEffectsCommitted), nil
 }
 
-// cleanupAttemptWorktree removes the task worktree after the state is final. It
-// is best-effort: a failure only warns, as the committed state no longer refers
+// cleanupAttemptWorktree removes the task worktree after the state is final,
+// under the halt fence; a halt retains it for the next drain. It is
+// best-effort: a failure only warns, as the committed state no longer refers
 // to the worktree.
 func cleanupAttemptWorktree(projectRoot, taskID, worktreePath string) bool {
 	if worktreePath == "" {
 		return false
 	}
-	if rmErr := git.New(projectRoot).RemoveWorktree(taskID); rmErr != nil {
-		log.Printf("WARNING: failed to remove worktree for task %s: %v", taskID, rmErr)
-		return false
+	bb := db.For(paths.New(projectRoot).StatePath())
+	ran, warnings := runRepositoryEffects(bb, projectRoot, []repositoryEffect{{TaskID: taskID, Kind: repositoryEffectAttemptWorktree}})
+	for _, warning := range warnings {
+		log.Printf("WARNING: %s", warning)
 	}
-	return true
+	return ran && len(warnings) == 0
 }

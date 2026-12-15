@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -804,6 +805,117 @@ func TestClaimDoerTask_ResumeWithoutPostWorktreeCmdUnaffected(t *testing.T) {
 	}
 	if taskID != "task-owned" {
 		t.Errorf("taskID = %q, want task-owned", taskID)
+	}
+}
+
+func TestPauseWaitsForResumedDoerPostWorktreeSetup(t *testing.T) {
+	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
+	if err := os.WriteFile(filepath.Join(tmpDir, "tracked.txt"), []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelpers.MustGit(t, tmpDir, "add", "tracked.txt")
+	testhelpers.MustGit(t, tmpDir, "commit", "-m", "add tracked setup target")
+	statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.CreateTestWorktree(t, tmpDir, "task-owned")
+
+	shell := testhelpers.ResolveBashForScripts(t)
+	worktree := filepath.Join(tmpDir, paths.WorktreesDirName, "task-owned")
+	marker := filepath.Join(worktree, ".resume-setup-started")
+	releaseFile := filepath.Join(worktree, ".resume-setup-release")
+	t.Cleanup(func() { _ = os.WriteFile(releaseFile, nil, 0o600) })
+	setup := shell + " -c " + testhelpers.ShellArg(`touch .resume-setup-started; while [ ! -f .resume-setup-release ]; do sleep 0.02; done; printf 'setup-complete\n' >> tracked.txt`)
+	state := testhelpers.CreateValidState()
+	state.Config.PostWorktreeCmd = &setup
+	task := testhelpers.BuildTaskByStatus("task-owned", models.TaskStatusImplementing, time.Now().UTC())
+	state.Tasks = []models.Task{task}
+	testhelpers.WriteInitialState(t, statePath, state)
+
+	setupDone := make(chan error, 1)
+	go func() {
+		setupDone <- ensureDoerWorktreeSetup(tmpDir, "coder-1", models.RoleCoder, task.ID, filepath.ToSlash(filepath.Join(paths.WorktreesDirName, task.ID)), nil)
+	}()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	deadline := time.After(10 * time.Second)
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		select {
+		case <-ticker.C:
+		case <-deadline:
+			t.Fatalf("resumed doer setup did not start: %s", marker)
+		}
+	}
+
+	pauseDone := make(chan error, 1)
+	go func() {
+		_, err := ops.Pause(tmpDir, "contain", "human")
+		pauseDone <- err
+	}()
+	waitForPausedCommit(t, statePath)
+	select {
+	case err := <-pauseDone:
+		t.Fatalf("pause returned while resumed doer setup could still mutate its worktree: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := os.WriteFile(releaseFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-pauseDone; err != nil {
+		t.Fatalf("Pause: %v", err)
+	}
+	if err := <-setupDone; err != nil {
+		t.Fatalf("ensureDoerWorktreeSetup: %v", err)
+	}
+	tracked, err := os.ReadFile(filepath.Join(worktree, "tracked.txt"))
+	if err != nil || !strings.Contains(string(tracked), "setup-complete") {
+		t.Fatalf("resumed doer setup result = %q, %v; want final setup mutation before pause returns", tracked, err)
+	}
+}
+
+func TestResumedDoerSetupHaltReleasesRenewedClaimAsContinuation(t *testing.T) {
+	fixture := newProviderGenerationFixture(t)
+	taskID := "task-resumed-setup-halt"
+	testhelpers.CreateTestWorktree(t, fixture.projectRoot, taskID)
+	setupMarker := filepath.Join(t.TempDir(), "setup-started")
+	setup := "touch " + testhelpers.ShellArg(setupMarker)
+	worktree := filepath.ToSlash(filepath.Join(paths.WorktreesDirName, taskID))
+	if err := fixture.bb.Modify(func(state *models.State) error {
+		task := testhelpers.BuildTaskByStatus(taskID, models.TaskStatusImplementing, time.Now().UTC())
+		task.AssignedTo = &fixture.agentID
+		task.Worktree = &worktree
+		task.Iteration = 1
+		state.Tasks = []models.Task{task}
+		state.Config.PostWorktreeCmd = &setup
+		state.Config.Mode = models.SystemModePaused
+		agent := state.Agents[fixture.agentID]
+		agent.Status = models.AgentStatusWorking
+		agent.CurrentTask = &taskID
+		state.Agents[fixture.agentID] = agent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, _, err := resumedDoerTaskSetup(fixture.projectRoot, fixture.agentID, string(models.RoleCoder), taskID, worktree, &fixture.authorityA)
+	if !errors.Is(err, ops.ErrSystemHalted) {
+		t.Fatalf("resumed setup error = %v, want system halt", err)
+	}
+	state, err := fixture.bb.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := state.FindTask(taskID)
+	if task == nil || task.AssignedTo != nil || !task.Continuation || task.Iteration != 1 || task.Worktree == nil {
+		t.Fatalf("halt release lost continuation/worktree: %#v", task)
+	}
+	if agent := state.Agents[fixture.agentID]; agent.CurrentTask != nil || agent.Status != models.AgentStatusIdle {
+		t.Fatalf("agent remained active after setup halt: %#v", agent)
+	}
+	if _, err := os.Stat(setupMarker); !os.IsNotExist(err) {
+		t.Fatalf("setup started while paused: %v", err)
 	}
 }
 

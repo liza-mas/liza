@@ -197,3 +197,46 @@ func TestSessionPreflightBlocksInvalidLaunchAndAllowsRepair(t *testing.T) {
 		})
 	}
 }
+
+func TestPreflightHaltAfterClaimUsesUnstartedLaunchRelease(t *testing.T) {
+	fixture := newProviderGenerationFixture(t)
+	taskID := "task-preflight-halt"
+	if err := fixture.bb.Modify(func(state *models.State) error {
+		state.Tasks = append(state.Tasks, testhelpers.BuildTaskByStatus(taskID, models.TaskStatusReady, time.Now().UTC()))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ops.ClaimTaskWithAuthority(fixture.projectRoot, taskID, fixture.authorityA, nil)
+	if err != nil {
+		t.Fatalf("claim task: %v", err)
+	}
+	provider := &MockLLMAgent{}
+	config := fixture.config(fixture.authorityA)
+	config.LLMAgent = provider
+	if _, err := ops.Pause(fixture.projectRoot, "pre-provider halt test", "test"); err != nil {
+		t.Fatalf("Pause: %v", err)
+	}
+
+	_, _, err = executeAgent(context.Background(), config, "prompt", nil, taskID, models.Config{})
+	if !errors.Is(err, errLaunchHalted) {
+		t.Fatalf("executeAgent error = %v, want launch-halted release path", err)
+	}
+	if len(provider.Calls) != 0 {
+		t.Fatalf("provider calls = %d, want no start while paused", len(provider.Calls))
+	}
+	if err := releaseUnstartedTurn(fixture.bb, config, taskID, true, false); err != nil {
+		t.Fatalf("release halted unstarted claim: %v", err)
+	}
+	state, err := fixture.bb.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := state.FindTask(taskID)
+	if task == nil || task.AssignedTo != nil || !task.Continuation || task.Iteration != 1 || task.Worktree == nil {
+		t.Fatalf("halt release lost continuation/worktree: %#v", task)
+	}
+	if _, err := os.Stat(filepath.Join(fixture.projectRoot, *task.Worktree)); err != nil {
+		t.Fatalf("preserved worktree missing: %v", err)
+	}
+}

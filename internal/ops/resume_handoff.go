@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -82,6 +83,9 @@ func resumeHandoffWithState(bb *db.Blackboard, state *models.State, agentID stri
 			var err error
 			preflight, err = prepareResumedValidation(inputs[0].ProjectRoot, id, agentID, wt, inputs[0].Session, authority)
 			if err != nil {
+				if errors.Is(err, ErrSystemHalted) {
+					return nil, err
+				}
 				if releaseErr := ReleaseValidationOwnership(inputs[0].ProjectRoot, id, agentID, authority); releaseErr != nil {
 					return nil, releaseErr
 				}

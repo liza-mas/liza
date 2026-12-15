@@ -37,6 +37,7 @@ const (
 )
 
 type claimContext struct {
+	projectRoot         string
 	authority           *models.AgentAuthority
 	request             *LifecycleRequest
 	taskID              string
@@ -58,6 +59,18 @@ type claimContext struct {
 	leaseExpires        time.Time
 	pipelineTransitions map[models.TaskStatus][]models.TaskStatus
 	resolver            models.PipelineResolver
+}
+
+// claimGitWrite runs a claim-phase Git write under the halt fence (ADR-0173
+// decision 7). In a halt mode it refuses with a SystemHaltedError before the
+// write starts; the claim then fails and retires its preparation. State reads
+// stay outside it: no state lock is taken while holding the fence.
+func claimGitWrite(projectRoot string, fn func() error) error {
+	return withRepositoryWriteAdmission(projectRoot, claimTaskOperation, func(*models.State) error { return fn() })
+}
+
+func (ctx *claimContext) gitWrite(fn func() error) error {
+	return claimGitWrite(ctx.projectRoot, fn)
 }
 
 type claimStrategy interface {
@@ -101,6 +114,7 @@ func (freshClaimStrategy) handleWorktree(
 		return result, err
 	}
 	if err := handleReadyClaimWorktree(
+		ctx.projectRoot,
 		bb,
 		gitWrapper,
 		ctx.taskID,
@@ -277,7 +291,10 @@ func anchorPreservedBaseOnIntegration(bb *db.Blackboard, gitWrapper *git.Git, ct
 	}
 	// HEAD == recorded base and the clean worktree has no task commits.
 	// Reset only this task branch; rebasing would replay removed integration.
-	if err := git.New(ctx.worktreeDir).ResetHard(ctx.baseCommit); err != nil {
+	if err := ctx.gitWrite(func() error { return git.New(ctx.worktreeDir).ResetHard(ctx.baseCommit) }); err != nil {
+		if stderrors.Is(err, ErrSystemHalted) {
+			return "", err
+		}
 		return "", blockPreservedClaimBase(bb, ctx, fmt.Sprintf("could not move zero-work preserved branch to captured integration %s: %v", ctx.baseCommit, err))
 	}
 	return ctx.baseCommit, nil
@@ -294,7 +311,18 @@ func rebasePreservedOntoIntegration(bb *db.Blackboard, gitWrapper *git.Git, ctx 
 	if targetAncestor {
 		return head, nil
 	}
-	if err := gitWrapper.RebaseOnto(ctx.worktreeDir, ctx.baseCommit); err != nil {
+	// One hold covers the rebase and its abort; the recovery block is a state
+	// write, recorded after the hold.
+	var rebaseErr, abortErr error
+	if err := ctx.gitWrite(func() error {
+		if rebaseErr = gitWrapper.RebaseOnto(ctx.worktreeDir, ctx.baseCommit); rebaseErr != nil {
+			abortErr = gitWrapper.AbortRebase(ctx.worktreeDir)
+		}
+		return nil
+	}); err != nil {
+		return "", err
+	}
+	if err := rebaseErr; err != nil {
 		kind := preservedClaimRetryRebase
 		reason := fmt.Sprintf("preserved worktree rebase failed onto %s: %v", ctx.baseCommit, err)
 		var conflict *git.RebaseConflictError
@@ -302,7 +330,7 @@ func rebasePreservedOntoIntegration(bb *db.Blackboard, gitWrapper *git.Git, ctx 
 			kind = preservedClaimResolveConflict
 			reason = fmt.Sprintf("preserved worktree rebase conflict onto %s: %v", ctx.baseCommit, err)
 		}
-		if abortErr := gitWrapper.AbortRebase(ctx.worktreeDir); abortErr != nil {
+		if abortErr != nil {
 			reason = fmt.Sprintf("%s; abort failed: %v", reason, abortErr)
 		}
 		if markErr := markPreservedInitialClaimRecovery(bb, ctx, kind, reason, err.Error()); markErr != nil {
@@ -345,7 +373,15 @@ func adoptPreservedWIP(bb *db.Blackboard, gitWrapper *git.Git, ctx *claimContext
 		return block(fmt.Sprintf("preserved worktree is dirty with an interrupted %s: %s", operation, dirt))
 	}
 	message := fmt.Sprintf("WIP: adopt uncommitted work preserved in task worktree — auto-committed at claim, hooks skipped\n\nTask: %s\nClaimed by: %s\n", ctx.taskID, ctx.agentID)
-	sha, _, err := gitWrapper.CommitAllWIP(ctx.worktreeDir, message)
+	var sha string
+	err = ctx.gitWrite(func() error {
+		var commitErr error
+		sha, _, commitErr = gitWrapper.CommitAllWIP(ctx.worktreeDir, message)
+		return commitErr
+	})
+	if stderrors.Is(err, ErrSystemHalted) {
+		return err
+	}
 	if err != nil {
 		return block(fmt.Sprintf("preserved worktree is dirty and adopting it failed: %s: %v", dirt, err))
 	}
@@ -564,14 +600,23 @@ func rebaseRejectedWorktree(gitWrapper *git.Git, ctx *claimContext) error {
 		return nil
 	}
 
-	rebaseErr := gitWrapper.RebaseOnto(ctx.worktreeDir, target)
+	// One hold covers the rebase and the restore of a failed one.
+	var rebaseErr, restoreErr error
+	if err := ctx.gitWrite(func() error {
+		if rebaseErr = gitWrapper.RebaseOnto(ctx.worktreeDir, target); rebaseErr != nil {
+			restoreErr = restoreRejectedWorktreeAfterRebase(gitWrapper, ctx, head)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
 	if rebaseErr == nil {
 		ctx.rebaseOldHead = head
 		ctx.baseCommit = target
 		return nil
 	}
-	if err := restoreRejectedWorktreeAfterRebase(gitWrapper, ctx, head); err != nil {
-		return err
+	if restoreErr != nil {
+		return restoreErr
 	}
 	var conflict *git.RebaseConflictError
 	if stderrors.As(rebaseErr, &conflict) {

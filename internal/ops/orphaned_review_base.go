@@ -34,13 +34,15 @@ const (
 	preparedByExtraKey       = "prepared_by"
 )
 
-// Test hooks. orphanHealAfterRebaseTestHook returning true simulates a
+// Test hooks. orphanHealBeforeRebaseTestHook runs between the reservation and
+// the rebase. orphanHealAfterRebaseTestHook returning true simulates a
 // process that ends as soon as its rebase returns: no restore, no retirement.
 // orphanHealPublishTestHook wraps the publication transaction.
 var (
-	orphanHealAfterRebaseTestHook func() bool
-	orphanHealPublishTestHook     func(bb *db.Blackboard, publish func() error) error
-	errOrphanHealAbandonedForTest = stderrors.New("orphaned-base heal abandoned by test hook")
+	orphanHealBeforeRebaseTestHook func()
+	orphanHealAfterRebaseTestHook  func() bool
+	orphanHealPublishTestHook      func(bb *db.Blackboard, publish func() error) error
+	errOrphanHealAbandonedForTest  = stderrors.New("orphaned-base heal abandoned by test hook")
 )
 
 // orphanedBaseHealCauseLimit bounds the failure cause quoted in the diagnostic
@@ -318,13 +320,34 @@ func (h *orphanHeal) fresh(task *models.Task, settled *models.LifecyclePreparati
 	if err != nil {
 		return OrphanedBaseHealNotApplicable, err
 	}
-	rebaseErr := h.g.RebaseOntoUpstream(h.wtPath, target, base)
-	if orphanHealAfterRebaseTestHook != nil && orphanHealAfterRebaseTestHook() {
+	if orphanHealBeforeRebaseTestHook != nil {
+		orphanHealBeforeRebaseTestHook()
+	}
+	// One hold covers the rebase and the restore of a failed one. A halt
+	// refuses both and keeps the preparation; the next invocation settles it
+	// from Git, which still shows the submitted HEAD.
+	var rebaseErr, restoreErr error
+	abandoned := false
+	if err := h.gitWrite(func() error {
+		rebaseErr = h.g.RebaseOntoUpstream(h.wtPath, target, base)
+		if orphanHealAfterRebaseTestHook != nil && orphanHealAfterRebaseTestHook() {
+			abandoned = true
+		} else if rebaseErr != nil {
+			restoreErr = h.restore(oldHead)
+		}
+		return nil
+	}); err != nil {
+		return OrphanedBaseHealNotApplicable, err
+	}
+	if abandoned {
 		return OrphanedBaseHealNotApplicable, errOrphanHealAbandonedForTest
 	}
 	if rebaseErr != nil {
+		if restoreErr != nil {
+			return OrphanedBaseHealNotApplicable, restoreErr
+		}
 		var conflict *git.RebaseConflictError
-		return h.fail(task, request, oldHead, stderrors.As(rebaseErr, &conflict), "rebase onto integration conflicts", rebaseErr)
+		return h.failRestored(task, request, stderrors.As(rebaseErr, &conflict), "rebase onto integration conflicts", rebaseErr)
 	}
 	newHead, err := h.g.GetWorktreeHEAD(task.ID)
 	if err != nil {
@@ -576,14 +599,26 @@ func (h *orphanHeal) published(target, newHead string) bool {
 	return task != nil && optionalValue(task.ReviewCommit) == newHead && optionalValue(task.BaseCommit) == target
 }
 
-// fail undoes this invocation's Git effect, then either routes a deterministic
-// refusal to integration recovery under the same preparation or retires the
-// preparation for a transient error. A failed restore keeps the preparation:
-// the effect is uncertain.
+// gitWrite runs one of the heal's Git writes under the halt fence (ADR-0173
+// decision 7); a halt refuses it with a SystemHaltedError before it starts.
+func (h *orphanHeal) gitWrite(fn func() error) error {
+	return withRepositoryWriteAdmission(h.in.ProjectRoot, healOrphanedReviewBaseOperation, func(*models.State) error { return fn() })
+}
+
+// fail undoes this invocation's Git effect under the halt fence, then hands
+// over to failRestored. A failed or refused restore keeps the preparation: the
+// effect is uncertain, and the next invocation settles it from Git.
 func (h *orphanHeal) fail(observed *models.Task, request LifecycleRequest, oldHead string, deterministic bool, reason string, cause error) (OrphanedBaseHealOutcome, error) {
-	if err := h.restore(oldHead); err != nil {
+	if err := h.gitWrite(func() error { return h.restore(oldHead) }); err != nil {
 		return OrphanedBaseHealNotApplicable, err
 	}
+	return h.failRestored(observed, request, deterministic, reason, cause)
+}
+
+// failRestored, once the Git effect is undone, either routes a deterministic
+// refusal to integration recovery under the same preparation or retires the
+// preparation for a transient error.
+func (h *orphanHeal) failRestored(observed *models.Task, request LifecycleRequest, deterministic bool, reason string, cause error) (OrphanedBaseHealOutcome, error) {
 	if deterministic {
 		if cause != nil {
 			reason = fmt.Sprintf("%s: %s", reason, truncateForDiagnostics(cause.Error(), orphanedBaseHealCauseLimit))

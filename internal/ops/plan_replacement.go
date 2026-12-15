@@ -12,7 +12,6 @@ import (
 
 	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/db"
-	"github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/pipeline"
 	"github.com/liza-mas/liza/internal/secretmask"
@@ -441,20 +440,19 @@ func rolePairOf(task *models.Task) string {
 }
 
 // cleanupRetiredOriginals removes retired originals' worktree directories and
-// releases predecessor branches after the state commit, like supersede-task.
-// Failures are warnings: the retirement is already durable.
+// releases predecessor branches after the state commit, like supersede-task,
+// under the halt fence (a halt retains them). Failures are warnings: the
+// retirement is already durable.
 func cleanupRetiredOriginals(bb *db.Blackboard, projectRoot string, results []ProceedResult) []string {
-	var warnings []string
-	gw := git.New(projectRoot)
+	var effects []repositoryEffect
 	for _, result := range results {
 		for _, id := range result.retiredWorktrees {
-			if err := gw.RemoveWorktreeDir(id); err != nil {
-				warnings = append(warnings, fmt.Sprintf("failed to remove worktree directory of retired %s: %v", id, err))
-			}
+			effects = append(effects, repositoryEffect{TaskID: id, Kind: repositoryEffectWorktreeDir})
 		}
 		for _, id := range result.RetiredTaskIDs {
-			warnings = append(warnings, cleanupPredecessorBranches(bb, gw, id)...)
+			effects = append(effects, repositoryEffect{TaskID: id, Kind: repositoryEffectPredecessorBranches})
 		}
 	}
+	_, warnings := runRepositoryEffects(bb, projectRoot, effects)
 	return warnings
 }

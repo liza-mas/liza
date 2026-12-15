@@ -34,7 +34,9 @@ type execResult struct {
 
 // run runs one process. With admit, the halt/stop check and start happen
 // under the shared work-admission lock against a lock-free state snapshot;
-// waiting happens outside it. Without admit, it starts unchecked by halt or
+// a validation command waits outside it (D-158), while an admitted Git step
+// runs inside a hold that lasts through its wait (holdGitAdmission). Without
+// admit, it starts unchecked by halt or
 // stop: only for a read that finishes a step already started, because a halt
 // starts no new work but lets running work finish (D-158). Either way the
 // runner's fence is checked atomically with the start (startUnlessFenced).
@@ -73,13 +75,18 @@ func (r *deferredValidationRunner) run(ctx context.Context, timeout time.Duratio
 	cmd.ExtraFiles = append(cmd.ExtraFiles, extra...)
 	configProcessGroupKill(cmd)
 	cmd.WaitDelay = deferredValidationWaitDelay
-	if admit {
+	if admit && gitAdmissionHeld(ctx) {
+		// The enclosing hold lasts past Wait, but pause may commit while a
+		// command is running. Recheck before every next start, including each
+		// setup retry and the Git commands around it.
+		if admitErr := r.admitted(); admitErr != nil {
+			err = admitErr
+		} else {
+			err = r.startUnlessFenced(cmd, true)
+		}
+	} else if admit {
 		err = WithWorkAdmissionSharedLock(ctx, r.root, deferredValidationOperation, func() error {
-			state, readErr := r.bb.ReadSnapshot()
-			if readErr != nil {
-				return fmt.Errorf("%w: cannot read state: %w", errDeferredValidationHalted, readErr)
-			}
-			if admitErr := deferredValidationAdmitted(state); admitErr != nil {
+			if admitErr := r.admitted(); admitErr != nil {
 				return admitErr
 			}
 			return r.startUnlessFenced(cmd, true)
@@ -116,8 +123,51 @@ func (r *deferredValidationRunner) run(ctx context.Context, timeout time.Duratio
 	return result
 }
 
+// admitted checks the halt and stop modes against a lock-free snapshot.
+func (r *deferredValidationRunner) admitted() error {
+	state, err := r.bb.ReadSnapshot()
+	if err != nil {
+		return fmt.Errorf("%w: cannot read state: %w", errDeferredValidationHalted, err)
+	}
+	return deferredValidationAdmitted(state)
+}
+
+// gitAdmissionHeldKey marks a context running inside holdGitAdmission.
+type gitAdmissionHeldKey struct{}
+
+func gitAdmissionHeld(ctx context.Context) bool {
+	return ctx.Value(gitAdmissionHeldKey{}) != nil
+}
+
+// holdGitAdmission runs fn holding the work-admission lock shared from one
+// halt and stop check through fn's last Git effect, so a halt's barrier waits
+// for the lane's Git writes (ADR-0173 decision 7). Nested steps recheck mode
+// and stop state before each subprocess while sharing this hold for Git effects.
+// If admission is refused, fn does not run and the result is a halt.
+func (r *deferredValidationRunner) holdGitAdmission(ctx context.Context, fn func(context.Context) execResult) execResult {
+	if gitAdmissionHeld(ctx) {
+		return fn(ctx)
+	}
+	var res execResult
+	err := WithWorkAdmissionSharedLock(ctx, r.root, deferredValidationOperation, func() error {
+		if err := r.admitted(); err != nil {
+			return err
+		}
+		res = fn(context.WithValue(ctx, gitAdmissionHeldKey{}, true))
+		return nil
+	})
+	if err != nil {
+		kill := r.killContext()
+		halted := errors.Is(err, errDeferredValidationHalted) || (kill != nil && kill.Err() != nil)
+		return execResult{exitCode: acceptanceExitUnknown, err: err, halted: halted}
+	}
+	return res
+}
+
 func (r *deferredValidationRunner) git(ctx context.Context, dir string, args ...string) execResult {
-	return r.gitRun(ctx, true, dir, args...)
+	return r.holdGitAdmission(ctx, func(ctx context.Context) execResult {
+		return r.gitRun(ctx, true, dir, args...)
+	})
 }
 
 // finishingGit is git for a read that finishes a step already started; a
@@ -192,24 +242,27 @@ func (r *deferredValidationRunner) resetLanes(ctx context.Context, commit string
 	return worktrees, execResult{}
 }
 
-// removeWorktree removes a lane worktree if it exists.
+// removeWorktree removes a lane worktree if it exists. The removal and its
+// fallback share one admission hold.
 func (r *deferredValidationRunner) removeWorktree(ctx context.Context, worktree string) execResult {
 	if _, err := os.Stat(worktree); err != nil {
 		return execResult{}
 	}
-	res := r.git(ctx, r.root, "worktree", "remove", "--force", worktree)
-	if res.err == nil {
-		return res
-	}
-	// A halt may mean a descendant still uses the directory.
-	if res.halted {
-		return res
-	}
-	if removeErr := os.RemoveAll(worktree); removeErr != nil {
-		return res
-	}
-	_ = r.git(ctx, r.root, "worktree", "prune")
-	return execResult{}
+	return r.holdGitAdmission(ctx, func(ctx context.Context) execResult {
+		res := r.git(ctx, r.root, "worktree", "remove", "--force", worktree)
+		if res.err == nil {
+			return res
+		}
+		// A halt may mean a descendant still uses the directory.
+		if res.halted {
+			return res
+		}
+		if removeErr := os.RemoveAll(worktree); removeErr != nil {
+			return res
+		}
+		_ = r.git(ctx, r.root, "worktree", "prune")
+		return execResult{}
+	})
 }
 
 // deferredValidationSetupAttempts bounds how often a lane runs a failing
@@ -234,7 +287,16 @@ func (r *deferredValidationRunner) prepareProbe(ctx context.Context, state *mode
 // command. A failed setup is logged and retried once from a tree restored
 // again, so nothing the failed attempt wrote reaches the next.
 func (r *deferredValidationRunner) restoreAndSetUp(ctx context.Context, state *models.State, worktree, rev string) execResult {
+	return r.holdGitAdmission(ctx, func(ctx context.Context) execResult {
+		return r.restoreAndSetUpAdmitted(ctx, state, worktree, rev)
+	})
+}
+
+func (r *deferredValidationRunner) restoreAndSetUpAdmitted(ctx context.Context, state *models.State, worktree, rev string) execResult {
 	for attempt := 1; ; attempt++ {
+		if err := r.admitted(); err != nil {
+			return execResult{exitCode: acceptanceExitUnknown, err: err, halted: true}
+		}
 		if res := r.git(ctx, worktree, "checkout", "--force", "--detach", rev); res.err != nil {
 			return res
 		}
@@ -242,6 +304,9 @@ func (r *deferredValidationRunner) restoreAndSetUp(ctx context.Context, state *m
 			return res
 		}
 		if state.Config.CopyWorktreeEnvFiles {
+			if err := r.admitted(); err != nil {
+				return execResult{exitCode: acceptanceExitUnknown, err: err, halted: true}
+			}
 			ProvisionWorktreeEnvFiles(r.root, worktree)
 		}
 		setup := state.Config.PostWorktreeCmd

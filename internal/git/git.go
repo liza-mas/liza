@@ -122,6 +122,18 @@ func (g *Git) DeleteBranch(branch string) error {
 	return err
 }
 
+// DeleteBranchIfMatches removes a branch only while it still points at the
+// commit observed by the caller. update-ref performs the comparison and
+// deletion atomically; checked-out branches are refused before the update.
+func (g *Git) DeleteBranchIfMatches(branch, expectedOID string) error {
+	if g.branchCheckedOut(branch) {
+		return fmt.Errorf("branch %s is checked out in a worktree", branch)
+	}
+	ref := "refs/heads/" + branch
+	_, err := g.exec("update-ref", "-d", ref, expectedOID)
+	return err
+}
+
 // branchHasConfig reports whether branch has a config section; an
 // unreadable config counts as having one, so the caller keeps `branch -D`.
 func (g *Git) branchHasConfig(branch string) bool {

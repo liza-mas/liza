@@ -212,6 +212,9 @@ func completeClaimTaskAfterValidation(op *claimOperation) (result *ClaimResult, 
 
 	prepared, err := op.prepareWorktree()
 	if err != nil {
+		if stderrors.Is(err, ErrSystemHalted) {
+			op.cleanupFailedClaim(prepared.phase.created)
+		}
 		return nil, err
 	}
 	assignment := op.newAssignment(acceptance, prepared.preflight)

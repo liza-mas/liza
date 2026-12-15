@@ -239,9 +239,11 @@ merge. Turns already running, and merges already prepared, finish; agents
 then wait at their next check, still sending heartbeats. A claim whose
 provider had not started yet is released and claimed again after resume.
 
-The command returns once every provider start admitted before the pause has
-happened. If one does not finish in time it reports an error, with the
-system still PAUSED; run pause again to wait for it.
+Before returning, pause waits for provider starts admitted before the pause
+and repository effects admitted before the halt to finish. If either does not
+finish in time it reports an error, with the system still PAUSED; run pause
+again to wait for them. Cleanup that cannot safely run while paused is
+retained and resumes after the system is resumed.
 
 This is useful for:
 - Making manual adjustments to state.yaml
