@@ -61,7 +61,7 @@ Appropriate for: new system reviews, periodic health checks, major refactoring d
 
 **Default output:** REVIEW_FILE (if not specified and doesn't exist yet).
 
-**Time Budget:** Discovery (Phase 1) should be at least as thorough as Analysis + Recommendations combined. Most missed findings come from rushed discovery — especially the Coverage Checkpoint. If you're tempted to skip ahead, you're probably under-investing in discovery.
+Complete Phase 1 Discovery and resolve gaps identified at the Coverage Checkpoint before analysis.
 
 ## Code Review Supplement
 
@@ -126,8 +126,6 @@ Your pass is N+1. Your lens continues the rotation from previous lens (see Lens 
 
 **Output:** Updated review document, not a separate file.
 
-**Time Budget:** Independent Analysis (step 1) should be at least as thorough as the merge + verification steps combined. Don't rush it to get to the merge. The value of enrichment comes from fresh eyes — if you read the existing review first, you're just proofreading.
-
 ### Lens Rotation
 
 Each enrichment pass uses a different primary lens to shift attention. **Continue from the previous pass's lens** — read the header to determine where you are in the rotation.
@@ -152,7 +150,7 @@ Complexity → Boundaries → Coverage → Duplication → Coupling → (wrap to
 
 Example: Previous was "Boundaries lens" → Your lens is Coverage
 
-**How to apply:** During Phase 1 Discovery, start with your primary lens. Spend ~40% of discovery time on it before moving to the next. The leading lens gets deepest attention while context is fresh; later lenses get lighter coverage.
+**How to apply:** In Phase 1 Discovery, examine the primary lens in depth first, then cover the other lenses.
 
 **Complexity lens — systematic god script scan:**
 When Complexity is your primary lens, START with a systematic LOC scan before any exploration:
@@ -272,7 +270,7 @@ Do NOT proceed with enrichment without explicit user choice. The prompt exists b
 **Mode:** Adversarial (after pass N)
 ```
 
-**Time Budget:** Spend 60% on steps 1-3 (before reading existing review). The value comes from the different exploration path.
+Record observations from steps 1–3 before comparing them with the existing review in step 4.
 
 **Success metric:** Finding at least one issue not in the existing review. If you find nothing new, document what you searched and why — that's still valuable signal that the review is comprehensive.
 
@@ -360,8 +358,6 @@ application/ (volatile)
 Annotate stability (stable/volatile) and data flow direction.
 
 ## 1.4 Coverage Checkpoint
-
-**Time Budget:** This checkpoint should take ~20% of Phase 1 time. Rushed checkpoints are the #1 source of missed findings.
 
 Before moving to analysis, deliberately answer each question:
 

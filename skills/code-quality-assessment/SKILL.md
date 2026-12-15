@@ -56,7 +56,7 @@ Metrics Collection → Subsystem Analysis → Synthesis → Recommendations
 
 Use complete process: Phase 1 → Phase 2 → Phase 3 → Phase 4.
 
-**Time Budget:** Phase 1 (Metrics) ~30% of effort. Phase 2 (Subsystem Analysis) ~40%. Phases 3+4 (Synthesis + Recommendations) ~30%. Most missed findings come from rushed metrics collection — especially the File Size Distribution scan. If you're tempted to skip ahead, you're under-investing in discovery.
+Complete Phase 1 metrics, including the File Size Distribution scan, before analyzing subsystems.
 
 **Pairing checkpoint:** After Phase 1, present the Metrics Dashboard and identified subsystems before proceeding to Phase 2. This catches scope gaps early (missed languages, wrong LOC counts, missing subsystems).
 
@@ -117,8 +117,6 @@ Your pass is N+1. Your lens continues the rotation from the previous lens.
    - Severity adjustments where warranted
    - Updated date and metrics in header
 
-**Time Budget:** Independent Analysis (step 1) should be at least as thorough as merge + verification combined.
-
 ### Lens Rotation
 
 Each enrichment pass uses a different primary lens. Continue from the previous pass's lens.
@@ -135,7 +133,7 @@ Complexity → Dependencies → CI/Build → Test Coverage → Documentation →
 
 The first 3 passes cover the highest-value lenses (Complexity, Dependencies, CI/Build) as primary.
 
-**How to apply:** During Phase 1+2, start with your primary lens. Spend ~40% of discovery time on it before broadening. The leading lens gets deepest attention while context is fresh.
+**How to apply:** In Phases 1 and 2, examine the primary lens in depth first, then broaden to the other lenses.
 
 **Complexity lens — systematic scan:**
 When Complexity is your primary lens:
