@@ -104,6 +104,9 @@ FIRST ACTIONS:
 4. Execute your role's protocol
 
 === ASSIGNED CODE PLANNING TASK ===
+Use the supplied technical spec or other assigned source for structural decisions.
+If the assigned sources leave a required structural decision unresolved, use liza mark-blocked and name the decision and its owner.
+Follow ~/.liza/skills/shared/references/reference-first-authoring.md for code plans.
 TASK ID: task
 WORKTREE: <ROOT>/project
 ITERATION: 2
@@ -360,9 +363,6 @@ file and output[] entries only.
    j. Git readiness: stage the intended files, create the submission commit, verify `git -C <ROOT>/project status --short` is clean, then capture the full submission SHA as directed in TOOLS.
    k. Submission proof: `liza submit-for-review` is not optional bookkeeping. It must actually run successfully after step j; do not treat plan/output artifacts alone as submission.
 7. Submit using liza submit-for-review --json only after all checks in step 6 pass, using the captured full SHA. Preview the gate: `liza check-submission task` runs the checks submission applies, on your committed HEAD, changing no state (exit 0 pass, 5 refused, 6 incomplete: never a pass). It runs the canonical commands too, so weigh its cost.
-
-=== SKILLS AFFINITY ===
-- software-architecture-review
 
 === CLI FAILURE RECOVERY ===
 After repeated CLI failure, stop retrying and preserve the exact failing command and observed error.

@@ -423,12 +423,13 @@ Skills encode methodology — not instructions, but structured protocols agents 
 
 | Skill | Purpose |
 |-------|---------|
-| **code-review** | Structured review: P0 (security), P1 (correctness), P2 (data integrity), P3 (quality) |
+| **code-review** | Structured review: P0 (security), P1 (correctness), P2 (data integrity), P3 (architecture and operability) |
 | **testing** | Test protocol: coverage strategy, edge cases, TDD enforcement |
 | **debugging** | Structured RCA before attempting fixes — no "quick tries" |
 | **white-box-red-testing** | Adversarial testing: find bugs by writing tests that should pass but don't |
 | **black-box-red-testing** | External adversarial testing without code access |
-| **software-architecture-review** | Structural concerns, dependency analysis, coupling evaluation |
+| **architecture-planning** | Architecture tasks (Multi-Agent or Pairing) and inline structural decisions (Pairing only) |
+| **software-architecture-review** | Repository-wide assessment of existing architecture |
 | **clean-code** | Language-specific style enforcement |
 | **code-quality-assessment** | Complexity metrics, maintainability scoring, refactoring recommendations |
 | **systemic-thinking** | Systemic coherence and risk analysis |
@@ -448,8 +449,8 @@ Skills encode methodology — not instructions, but structured protocols agents 
 | **fix-history-analysis** | Read-only analysis of fix history: structural weaknesses (full) or a period's prevention-record review (light) |
 
 Skills are composable — agents aren't locked to their role's skills.
-A coder hitting a bug loads the debugging skill. A reviewer with structural concerns
-loads the architecture review skill.
+A coder investigating a bug loads the debugging skill. Code reviewers assess
+the architecture and operability of the change under P3 of the code-review skill.
 
 ### Circuit Breaker
 

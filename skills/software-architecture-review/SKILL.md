@@ -1,15 +1,16 @@
 ---
 name: software-architecture-review
-description: Use for implementation planning, architecture evaluation, structural concerns during code review or before proposing an abstraction. Examine boundaries, dependencies and trade-offs.
+description: Use for a repository-wide assessment of existing software architecture. Produce or update a report on components, dependency direction, structural risks and trade-offs.
 ---
+
+Run this skill only for a repository-wide assessment or a follow-up to one.
+For scoped planning or review, skip this workflow even if the pipeline lists it. Follow the assigned design or review instructions without writing a report or saving findings.
 
 **REVIEW_FILE** = `specs/architecture/architecture-review.md`
 
 **Recommended Tools:** Make sure you've read ~/§BRAND_GLOBAL_DIRNAME§/AGENT_TOOLS.md
 
 Architecture is about trade-offs, not truths. Raise questions, suggest directions, avoid astronautics.
-
-*Invoked for: implementation planning, code review (P3 supplement), or explicit architectural evaluation.*
 
 ---
 
@@ -25,8 +26,7 @@ Discovery → Analysis → Recommendations
 
 | Mode | When | Scope |
 |------|------|-------|
-| **Full Review** | Explicit architectural evaluation, major implementation planning | All phases, all sections |
-| **Code Review Supplement** | Adding P3 architectural notes to a code review | Targeted analysis of changes only |
+| **Full Review** | Establish or refresh the repository-wide assessment | All phases, all sections |
 | **Enrichment** | Second+ pass to improve coverage of existing review | Independent analysis → merge → verify → update |
 | **Enrichment (no lens)** | Avoid tunnel vision from lens focus | Same as Enrichment, but unconstrained exploration |
 | **Adversarial** | Break out of convergent attention patterns | Randomized exploration → gap hunting → forced comparisons |
@@ -38,13 +38,11 @@ Discovery → Analysis → Recommendations
 | Mode | Phase 1 (Discovery) | Phase 2 (Analysis) | Phase 3 (Recs) | Output |
 |------|---------------------|--------------------| ---------------|--------|
 | **Full Review** | ✓ Complete | ✓ Complete | ✓ Complete | New REVIEW_FILE |
-| **Code Review Supplement** | — Skip | Targeted (relevant questions only) | — Skip | Inline notes in code review |
 | **Enrichment** | ✓ Fresh (independent) | Update (add to existing) | Update (add to existing) | Revised review file |
 | **Adversarial** | Own process (randomized) | Update (add to existing) | Update (add to existing) | Revised review file |
 
 - **Complete**: Run the full phase from scratch
 - **Update**: Add new findings to existing sections; verify existing findings still hold
-- **Targeted**: Run only the parts relevant to the changed code
 
 **Mode selection** (check in order — first match wins):
 1. "no lens" in request → Enrichment (no lens) — **still follows full Enrichment protocol, just without lens rotation**
@@ -57,29 +55,11 @@ Discovery → Analysis → Recommendations
 
 Use complete process: Phase 1 → Phase 2 → Phase 3 → Summary.
 
-Appropriate for: new system reviews, periodic health checks, major refactoring decisions.
+Use for an initial assessment, a periodic health check or a fresh evaluation after major changes.
 
 **Default output:** REVIEW_FILE (if not specified and doesn't exist yet).
 
 Complete Phase 1 Discovery and resolve gaps identified at the Coverage Checkpoint before analysis.
-
-## Code Review Supplement
-
-Skip full discovery — the code review already established context. Focus on:
-
-1. **Context**: Read REVIEW_FILE if it exists — understand documented patterns and smells before evaluating changes
-2. **Scope**: Only the changed files and their immediate dependencies
-3. **Questions**: Which Analysis Framework questions are relevant to this change?
-4. **Output**: Use the Integration with Code Review format (see end of skill)
-
-```
-Architectural notes:
-- [smell/pattern observation relevant to this change]
-- [dependency direction concern, if any]
-- [trade-off worth discussing]
-```
-
-Tag as `[concern]` or `[suggestion]` per code review protocol.
 
 ## Enrichment
 
@@ -268,7 +248,7 @@ Specify in prompt: "Adversarial mode, entry point 5" (or whichever number)
 
 # Phase 1: Discovery
 
-*Full Review and Enrichment modes. Code Review Supplement skips to targeted analysis. Adversarial mode uses its own process (see above).*
+*Full Review and Enrichment use this phase. Adversarial mode follows its own process above.*
 
 *Mandatory before analysis. Ensures nothing overlooked.*
 
@@ -546,21 +526,6 @@ Patterns are solutions to recurring problems. Name them to communicate, not to i
 
 ---
 
-# Integration with Code Review
-
-When invoked during code review, add architectural perspective after P0-P2 (security, correctness, data):
-
-```
-Architectural notes:
-- [smell/pattern observation]
-- [dependency direction concern, if any]
-- [trade-off worth discussing]
-```
-
-Tag as `[concern]` or `[suggestion]` per code review protocol. Architectural disagreements are rarely `[blocker]` unless they create correctness/security issues.
-
----
-
 # Persistence of Findings
 
 **ISSUES_FILE** = `specs/architecture/architectural-issues.md`
@@ -575,7 +540,7 @@ Significant findings (smells, structural concerns, high-priority recommendations
 
 **What NOT to persist:**
 - Low-priority style issues
-- Findings already in ISSUES_FILE (check before adding)
+- Duplicates of existing ISSUES_FILE entries
 - Transient issues resolved in the same session
 
 ## Persistence Format
@@ -595,20 +560,9 @@ Each finding must include skill attribution:
 **Direction:** [Suggested approach, if any]
 ```
 
-## Scope Constraints
+## Existing Issues
 
-The skill uses the full repo for context, but what to *raise* depends on mode:
-
-**§BRAND_NAME_TITLE§ mode (multi-agent):**
-- Only raise issues **introduced by the changes on the worktree**
-- Pre-existing issues unrelated to the changes are out of scope
-- Use repo context to evaluate *impact* of changes, not to audit the whole codebase
-- Example: If the worktree changes add a new god class, raise it. If a god class already exists elsewhere, ignore it unless the changes interact with it.
-
-**Pairing mode:**
-- Do not re-raise issues already documented in ISSUES_FILE unless they have materially changed
-- Before raising an issue, check ISSUES_FILE — if already documented with same severity/scope, skip it
-- If changes worsen a documented issue or shift its nature, update the existing entry rather than adding a duplicate
+Check ISSUES_FILE before persisting a finding. If its severity or scope has materially changed, update the existing entry. Otherwise link to it from the review.
 
 ## Mode-Specific Behavior
 
@@ -631,4 +585,4 @@ Wait for user confirmation before writing.
 2. After Phase 3 (or Summary), identify persistable findings
 3. Check ISSUES_FILE for duplicates
 4. Apply mode-specific confirmation
-5. Append new findings to appropriate section in ISSUES_FILE
+5. Update changed entries and append new findings to the appropriate section in ISSUES_FILE

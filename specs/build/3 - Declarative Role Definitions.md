@@ -151,7 +151,6 @@ pipeline:
       skills:
         - code-review
         - systemic-thinking
-        - software-architecture-review
       mandatory-docs: []
 
     orchestrator:

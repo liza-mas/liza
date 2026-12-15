@@ -104,6 +104,9 @@ FIRST ACTIONS:
 4. Execute your role's protocol
 
 === ASSIGNED CODE PLANNING TASK ===
+Use the supplied technical spec or other assigned source for structural decisions.
+If the assigned sources leave a required structural decision unresolved, use liza mark-blocked and name the decision and its owner.
+Follow ~/.liza/skills/shared/references/reference-first-authoring.md for code plans.
 TASK ID: task
 WORKTREE: <ROOT>/project
 ITERATION: 1
@@ -203,9 +206,6 @@ A terminal/stop outcome or exhausted retry policy ends waiting. Never duplicate 
   liza mark-blocked task --agent-id code-planner-1 --reason "<what is blocking>" --questions "<q1>" --questions "<q2>" [--human-action "<decision only a human can make>"] --json
   If a command failure is the blocker, `--reason` MUST include the exact failing command and stderr/error text. Do NOT infer root cause without a captured failure.
   For dependency-graph repair, pass a command-free `apply-dependency-repair` JSON request through --repair-request-file; do not encode dependency repairs as command sequences. Use individual --repair-* fields only for other repairs.
-
-=== SKILLS AFFINITY ===
-- software-architecture-review
 
 === CLI FAILURE RECOVERY ===
 After repeated CLI failure, stop retrying and preserve the exact failing command and observed error.

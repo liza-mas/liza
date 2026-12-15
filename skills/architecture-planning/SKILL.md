@@ -1,7 +1,11 @@
 ---
 name: architecture-planning
-description: Define component boundaries, interfaces, and structural decisions for a change
+description: Use for architecture tasks and inline design in Pairing to define component boundaries, interfaces and data flow for a change.
 ---
+
+# Scope
+
+The architect follows the full workflow. For inline design in Pairing, use Survey and Design within the assigned scope and requested output format. Code planners consume the approved design and refer missing decisions to their owner.
 
 # Objective
 
@@ -32,7 +36,7 @@ implementation steps.
 
 - Orchestrator creates an architecture task (§BRAND_NAME_TITLE§ mode)
 - User asks to plan architecture for a feature or change (Pairing mode)
-- Implementation planning requires structural decisions before code-planning
+- Inline implementation planning in Pairing requires structural decisions
 
 # Inputs
 
@@ -83,9 +87,7 @@ Map the existing architecture before proposing changes.
 3. Note existing components affected by this change
 4. Read the project's decision record where it keeps one — prior decisions bind unless deliberately revisited
 
-Do not over-explore. Enough understanding for sound structural decisions, not a full architecture
-review. For deeper analysis of a specific area, use `software-architecture-review` in
-Code Review Supplement mode.
+Stop the survey once the affected boundaries and constraints are clear.
 
 ## 3. Design
 
@@ -207,7 +209,7 @@ Fix issues before submitting.
 
 | Skill | Relationship |
 |-------|-------------|
-| **software-architecture-review** | Complementary. This skill *defines*; that skill *evaluates*. |
+| **software-architecture-review** | Evaluates the existing architecture across the repository. |
 | **detailed-spec-writing** | Upstream. Goal spec is the primary input. |
 | **systemic-thinking** | Used by Architecture Reviewer to evaluate the plan. |
 

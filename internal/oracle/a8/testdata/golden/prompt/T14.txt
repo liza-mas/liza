@@ -296,7 +296,6 @@ The CLI command IS the deliverable. Analysis without command execution = nothing
 
 === SKILLS AFFINITY ===
 - spec-review
-- software-architecture-review
 - systemic-thinking
 
 === CLI FAILURE RECOVERY ===

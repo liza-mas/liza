@@ -25,6 +25,8 @@ Chose **Option 1**: a self-contained integration sub-pipeline that scans the ful
 | `integration-analyst` | doer | Scans full branch diff, produces mechanical integration findings as `output[]` task definitions | code-review, clean-code |
 | `integration-reviewer` | reviewer | Validates fix-task definitions, enriches with systemic concerns | systemic-thinking, software-architecture-review |
 
+**Amendment (2026-12-15).** The default integration reviewer now uses only `systemic-thinking`. Repository-wide assessment is a separate task.
+
 **Pipeline structure:**
 
 ```yaml

@@ -34,6 +34,8 @@ Path 2 (detailed-spec):     1 x goal         ───────────�
 | `architect` | doer | Defines component boundaries, interfaces, structural decisions. Output: coding plan task definitions. | software-architecture-review |
 | `architecture-reviewer` | reviewer | Reviews architectural coherence, interface contracts, structural soundness | systemic-thinking |
 
+**Amendment (2026-12-15).** The architect now uses `architecture-planning`. Code planners inherit the design.
+
 **Updated pipeline structure:**
 
 ```yaml

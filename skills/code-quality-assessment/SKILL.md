@@ -513,7 +513,7 @@ Wait for user confirmation.
 
 | Skill | Relationship |
 |-------|-------------|
-| **software-architecture-review** | Complementary. Code quality assesses health metrics and grading; architecture review assesses structural patterns, smells, and dependency direction. For deeper structural analysis, invoke architecture review. |
+| **software-architecture-review** | Use for a separate repository-wide assessment of structural patterns, coupling and dependency direction. |
 | **testing** | Downstream. Testing skill provides detailed test methodology; code quality assessment provides the bird's-eye view of testing adequacy. |
 | **clean-code** | Downstream. Code quality assessment identifies refactoring targets; clean-code executes the transformations. |
 | **code-review** | Orthogonal. Code review evaluates diffs; code quality evaluates the whole codebase. Assessment findings provide context for reviewers. |

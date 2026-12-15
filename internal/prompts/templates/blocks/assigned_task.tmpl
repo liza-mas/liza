@@ -2,6 +2,9 @@
 {{- if eq .Role "code-planner"}}
 
 === ASSIGNED CODE PLANNING TASK ===
+Use the {{if .ArchRef}}approved architecture{{else}}supplied technical spec or other assigned source{{end}} for structural decisions.
+If the assigned sources leave a required structural decision unresolved, use {{binaryName}} mark-blocked and name the decision and its owner.
+Follow ~/{{globalDirName}}/skills/shared/references/reference-first-authoring.md for code plans.
 {{- else if eq .Role "epic-planner"}}
 
 === ASSIGNED EPIC PLANNING TASK ===

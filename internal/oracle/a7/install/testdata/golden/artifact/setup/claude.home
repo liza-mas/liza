@@ -35,11 +35,11 @@
 + .liza directory 0755 -
 + .liza/AGENT_TOOLS.md file 0644 f764254dec2a16d13af201e368bd7438307651388c98d0b8f28f170196fb46a0
 + .liza/COLLABORATION_CONTINUITY.md file 0644 b0e072990ea3a6ab47e62480132acc31a8d65f9e8759c471da2f1d55c01584d0
-+ .liza/CORE.md file 0644 9d232221963d2959138aebbe1e24e8cb9270c4fb29a020af069758dcee78e010
++ .liza/CORE.md file 0644 6db4ce24e8e2ab18cc38301645cae9b40e715424de573c69b1a0c1243a2a9e27
 + .liza/MULTI_AGENT_MODE.md file 0644 3c31cf8ecf170f2a3d442e1065cde03f7b88eb2bdc56b2b77d0115e4a4110a26
-+ .liza/PAIRING_MODE.md file 0644 9d11e50d6f0df9add494c787cf6bf639b3e4d57ef5f1e586fe01ba8965dc1bce
++ .liza/PAIRING_MODE.md file 0644 88a550eee82c85ef2541cddd30485632073b23cc337ed201c1b45ea54f94abcb
 + .liza/SUBAGENT_MODE.md file 0644 bbeb573e0c18d3ea6f9753cd4664e2a337bc479dccd844d7a0c107b183fbdf00
-+ .liza/pipeline.yaml file 0644 4fe3c7c5b49dc6815d885cfb3efeba57179f0599ded9388e4e87078b8aa328a9
++ .liza/pipeline.yaml file 0644 781c992751aa45ba4c1943b9c474d17b08168e3cdf00d995d4b046262626dca3
 + .liza/skills directory 0755 -
 + .liza/skills/adr-backfill directory 0755 -
 + .liza/skills/adr-backfill/SKILL.md file 0644 1530a4540a5db5a81eae2fcc7b270b87cd240a5fd4e0073b64876de20f541219
@@ -53,7 +53,7 @@
 + .liza/skills/adversarial-pairing/scripts/test_blackboard_state.py file 0644 976ae6d7ff895952f937d8e594b3347d44806ddda44804154f8635e1ee3173af
 + .liza/skills/adversarial-pairing/scripts/test_blackboard_write.py file 0644 f4de0b3bef32b6fa11654d94ec62ad8bd29026e4691a1a983075f3d2969d3189
 + .liza/skills/architecture-planning directory 0755 -
-+ .liza/skills/architecture-planning/SKILL.md file 0644 2a04917bd3769b8602b5c164fdef2409304f7f280819534286741528fbbe1403
++ .liza/skills/architecture-planning/SKILL.md file 0644 eb93dba07306e0d1b895e49efd732203b3c0606d4f6574e0809e5663a0f54258
 + .liza/skills/architecture-planning/references directory 0755 -
 + .liza/skills/architecture-planning/references/arch-plan-format.md file 0644 f6e4995abed4e89724b8b1dbce9e8469a04b13d42f3a5f351d202cef5b7de930
 + .liza/skills/bash-policy directory 0755 -
@@ -70,7 +70,7 @@
 + .liza/skills/clean-code/languages/go.md file 0644 3ae5cbb048432436b470d4b90bdcd7e51996aa579c99f21788365950f34ca892
 + .liza/skills/clean-code/languages/python.md file 0644 dbbe328cabda66be84c32c65ad7df46da8c760dcc093e3350baa2ec9339a2678
 + .liza/skills/code-quality-assessment directory 0755 -
-+ .liza/skills/code-quality-assessment/SKILL.md file 0644 06f87242b9a408f89d85046c0379494ac221c9f63192dbe2a4c1987a97da5d7d
++ .liza/skills/code-quality-assessment/SKILL.md file 0644 2cef8e785628f112e4c88d85c2b6ba022c3676ca7cc819c41b0ad5cff7960d1c
 + .liza/skills/code-quality-assessment/references directory 0755 -
 + .liza/skills/code-quality-assessment/references/report-format.md file 0644 c72dd282fbcac5a21f2b07d7a32380e1c67d2cd53b9fbf8e059c181c05f460d2
 + .liza/skills/code-review directory 0755 -
@@ -142,7 +142,7 @@
 + .liza/skills/shared/references/prevention-record.md file 0644 aa86b2fd7627244e32376e4e2f61a467a1cdea8c08dc3de841ab43f0416271a5
 + .liza/skills/shared/references/reference-first-authoring.md file 0644 8e030d8fbccb720dd3c3f788695781f49521ba9d5a479e9680b3c18cedab347b
 + .liza/skills/software-architecture-review directory 0755 -
-+ .liza/skills/software-architecture-review/SKILL.md file 0644 c305bbaca2f10b4ccac3fffc9980846a3c37d105ca5e023bff54df0a6bfad9f4
++ .liza/skills/software-architecture-review/SKILL.md file 0644 e615d17336bd6f78503c9fe3b7b0e0dcbcf44d27298936b43123db499d025b35
 + .liza/skills/spec-backfill directory 0755 -
 + .liza/skills/spec-backfill/SKILL.md file 0644 f45c2f8216f65b26b83e73c13da3fb95a3072eb5d405bca2568e923ab5e1dfab
 + .liza/skills/spec-backfill/references directory 0755 -

@@ -189,8 +189,7 @@ pipeline:
         - implementation-phase
         - mandatory-docs
         - skills-affinity
-      skills:
-        - software-architecture-review
+      skills: []
       mandatory-docs: []
 
     code-plan-reviewer:
@@ -219,7 +218,6 @@ pipeline:
         - skills-affinity
       skills:
         - spec-review
-        - software-architecture-review
         - systemic-thinking
       mandatory-docs: []
 
@@ -288,7 +286,6 @@ pipeline:
       skills:
         - code-review
         - systemic-thinking
-        - software-architecture-review
       mandatory-docs: []
 
     architect:
@@ -409,7 +406,6 @@ pipeline:
         - skills-affinity
       skills:
         - systemic-thinking
-        - software-architecture-review
       mandatory-docs: []
 
   role-pairs:

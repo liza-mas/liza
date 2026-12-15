@@ -109,8 +109,8 @@ Specialized protocols agents load conditionally. Each contains a single `SKILL.m
 | `testing/` | When writing or analyzing tests (mandatory) |
 | `code-review/` | When reviewing PRs or pending changes, or answering review feedback |
 | `adversarial-pairing/` | Coordinating doer/reviewer pairing sessions through a Markdown blackboard |
-| `architecture-planning/` | Defining architecture for a change (architect role) |
-| `software-architecture-review/` | Implementation planning, structural concerns |
+| `architecture-planning/` | Architecture tasks (Multi-Agent or Pairing) and inline structural decisions (Pairing only) |
+| `software-architecture-review/` | Repository-wide evaluation of existing architecture |
 | `clean-code/` | Pre-commit refactoring (Python-focused) |
 | `spec-review/` | Specification validation |
 | `spec-backfill/` | Extracting feature-level specifications from existing code |

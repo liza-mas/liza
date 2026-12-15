@@ -551,13 +551,12 @@ When writing or analyzing tests, read and comply with `~/§BRAND_GLOBAL_DIRNAME�
 
 **Code Review Protocol**
 When reviewing code (PRs, pending changes, or explicit review requests), or when responding to code-review feedback on a code change (review comments, a REJECTED verdict on a code task), read and comply with `~/§BRAND_GLOBAL_DIRNAME§/skills/code-review/SKILL.md`.
-When structural concerns are present, also apply the Software Architecture Protocol.
+Assess the change's architecture and operability under P3 of that skill.
 Self-review during DoD is defined in Rule 3 (lighter: P0-P2 + two questions).
 
 **Software Architecture Protocol**
-For implementation planning, architectural evaluation, or structural concerns, read and comply with `~/§BRAND_GLOBAL_DIRNAME§/skills/software-architecture-review/SKILL.md`.
-
-**Triggers:** Implementation planning, code review P3 supplement, before proposing new abstractions, or explicit request.
+For architecture tasks (Multi-Agent or Pairing) or inline structural decisions (Pairing only), use `~/§BRAND_GLOBAL_DIRNAME§/skills/architecture-planning/SKILL.md`.
+For a repository-wide assessment of existing architecture, use `~/§BRAND_GLOBAL_DIRNAME§/skills/software-architecture-review/SKILL.md`.
 
 **Subagent Delegation Protocol**
 When considering delegation, read and comply with `~/§BRAND_GLOBAL_DIRNAME§/skills/generic-subagent/SKILL.md`.
