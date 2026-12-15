@@ -208,6 +208,43 @@ func TestResolveLaunchPlanDefaultFallsBackToForcedReads(t *testing.T) {
 	})
 }
 
+// An opted-in project always injects, so a gate that would still force the reads
+// fails the launch. use-system-prompt leaves a linked script alone, so a stale one
+// can remain after opting in.
+func TestOptedInLaunchFailsOnStaleLinkedGate(t *testing.T) {
+	for _, provider := range []string{"claude", "codex"} {
+		t.Run(provider, func(t *testing.T) {
+			if provider == "codex" && runtime.GOOS == "windows" {
+				t.Skip("codex is never injected on Windows")
+			}
+			root := systemPromptModeProject(t, true)
+			target := filepath.Join(t.TempDir(), "enforce-init.sh")
+			if err := os.WriteFile(target, []byte("#!/bin/sh\n# gate without the bypass\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(root, "."+provider, "hooks", "enforce-init.sh")
+			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, link); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			req := LaunchPlanRequest{ToolName: provider, ProjectRoot: root, AgentID: "coder-1"}
+			if _, err := ResolveLaunchPlan(req); err == nil || !strings.Contains(err.Error(), "predates the system-prompt bypass") {
+				t.Fatalf("err = %v, want the stale gate to refuse the launch", err)
+			}
+
+			// A link to a script that honours the bypass does not.
+			if err := os.WriteFile(target, []byte("#!/bin/sh\n# honours _SYSTEM_PROMPT_CONTRACTS\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if plan, err := ResolveLaunchPlan(req); err != nil || !plan.SystemPromptContracts {
+				t.Fatalf("injected = %v, err = %v, want the injection", plan.SystemPromptContracts, err)
+			}
+		})
+	}
+}
+
 func TestResolveLaunchPlanFailsWhenContractsMissing(t *testing.T) {
 	root := systemPromptModeProject(t, true)
 	globalDir, _ := paths.GlobalLizaDir()

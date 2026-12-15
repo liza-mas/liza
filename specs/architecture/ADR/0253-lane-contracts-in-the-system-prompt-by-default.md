@@ -35,7 +35,7 @@ since they stay on forced reads.
    the contracts would collide with instructions the user already gives the CLI
    (decision 4), or when the provider's installed `enforce-init.sh`/`session-context.sh` predates the
    bypass. A stale gate would still force the reads that the bootstrap prompt
-   no longer asks for. With the marker these cases fail the launch, as before;
+   no longer asks for. With the marker these cases fail the launch;
    decision 4 covers a collision.
 3. **Opt-out per project.** `use-system-prompt --revert` removes the files and
    the marker and writes `.liza/do-not-use-system-prompt`, even in a project

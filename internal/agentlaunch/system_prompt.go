@@ -1,6 +1,7 @@
 package agentlaunch
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -93,7 +94,7 @@ func staleGateReason(projectRoot, provider string) string {
 	if embedded.GateHooksHonourBypass(projectRoot, hookDir) {
 		return ""
 	}
-	return fmt.Sprintf("an installed gate script in %s predates the system-prompt bypass; run %s refresh-project", hookDir, brand.RuntimeValues().BinaryName)
+	return fmt.Sprintf("an installed gate script in %s predates the system-prompt bypass; run %s refresh-project, or replace the script if it is a link", hookDir, brand.RuntimeValues().BinaryName)
 }
 
 // codexDeveloperInstructions is the -c value that carries content to Codex.
@@ -120,6 +121,10 @@ func SystemPromptContractsApply(projectRoot, agentID, cliName string, config mod
 // write is false for an explanation: the file is built in memory, not refreshed.
 // subagents adds claude's subagent file.
 func injectSystemPromptArgs(args []string, provider, projectRoot string, write, subagents bool) ([]string, error) {
+	// Only an opted-in project gets here with a stale gate: the default fell back.
+	if reason := staleGateReason(projectRoot, provider); reason != "" {
+		return nil, errors.New(reason)
+	}
 	mode := embedded.SystemPromptModeMultiAgent
 	path, content, err := embedded.SystemPromptFilePath(projectRoot, mode), []byte(nil), error(nil)
 	if write {
