@@ -211,11 +211,7 @@ Both require `yq` (mikefarah/yq). Run `detect-stale.sh` first in Incremental pha
 
 ## Subagent delegation
 
-First-run classification on large codebases (>50 files): delegate scanning to a subagent (via your preferred subagent mechanism — e.g. generic-subagent skill, Task tool, or equivalent). The main agent retains classification decisions but the subagent does the file-by-file reading and initial categorization.
-
-Delegation triggers:
-- Input size >250KB (many files to scan)
-- >2 intermediate tool calls whose outputs aren't needed in final delivery
+Follow CORE's Subagent Delegation Protocol. On first runs with >50 files, delegate scanning and initial categorization when available. The main agent retains classification decisions.
 
 # References
 

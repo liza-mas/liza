@@ -16,7 +16,7 @@ See the contract's Subagent Delegation Protocol for authoritative triggers.
 |---------|-----------|
 | **Uncertain scope** | Assess with cheap ops first → convert to defined |
 | **Content to read** | >250KB of files to READ (not search scope) |
-| **Processing depth** | >2 intermediate tool calls whose outputs aren't needed in final delivery |
+| **Context cost** | Delegate separable work when a digest can replace substantial intermediate output. Keep targeted lookups inline. |
 
 **Clarification on 250KB:**
 - Applies to `Read` operations (full content enters context)
@@ -27,7 +27,7 @@ See the contract's Subagent Delegation Protocol for authoritative triggers.
 
 - Task requires user interaction mid-execution
 - Result interpretation needs full conversation history
-- Content to read ≤250KB and processing depth ≤2 steps
+- Content to read ≤250KB and delegation would save little context
 
 # Delegation Protocol
 

@@ -568,7 +568,7 @@ MANDATORY: When considering delegation, read and comply with `~/§BRAND_GLOBAL_D
 |---------|-----------|
 | **Uncertain scope** | Assess first with cheap ops (glob, `ls -l`, `wc -l`) → convert to defined |
 | **Input size** | Measure with `stat` → if >250KB: delegate |
-| **Processing depth** | >2 intermediate tool calls whose outputs aren't needed in final delivery |
+| **Context cost** | Delegate separable work when a digest can replace substantial intermediate output. Keep targeted lookups inline. |
 
 The main agent retains accountability. Subagent output is advisory digest.
 
