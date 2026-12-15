@@ -70,22 +70,28 @@ func (d *CLIAgent) Run(ctx context.Context, req LLMAgentRunRequest) (LLMAgentRun
 	return d.completeRun(ctx, req, eventBase, streams, cmd.Wait())
 }
 
+// interactiveLaunchRequest is the launch-plan request of one interactive session.
+func interactiveLaunchRequest(req LLMAgentInteractiveRequest) agentlaunch.LaunchPlanRequest {
+	return agentlaunch.LaunchPlanRequest{
+		ToolName:      req.BackendName,
+		ProfileName:   req.ProfileName,
+		ProfileVars:   req.ProfileVars,
+		Model:         req.Model,
+		ProjectRoot:   req.ProjectRoot,
+		AgentID:       req.AgentID,
+		TaskID:        req.TaskID,
+		SessionID:     req.SessionID,
+		RuntimeConfig: req.RuntimeConfig,
+		Interactive:   true,
+	}
+}
+
 func (d *CLIAgent) RunInteractive(ctx context.Context, req LLMAgentInteractiveRequest) (int, error) {
 	cliName := req.BackendName
 	agentID := req.AgentID
 	projectRoot := req.ProjectRoot
 	_ = req.AdditionalDirs // CLI execution does not use this; ACP implementations may.
-	plan, err := agentlaunch.ResolveLaunchPlan(agentlaunch.LaunchPlanRequest{
-		ToolName:      cliName,
-		ProfileName:   req.ProfileName,
-		ProfileVars:   req.ProfileVars,
-		Model:         req.Model,
-		ProjectRoot:   projectRoot,
-		AgentID:       agentID,
-		SessionID:     req.SessionID,
-		RuntimeConfig: req.RuntimeConfig,
-		Interactive:   true,
-	})
+	plan, err := agentlaunch.ResolveLaunchPlan(interactiveLaunchRequest(req))
 	if err != nil {
 		return 0, err
 	}

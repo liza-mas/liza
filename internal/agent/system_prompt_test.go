@@ -169,8 +169,8 @@ func TestCLIAgentRunSetsSystemPromptContractsEnv(t *testing.T) {
 }
 
 // The bootstrap prompt must reach the launch's decision whichever launch input
-// carries the flag: told its contracts are loaded, a forced-read lane would skip
-// them.
+// carries the flag, headless or interactive: told its contracts are loaded, a
+// forced-read lane would skip them.
 func TestBootstrapPromptFollowsLaunchDecision(t *testing.T) {
 	root := systemPromptModeProject(t, false)
 	for _, tc := range []struct {
@@ -188,22 +188,32 @@ func TestBootstrapPromptFollowsLaunchDecision(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			const taskID = "system-prompt"
 			state := &models.State{Config: models.Config{AgentTools: map[string]models.AgentToolConfig{
-				"claude": {RunArgs: []string{"-p", tc.arg, "mine.md"}},
+				"claude": {RunArgs: []string{"-p", tc.arg, "mine.md"}, InteractiveArgs: []string{tc.arg, "mine.md"}},
 			}}}
 			config := tc.config
 			config.AgentID, config.CLIName, config.ProjectRoot = "coder-1", "claude", root
 
 			prompt := baseConfigFrom(state, config, taskID, nil, nil, nil, prompts.SembleSearchMetadata{}, false).SystemPromptMode
-			plan, err := agentlaunch.ResolveLaunchPlan(NewCLIAgent("/logs").runLaunchRequest(LLMAgentRunRequest{
-				BackendName: config.CLIName, AgentID: config.AgentID, TaskID: taskID, SessionID: taskID, ProfileName: config.ProfileName,
-				ProfileVars: config.ProfileVars, ProjectRoot: root, Prompt: "the prompt", RuntimeConfig: state.Config,
-			}, "", false))
-			if err != nil {
-				t.Fatal(err)
+			if prompt != tc.want {
+				t.Errorf("prompt says injected = %v, want %v", prompt, tc.want)
 			}
-
-			if prompt != tc.want || plan.SystemPromptContracts != tc.want {
-				t.Fatalf("prompt says injected = %v, launch injected = %v, want %v", prompt, plan.SystemPromptContracts, tc.want)
+			for mode, req := range map[string]agentlaunch.LaunchPlanRequest{
+				"headless": NewCLIAgent("/logs").runLaunchRequest(LLMAgentRunRequest{
+					BackendName: config.CLIName, AgentID: config.AgentID, TaskID: taskID, SessionID: taskID, ProfileName: config.ProfileName,
+					ProfileVars: config.ProfileVars, ProjectRoot: root, Prompt: "the prompt", RuntimeConfig: state.Config,
+				}, "", false),
+				"interactive": interactiveLaunchRequest(LLMAgentInteractiveRequest{
+					BackendName: config.CLIName, AgentID: config.AgentID, TaskID: taskID, SessionID: taskID, ProfileName: config.ProfileName,
+					ProfileVars: config.ProfileVars, ProjectRoot: root, RuntimeConfig: state.Config,
+				}),
+			} {
+				plan, err := agentlaunch.ResolveLaunchPlan(req)
+				if err != nil {
+					t.Fatalf("%s: %v", mode, err)
+				}
+				if plan.SystemPromptContracts != tc.want {
+					t.Errorf("%s launch injected = %v, want %v", mode, plan.SystemPromptContracts, tc.want)
+				}
 			}
 		})
 	}
