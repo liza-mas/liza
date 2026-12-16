@@ -2,8 +2,13 @@
 {{- if eq .Role "code-planner"}}
 
 === ASSIGNED CODE PLANNING TASK ===
-Use the {{if .ArchRef}}approved architecture{{else}}supplied technical spec or other assigned source{{end}} for structural decisions.
-If the assigned sources leave a required structural decision unresolved, use {{binaryName}} mark-blocked and name the decision and its owner.
+{{- if .DecompositionRoot}}
+Define the interfaces, boundaries and shared-file ownership between this task's scopes. Inherit every structural decision the {{template "code-plan-authority" .}} already makes.
+{{- else}}
+Inherit structural decisions from the {{template "code-plan-authority" .}}.
+Decide only local implementation and allocation consistent with them. A structural decision or externally observable commitment (public interface, persisted format, failure policy) that they neither settle nor bound belongs to its owner, even when only this task needs it.
+{{- end}}
+If a decision outside that remit is missing, or sources conflict with each other or the repository, do not settle it in the plan: use {{binaryName}} mark-blocked and name the decision and its owner.
 Follow ~/{{globalDirName}}/skills/shared/references/reference-first-authoring.md for code plans.
 {{- else if eq .Role "epic-planner"}}
 
@@ -69,6 +74,12 @@ reviewed canonical commands and records results at the post-rebase review commit
 Use the shared acceptance-evidence.md guide; source corrections require upstream review.
 {{- end}}
 {{- end}}
+{{- end -}}
+
+{{- define "code-plan-authority" -}}
+{{- if .ArchRef}}approved architecture{{if .PlanRef}} and approved plan {{.PlanRef}}{{end}}
+{{- else if .PlanRef}}approved plan {{.PlanRef}}
+{{- else}}supplied technical spec or other assigned source{{end}}
 {{- end -}}
 
 {{- define "acceptance-source" -}}

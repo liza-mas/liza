@@ -1,6 +1,7 @@
 package prompts
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -59,19 +60,132 @@ func TestCodePlannerInheritsStructure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for archRef, source := range map[string]string{
-		"specs/arch-plan/feature.md": "approved architecture",
-		"":                           "supplied technical spec",
+	const (
+		arch      = "specs/arch-plan/feature.md"
+		plan      = "specs/plans/feature/master.md"
+		fromArch  = "approved architecture"
+		fromPlan  = "approved plan specs/plans/feature/master.md"
+		fromSpec  = "supplied technical spec"
+		routing   = "mark-blocked and name the decision and its owner"
+		authoring = "skills/shared/references/reference-first-authoring.md"
+		// Local discretion stops at structure and observable commitments even
+		// when no other task consumes them; a clear bound may still be refined.
+		discretion  = "Decide only local implementation and allocation consistent with them."
+		commitments = "externally observable commitment (public interface, persisted format, failure policy)"
+		bounds      = "they neither settle nor bound belongs to its owner, even when only this task needs it"
+	)
+	for name, tc := range map[string]struct {
+		archRef, planRef string
+		want, absent     []string
+	}{
+		"architecture":          {arch, "", []string{fromArch}, []string{"approved plan", fromSpec}},
+		"plan":                  {"", plan, []string{fromPlan}, []string{fromArch, fromSpec}},
+		"architecture and plan": {arch, plan, []string{fromArch, fromPlan}, []string{fromSpec}},
+		"technical spec":        {"", "", []string{fromSpec}, []string{fromArch, "approved plan"}},
 	} {
-		data := RoleContextData{Role: "code-planner", RoleType: "doer", ArchRef: archRef, Skills: skills}
-		prompt, err := BuildRoleContext(data.Role, sections, &data)
+		t.Run(name, func(t *testing.T) {
+			data := RoleContextData{Role: "code-planner", RoleType: "doer", ArchRef: tc.archRef, PlanRef: tc.planRef, Skills: skills}
+			prompt, err := BuildRoleContext(data.Role, sections, &data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range append(tc.want, routing, authoring, discretion, commitments, bounds) {
+				if !strings.Contains(prompt, want) {
+					t.Errorf("missing %q in code plan instructions", want)
+				}
+			}
+			authority, _, found := strings.Cut(prompt, "TASK ID:")
+			if !found {
+				t.Fatal("assigned task header not found")
+			}
+			for _, absent := range tc.absent {
+				if strings.Contains(authority, absent) {
+					t.Errorf("authority names %q, which this task does not have", absent)
+				}
+			}
+		})
+	}
+}
+
+// The planner and its reviewer carry the same admission checks: what a plan is
+// rejected for is stated to its author first.
+func TestCodePlanningChecksReachPlannerAndReviewer(t *testing.T) {
+	resolver := testPipelineResolver(t)
+	render := func(role, roleType string) string {
+		t.Helper()
+		sections, err := resolver.ContextSections(role)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{source, "mark-blocked and name the decision and its owner", "skills/shared/references/reference-first-authoring.md"} {
-			if !strings.Contains(prompt, want) {
-				t.Errorf("ArchRef %q: missing %q in code plan instructions", archRef, want)
-			}
+		data := RoleContextData{Role: role, RoleType: roleType, DeclareValidationPrerequisites: true}
+		prompt, err := BuildRoleContext(role, sections, &data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(prompt), " ")
+	}
+	planner := render("code-planner", "doer")
+	reviewer := render("code-plan-reviewer", "reviewer")
+	for name, tc := range map[string]struct{ planner, reviewer string }{
+		"existing checks have an owner": {
+			"find the existing checks the change trips (snapshots, inventories, counts, callers of a changed signature) and give each an owner",
+			"an existing check the change trips (snapshot, inventory, count, caller of a changed signature) has no owner",
+		},
+		"tools behind tests and hooks": {
+			"tools its selected tests and hooks invoke (read the hook entry and test setup)",
+			"the tools its selected tests and hooks invoke",
+		},
+		"new behavior is red at base": {
+			"State why a check of new behavior fails before the change; run an assertion over existing files at base and confirm it is red",
+			"a check of new behavior already passes at base",
+		},
+		"one heading per coding task": {
+			"plus `#<exact task heading>`; a bare path is valid only when the plan declares one coding task",
+			"several coding tasks sharing a plan_ref without each naming its exact task heading",
+		},
+	} {
+		if !strings.Contains(planner, tc.planner) {
+			t.Errorf("%s: planner prompt missing %q", name, tc.planner)
+		}
+		if !strings.Contains(reviewer, tc.reviewer) {
+			t.Errorf("%s: reviewer prompt missing %q", name, tc.reviewer)
+		}
+	}
+	// The feasibility row is shared, so the architect is told the same duty.
+	if want := "each existing check the change trips (snapshot, inventory, count, caller of a changed signature) has an owning scope"; !strings.Contains(render("architect", "doer"), want) {
+		t.Errorf("architect prompt missing %q", want)
+	}
+	if !strings.Contains(planner, "skills/shared/references/code-planning-examples.md") {
+		t.Error("planner prompt does not point to the worked examples")
+	}
+}
+
+// The authoring contract owns the output[] field limits; the planner prompt
+// repeats them where the fields are written, so the two must agree.
+func TestCodePlannerFieldLimitsMatchAuthoringContract(t *testing.T) {
+	contract := strings.Join(strings.Fields(readContractFixture(t, "../../skills/shared/references/reference-first-authoring.md")), " ")
+	data := RoleContextData{Role: "code-planner", RoleType: "doer"}
+	prompt, err := BuildRoleContext(data.Role, []string{"implementation-phase"}, &data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// They are normal limits: a value needed at dispatch may exceed them.
+	const exception = "Exceed a limit only for a value needed at dispatch that no reference holds, with the reason in the plan's Output section"
+	if !strings.Contains(strings.Join(strings.Fields(prompt), " "), exception) {
+		t.Errorf("planner prompt missing the limit exception %q", exception)
+	}
+	for _, field := range []string{"desc", "done_when", "scope"} {
+		owned := regexp.MustCompile("- `" + field + "`: [^`]*? at most ([0-9]+) characters").FindStringSubmatch(contract)
+		if owned == nil {
+			t.Fatalf("authoring contract states no limit for %s", field)
+		}
+		stated := regexp.MustCompile(`\b` + field + ` \([^)]*≤([0-9]+) characters\)`).FindStringSubmatch(prompt)
+		if stated == nil {
+			t.Errorf("planner prompt states no limit for %s", field)
+			continue
+		}
+		if stated[1] != owned[1] {
+			t.Errorf("%s: planner prompt says %s, authoring contract says %s", field, stated[1], owned[1])
 		}
 	}
 }

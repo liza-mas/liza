@@ -104,8 +104,9 @@ FIRST ACTIONS:
 4. Execute your role's protocol
 
 === ASSIGNED CODE PLANNING TASK ===
-Use the supplied technical spec or other assigned source for structural decisions.
-If the assigned sources leave a required structural decision unresolved, use liza mark-blocked and name the decision and its owner.
+Inherit structural decisions from the supplied technical spec or other assigned source.
+Decide only local implementation and allocation consistent with them. A structural decision or externally observable commitment (public interface, persisted format, failure policy) that they neither settle nor bound belongs to its owner, even when only this task needs it.
+If a decision outside that remit is missing, or sources conflict with each other or the repository, do not settle it in the plan: use liza mark-blocked and name the decision and its owner.
 Follow ~/.liza/skills/shared/references/reference-first-authoring.md for code plans.
 TASK ID: task
 WORKTREE: <ROOT>/project
@@ -198,10 +199,10 @@ A terminal/stop outcome or exhausted retry policy ends waiting. Never duplicate 
     {"desc": "...", "done_when": "...", "scope": "...", "spec_ref": "...", "plan_ref": "...", "validation": ["<canonical command>"], "depends_on": ["0", "2"], "task_depends_on": ["existing-task-id"]}
   ]
   validation: optional ordered array of canonical commands the child task should run; each must be satisfiable for the child scope. List the child's own tests plus shared tests covering what it changes; put a long shared regression-only suite's index in the Acceptance Contract's `deferred`: admission skips it, integration batches it and bisects failures to the merge, and no proof may map to it. Commands must be single-purpose and agent-executable. Forbidden validation command shapes: `cd ... &&`, command substitution/backticks, polling or tail pipelines, and task artifact paths outside the worktree.
-  validation_prerequisites: REQUIRED, one entry per validation[] command: {"command": "<exact command>", "executables": ["..."], "env": ["NAME"], "probes": [["argv", "..."]]} (at least one check). Declare only what exists after worktree setup and before implementation: interpreter, runner, build tool, env names, cheap probes. Never declare what the task builds: for `./bin/tool --self-test` declare the build tool (e.g. `go`), not `./bin/tool`; a builtin-only command declares its shell. Sessions are checked before claiming, so a missing tool blocks the claim, not finished work.
+  validation_prerequisites: REQUIRED, one entry per validation[] command: {"command": "<exact command>", "executables": ["..."], "env": ["NAME"], "probes": [["argv", "..."]]} (at least one check). Declare only what exists after worktree setup and before implementation: interpreter, runner, build tool, env names, cheap probes, and the tools its selected tests and hooks invoke (read the hook entry and test setup). Never declare what the task builds: for `./bin/tool --self-test` declare the build tool (e.g. `go`), not `./bin/tool`; a builtin-only command declares its shell. Sessions are checked before claiming, so a missing tool blocks the claim, not finished work.
   runtime_inputs: declare every live input a validation command needs (fixture, principal, credential, evidence index) instead of describing it in prose: {"id": "...", "commands": ["<exact command>"], "recipe": "<registry name>", "consumption": "single_use|reusable", "secret": false, "env": ["NAME"], "files": ["NAME"], "after": ["<id>"]} (files and after optional). Strict acceptance children only. The recipe must already be in the registry at integration: otherwise plan its authoring first and declare the input in a later replan. The submission gate spends single_use inputs; its env names are never validation_prerequisites names.
   For every coding child, emit an Acceptance Contract in its exact plan_ref section using
-  the shared acceptance-evidence.md guide. Allocate existing Source References obligation IDs,
+  ~/.liza/skills/shared/references/acceptance-evidence.md. Allocate existing Source References obligation IDs,
   a committed manifest path, and the exact same ordered validation commands as output[].
   Declare non-executable proof exceptions with pinned references and rationale for independent
   plan review. Keep semantic requirements behind their existing references.
@@ -298,8 +299,8 @@ file and output[] entries only.
    (Include a "## Spec Compliance Matrix" section — see step 6c.)
 3. For EACH coding task in your plan, call liza set-task-output --json with structured entries.
    Each entry becomes a child task after merge. The Code Plan Reviewer will verify these.
-   Fields: desc (single intent), done_when (falsifiable), scope (boundary), spec_ref (source),
-   plan_ref (repo-relative path to the plan file — set to the plan file path from step 2 for all entries),
+   Fields: desc (single intent, ≤160 characters), done_when (falsifiable, ≤400 characters), scope (boundary, ≤400 characters), spec_ref (source),
+   plan_ref (the repo-relative plan file path from step 2 plus `#<exact task heading>`; a bare path is valid only when the plan declares one coding task),
    validation (optional canonical commands; hook/check intent must appear in the plan text, desc, or done_when). Commands must be single-purpose and agent-executable. Forbidden validation command shapes: `cd ... &&`, command substitution/backticks, polling or tail pipelines, and task artifact paths outside the worktree.
    depends_on (optional array of sibling index strings, e.g. ["0", "2"] — resolved to child task IDs at transition),
    task_depends_on (optional array of existing concrete task IDs outside this output[]).
@@ -307,13 +308,16 @@ file and output[] entries only.
    For ordering across different transition names, set output[].task_depends_on to existing concrete task IDs.
    If the required concrete dependency task does not exist, mark the planning task BLOCKED for authoritative graph reconciliation; do not claim future ordering.
    Keep each field semantically and referentially consistent with the plan. The
-   envelope stays concise; it does not duplicate detailed plan prose.
+   envelope stays concise; it does not duplicate detailed plan prose. Exceed a limit only for a value
+   needed at dispatch that no reference holds, with the reason in the plan's Output section.
+   Worked examples (shared file, missing decision, falsifiable check), if you need one: ~/.liza/skills/shared/references/code-planning-examples.md.
 4. Update only planning artifacts required by DONE WHEN (plan file and task-output JSON).
 5. Validate done_when criteria with concrete checks.
 6. PRE-SUBMIT SELF-CHECK (MANDATORY — do NOT call liza submit-for-review --json until all pass):
    a. Each output[] entry passes TASK DECOMPOSITION PRINCIPLE checks above.
    b. Each output[] done_when is falsifiable: a specific observable outcome, not vague.
       ("tests pass" is vague; "TestFoo in pkg/bar passes asserting X" is falsifiable.)
+      State why a check of new behavior fails before the change; run an assertion over existing files at base and confirm it is red.
    c. Spec compliance matrix: the plan file MUST contain a "## Spec Compliance Matrix"
       section with a markdown table mapping every spec requirement to planned task(s):
 
@@ -356,8 +360,9 @@ file and output[] entries only.
       and confirm the referenced task explicitly states that responsibility,
       dependency, or exclusion. If any reference points to a task that does not claim it,
       fix the plan before submitting.
-   h. Child feasibility: each child's scope holds every file it must commit (tests, acceptance manifest, fixtures); a
-      preserve directive allows the minimal correction an allocated obligation needs; check an existing-source premise
+   h. Child feasibility: each child's scope holds every file it must commit (tests, acceptance manifest, fixtures);
+      find the existing checks the change trips (snapshots, inventories, counts, callers of a changed signature) and give each an owner;
+      a preserve directive allows the minimal correction an allocated obligation needs; check an existing-source premise
       before it binds a child — only an unfinished provider's delivery is deferred.
    i. Reality probes: in a `## Reality Probes` table, each assertion binding a child to delivered behavior (existing route, read, store function, migration, refusal text, response shape) and each canonical validation or acceptance command records the integration SHA, the command run there and an excerpt of what it showed. A command need not finish; it must show its selection, flags and setup work as intended. Never run one needing a runtime input or authority you lack: cite an existing gate receipt, probe a bounded part without it, or mark it UNPROBED with the reason and hold the affected scope on an allocated investigation or correction (task_depends_on or provider_dependencies), or mark-blocked; a reason or owner alone is no hold, and missing access is no evidence against delivered behavior. Behavior a child or an unmerged provider builds is PROSPECTIVE with its producer named. Fix the plan where a probe contradicts it; never leave it to the child.
    j. Git readiness: stage the intended files, create the submission commit, verify `git -C <ROOT>/project status --short` is clean, then capture the full submission SHA as directed in TOOLS.

@@ -90,6 +90,19 @@ All roles must:
 
 **Rationale:** Specs are complex and imperfect. Silent workarounds compound into systemic drift. Orchestrator escalates to human via CHECKPOINT if system-level clarification needed.
 
+## Code Planning Responsibilities
+
+A code planner turns an approved source into a code plan and executable `output[]` entries. It owns change units, file ownership, ordering, tests and requirement allocation. Where it starts decides who owns structure:
+
+| Starting point | Structural authority | The planner decides |
+|----------------|----------------------|---------------------|
+| Architecture scope (`arch_ref`) | Approved architecture | Local implementation and allocation |
+| Master plan output (`plan_ref`) | Approved master plan | Local implementation and allocation |
+| Technical spec | The spec | Local implementation and allocation |
+| Master task (`code-planning-main-pair`) | Assigned source | Interfaces, boundaries and shared-file ownership between its scopes |
+
+A task with both references inherits from both. A structural decision or externally observable commitment (public interface, persisted format, failure policy) that the sources neither settle nor bound is not the specialized planner's, even when no other task consumes it: the planner uses `mark-blocked` and names the decision and its owner. It does the same when sources conflict. The plan cites the architecture and does not restate it. See [ADR-0254](ADR/0254-code-planning-methodology-stays-in-role-guidance.md).
+
 ## Master Planning Responsibilities
 
 Master planning tasks are role-pair specializations, not new roles. The same doer/reviewer roles are reused by both the master and specialized pairs:
