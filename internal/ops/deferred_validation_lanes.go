@@ -23,11 +23,12 @@ import (
 // execResult is one bounded, admitted process run. output is masked for
 // persistence; raw is for Git metadata reads only and is never persisted.
 type execResult struct {
-	exitCode int
-	output   string
-	raw      string
-	err      error
-	halted   bool
+	exitCode         int
+	output           string
+	raw              string
+	err              error
+	halted           bool
+	completedFailure bool
 	// orphaned marks the run whose own process group could not be emptied.
 	orphaned bool
 }
@@ -119,6 +120,10 @@ func (r *deferredValidationRunner) run(ctx context.Context, timeout time.Duratio
 		result.err = errAcceptanceOutputLimit
 	} else if ctx.Err() != nil && err != nil {
 		result.err = fmt.Errorf("timed out after %s: %w", timeout, err)
+	} else {
+		var exitError *exec.ExitError
+		result.completedFailure = errors.As(err, &exitError) && result.exitCode > 0 &&
+			result.exitCode <= 128 && result.exitCode != 126 && result.exitCode != 127
 	}
 	return result
 }
@@ -405,6 +410,7 @@ func (r *deferredValidationRunner) probe(ctx context.Context, config models.Conf
 	result.Status = models.DeferredValidationResultPassed
 	if res.err != nil {
 		result.Status = models.DeferredValidationResultFailed
+		result.CompletedFailure = res.completedFailure
 		full := r.mask(deferredFailureText(res))
 		result.Excerpt = deferredStateText(full)
 		if keepOutput && !errors.Is(res.err, errAcceptanceOutputLimit) {
@@ -418,6 +424,7 @@ func (r *deferredValidationRunner) probe(ctx context.Context, config models.Conf
 	}
 	if clean.err != nil {
 		result.Status = models.DeferredValidationResultContaminated
+		result.CompletedFailure = false
 		result.Excerpt = deferredStateText(r.mask(clean.err.Error()))
 	}
 	return result, false
@@ -467,9 +474,9 @@ func (r *deferredValidationRunner) storeOutput(full string) string {
 // record holding token), is a recorded batch. Results and culprits keep the
 // effective command order.
 func (r *deferredValidationRunner) execute(ctx context.Context, state *models.State, head, token string, forced bool) models.DeferredValidationBatch {
-	ledger := deferredValidationLedger(state)
-	commands := ledger.EffectiveCommands()
-	batch := models.DeferredValidationBatch{Commit: head, StartedAt: time.Now().UTC(), Forced: forced}
+	set, _ := integrationValidationSet(state) // wanted validated this immutable snapshot
+	commands := set.all
+	batch := models.DeferredValidationBatch{Commit: head, StartedAt: time.Now().UTC(), Forced: forced, FinalSuites: set.finalSuiteDigests()}
 	r.beginBatch(ctx)
 	defer r.endWaits()
 	defer r.endKill()
@@ -528,7 +535,8 @@ func (r *deferredValidationRunner) execute(ctx context.Context, state *models.St
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			lanes[i] = r.runLane(ctx, state, worktree, head, command)
+			finalOnly := set.final[command.CommandSHA256] && !set.mandatory[command.CommandSHA256]
+			lanes[i] = r.runLane(ctx, state, worktree, head, command, finalOnly)
 			if lanes[i].halted {
 				r.endBatch(false, "")
 			}
@@ -580,7 +588,7 @@ type deferredValidationLane struct {
 // it failed, bisects it in the same worktree. A failed preparation leaves the
 // command not run. A contaminated lane needs no re-preparation: no other
 // command shares it, and each bisect step prepares its own revision.
-func (r *deferredValidationRunner) runLane(ctx context.Context, state *models.State, worktree, head string, command models.DeferredValidationCommand) deferredValidationLane {
+func (r *deferredValidationRunner) runLane(ctx context.Context, state *models.State, worktree, head string, command models.DeferredValidationCommand, finalOnly bool) deferredValidationLane {
 	lane := deferredValidationLane{result: r.notRun(command)}
 	if res := r.prepareProbe(ctx, state, worktree, head); res.err != nil {
 		if res.halted {
@@ -595,9 +603,19 @@ func (r *deferredValidationRunner) runLane(ctx context.Context, state *models.St
 		lane.halted = true
 		return lane
 	}
+	if !finalOnly {
+		result.CompletedFailure = false
+	}
 	lane.result = result
+	if finalOnly && result.Status == models.DeferredValidationResultFailed && !result.CompletedFailure {
+		lane.result.Status = models.DeferredValidationResultUnavailable
+		lane.infra = result.Excerpt
+		culprit := unattributedCulprit(models.DeferredValidationCulprit{CommandSHA256: command.CommandSHA256}, string(deferredValidationUnattributedIncompleteSuite))
+		lane.culprit = &culprit
+		return lane
+	}
 	if result.Status == models.DeferredValidationResultFailed {
-		culprit, halted := r.bisect(ctx, state, worktree, head, command)
+		culprit, halted := r.bisect(ctx, state, worktree, head, command, finalOnly)
 		if halted {
 			lane.halted = true
 			return lane

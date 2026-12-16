@@ -254,12 +254,16 @@ func AbortDeferredValidation(projectRoot, ruling string) (*DeferredValidationRul
 
 // DeferredValidationStatus is the operator view of the ledger.
 type DeferredValidationStatus struct {
-	IntegrationHEAD string                                `json:"integration_head"`
-	Effective       []DeferredValidationStatusCommand     `json:"effective"`
-	Rulings         []DeferredValidationStatusCommand     `json:"rulings,omitempty"`
-	Runner          *models.DeferredValidationRunner      `json:"runner,omitempty"`
-	LatestBatches   []models.DeferredValidationBatch      `json:"latest_batches,omitempty"`
-	Retirements     []models.DeferredValidationRetirement `json:"retirements,omitempty"`
+	IntegrationHEAD  string                                `json:"integration_head"`
+	Effective        []DeferredValidationStatusCommand     `json:"effective"`
+	FinalSuiteConfig string                                `json:"final_suite_config"`
+	Waiting          *models.IntegrationProgressReason     `json:"waiting,omitempty"`
+	Blocked          *models.IntegrationProgressReason     `json:"blocked,omitempty"`
+	ExcusedFailures  []models.FinalValidationExcuse        `json:"excused_failures,omitempty"`
+	Rulings          []DeferredValidationStatusCommand     `json:"rulings,omitempty"`
+	Runner           *models.DeferredValidationRunner      `json:"runner,omitempty"`
+	LatestBatches    []models.DeferredValidationBatch      `json:"latest_batches,omitempty"`
+	Retirements      []models.DeferredValidationRetirement `json:"retirements,omitempty"`
 }
 
 // DeferredValidationStatusCommand is one masked command in the status view.
@@ -267,6 +271,7 @@ type DeferredValidationStatusCommand struct {
 	Command       string `json:"command"`
 	CommandSHA256 string `json:"command_sha256,omitempty"`
 	Ruling        string `json:"ruling,omitempty"`
+	FinalSuite    bool   `json:"final_suite,omitempty"`
 }
 
 // ReadDeferredValidationStatus returns the masked ledger view.
@@ -280,10 +285,19 @@ func ReadDeferredValidationStatus(projectRoot string) (*DeferredValidationStatus
 		return nil, err
 	}
 	mask := acceptanceExecutionMask(os.Environ())
-	status := &DeferredValidationStatus{IntegrationHEAD: head}
+	status := &DeferredValidationStatus{IntegrationHEAD: head, FinalSuiteConfig: "missing"}
+	status.Waiting, status.Blocked = deferredValidationGate(state, head)
 	ledger := deferredValidationLedger(state)
-	for _, command := range ledger.EffectiveCommands() {
-		status.Effective = append(status.Effective, DeferredValidationStatusCommand{Command: mask(command.Command), CommandSHA256: command.CommandSHA256})
+	set, configErr := integrationValidationSet(state)
+	if configErr != nil {
+		status.FinalSuiteConfig = "invalid"
+	} else if len(set.final) > 0 {
+		status.FinalSuiteConfig = "configured"
+	}
+	for _, command := range set.all {
+		status.Effective = append(status.Effective, DeferredValidationStatusCommand{
+			Command: mask(command.Command), CommandSHA256: command.CommandSHA256, FinalSuite: set.final[command.CommandSHA256],
+		})
 	}
 	if config := state.Config.DeferredValidation; config != nil {
 		for _, ruling := range config.Rulings {
@@ -291,6 +305,11 @@ func ReadDeferredValidationStatus(projectRoot string) (*DeferredValidationStatus
 		}
 	}
 	if ledger != nil {
+		status.ExcusedFailures = slices.Clone(ledger.ExcusedFailures)
+		for i := range status.ExcusedFailures {
+			status.ExcusedFailures[i].Reviewer = mask(status.ExcusedFailures[i].Reviewer)
+			status.ExcusedFailures[i].Evidence = mask(status.ExcusedFailures[i].Evidence)
+		}
 		if ledger.Runner != nil {
 			runner := *ledger.Runner
 			if runner.Abort != nil {

@@ -926,16 +926,24 @@ each analysis also carries immutable `integration_analysis` metadata.
    (ADR-0162 amendment, D-231).
    Slice exhaustion is explicitly blocked; global generation exhaustion is
    explicitly `exhausted`. Neither is successful completion.
-7. **Complete only on current clean evidence.** Closure counts only once a
-   passed deferred-validation batch at the final integration HEAD covers every
-   effective deferred command. A global generation does not wait for it: a HEAD
+7. **Complete only on current clean evidence.** Closure counts only once the
+   latest batch at the final integration HEAD covers every effective deferred
+   command and every configured final suite. Once there are integration repair
+   findings or a deferred repair allocation, missing final-suite configuration
+   blocks completion. A completed final-suite failure has coverage only through
+   an independent comparison recorded for that exact result, with all its
+   failures attributed outside the goal. Task deferrals still need a pass.
+   A global generation does not wait for the batch: a HEAD
    without a verdict requests a batch that runs alongside the analysis. With the
    latest generation clean at HEAD, completion then waits
    (`deferred_validation_pending`) or
    blocks (`deferred_validation_failed` naming culprit tasks, or
    `deferred_validation_infra` after three batches without a verdict,
    `deferred_validation_unsettled` while a runner record awaits settlement, or
-   `deferred_validation_aborted` after an operator abort). A merge
+   `deferred_validation_aborted` after an operator abort,
+   `final_suite_configuration_required` for missing or invalid suite
+   configuration, or `deferred_validation_platform_unavailable` when a
+   covering batch needs a supported host). A merge
    that moves HEAD re-evaluates
    ([ADR-0204](../architecture/ADR/0204-deferred-validation-tier.md)). An empty
    global output records a

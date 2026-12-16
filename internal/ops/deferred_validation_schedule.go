@@ -116,23 +116,41 @@ func latestDeferredBatchAt(ledger *models.DeferredValidationLedger, commit strin
 // effective deferred command. It does not hold a generation request (D-230).
 // It reads no Git: the runner decided carry-forward when it ran the batch.
 func deferredValidationGate(state *models.State, integrationHEAD string) (waiting, blocked *models.IntegrationProgressReason) {
+	return deferredValidationGateOnPlatform(state, integrationHEAD, deferredValidationPlatformSupported())
+}
+
+func deferredValidationGateOnPlatform(state *models.State, integrationHEAD string, platformSupported bool) (waiting, blocked *models.IntegrationProgressReason) {
 	ledger := deferredValidationLedger(state)
-	commands := ledger.EffectiveCommands()
-	if len(commands) == 0 {
-		return nil, nil
+	set, err := integrationValidationSet(state)
+	var configBlocked *models.IntegrationProgressReason
+	if err != nil || len(set.final) == 0 && finalSuitesRequired(state) {
+		guidance := fmt.Sprintf("configure %s with the required test, lint and type-check commands", finalSuiteConfigField)
+		if err != nil {
+			guidance = err.Error()
+		}
+		configBlocked = &models.IntegrationProgressReason{Code: string(integrationProgressBlockedFinalSuiteConfig), Guidance: guidance}
 	}
-	if runner := ledger.Runner; runner != nil && runner.Unsettled != "" {
+	if len(set.all) == 0 {
+		return nil, configBlocked
+	}
+	if ledger != nil && ledger.Runner != nil && ledger.Runner.Unsettled != "" {
 		return nil, &models.IntegrationProgressReason{
 			Code:     string(integrationProgressBlockedDeferredUnsettled),
-			Guidance: fmt.Sprintf("a deferred-validation runner ended with %s; confirm none of its processes still runs, then run %s", runner.Unsettled, brand.Command(deferredValidationOperation, string(rulingActionSettle))),
+			Guidance: fmt.Sprintf("a deferred-validation runner ended with %s; confirm none of its processes still runs, then run %s", ledger.Runner.Unsettled, brand.Command(deferredValidationOperation, string(rulingActionSettle))),
 		}
 	}
 	if latest := latestDeferredBatchAt(ledger, integrationHEAD); latest != nil {
-		if latest.Covers(commands) {
-			return nil, nil
+		if set.covered(*latest, ledger) {
+			if len(set.final) > 0 && ledger.Runner != nil && ledger.Runner.Commit == integrationHEAD {
+				return progressReason(integrationProgressWaitingDeferred), nil
+			}
+			return nil, configBlocked
 		}
 		if latest.Status == models.DeferredValidationBatchFailed {
 			guidance := fmt.Sprintf("deferred-validation batch %d failed at integration HEAD; merge a correction or retire an obsolete command (%s)", latest.ID, brand.Command(deferredValidationOperation, deferredValidationSubcommandStatus))
+			if len(set.final) > 0 {
+				guidance = fmt.Sprintf("batch %d failed at integration HEAD; merge a correction, or use %s for a complete unrelated final-suite-only failure with independent review", latest.ID, brand.Command(deferredValidationOperation, "excuse"))
+			}
 			if owners := deferredKnownRedOwners(latest); len(owners) > 0 {
 				guidance += fmt.Sprintf("; known red, fix in flight: %s", strings.Join(owners, ", "))
 			}
@@ -153,6 +171,15 @@ func deferredValidationGate(state *models.State, integrationHEAD string) (waitin
 		return nil, &models.IntegrationProgressReason{
 			Code:     string(integrationProgressBlockedDeferredInfra),
 			Guidance: fmt.Sprintf("deferred-validation batches at integration HEAD ended %d times without a verdict; fix the environment, then run %s", models.DeferredValidationMaxAttemptsPerCommit, brand.Command(deferredValidationOperation, deferredValidationSubcommandRun, deferredValidationFlagForce)),
+		}
+	}
+	if configBlocked != nil {
+		return nil, configBlocked
+	}
+	if !platformSupported {
+		return nil, &models.IntegrationProgressReason{
+			Code:     string(integrationProgressBlockedDeferredPlatform),
+			Guidance: fmt.Sprintf("run %s on a supported host against the same project and integration ref with this host quiescent", brand.Command(deferredValidationOperation, deferredValidationSubcommandRun)),
 		}
 	}
 	return progressReason(integrationProgressWaitingDeferred), nil
@@ -192,6 +219,9 @@ func deferredAbortedByOperator(batch *models.DeferredValidationBatch) bool {
 // effective deferral's merge started. Bisect keeps its own lower bound, the
 // command's latest pass.
 func deferredValidationBaseline(projectRoot string, ledger *models.DeferredValidationLedger, commands []models.DeferredValidationCommand) string {
+	if ledger == nil {
+		return ""
+	}
 	if n := len(ledger.Batches); n > 0 {
 		return ledger.Batches[n-1].Commit
 	}
@@ -287,13 +317,16 @@ func revListSet(projectRoot string, args ...string) (map[string]bool, error) {
 // a wrong scope or inert path admitted (D-230).
 func deferredValidationWanted(projectRoot string, state *models.State, head string, force, explicit bool) (bool, string, error) {
 	ledger := deferredValidationLedger(state)
-	commands := ledger.EffectiveCommands()
-	if len(commands) == 0 {
+	set, err := integrationValidationSet(state)
+	if err != nil {
+		return false, "", err
+	}
+	if len(set.all) == 0 {
 		return false, string(deferredValidationSkipNothingDeferred), nil
 	}
 	latest := latestDeferredBatchAt(ledger, head)
 	if !force {
-		if latest != nil && latest.Covers(commands) {
+		if latest != nil && set.covered(*latest, ledger) {
 			return false, string(deferredValidationSkipCovered), nil
 		}
 		if latest != nil && latest.Status == models.DeferredValidationBatchFailed {
@@ -309,7 +342,13 @@ func deferredValidationWanted(projectRoot string, state *models.State, head stri
 	if explicit || force {
 		return true, "", nil
 	}
-	merges, err := forwardMergesSince(projectRoot, state, deferredValidationBaseline(projectRoot, ledger, commands), head)
+	if len(set.mandatory) == 0 {
+		if deferredValidationRequired(projectRoot, state, head) {
+			return true, "", nil
+		}
+		return false, string(deferredValidationSkipNotDue), nil
+	}
+	merges, err := forwardMergesSince(projectRoot, state, deferredValidationBaseline(projectRoot, ledger, set.all), head)
 	if err != nil {
 		return false, "", err
 	}
@@ -346,10 +385,14 @@ func startDeferredValidationIfDueWith(projectRoot string, spawn func(string) err
 		return false, err
 	}
 	ledger := deferredValidationLedger(state)
-	if len(ledger.EffectiveCommands()) == 0 || deferredValidationAdmitted(state) != nil {
+	config := state.Config.DeferredValidation
+	if len(ledger.EffectiveCommands()) == 0 && (config == nil || config.FinalSuites == nil) {
 		return false, nil
 	}
-	if ledger.Runner != nil && ledger.Runner.Unsettled != "" {
+	if deferredValidationAdmitted(state) != nil {
+		return false, nil
+	}
+	if ledger != nil && ledger.Runner != nil && ledger.Runner.Unsettled != "" {
 		return false, nil // the gate names the settle repair
 	}
 	head, err := ResolveIntegrationHEAD(projectRoot, state.Config.IntegrationBranch)

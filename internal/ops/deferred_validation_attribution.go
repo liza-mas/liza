@@ -49,6 +49,7 @@ func (r *deferredValidationRunner) carryForward(ctx context.Context, state *mode
 			carried[command.CommandSHA256] = models.DeferredValidationResult{
 				Command: r.mask(command.Command), CommandSHA256: command.CommandSHA256, Status: models.DeferredValidationResultCarriedForward,
 				StartedAt: now, FinishedAt: now, CarriedFrom: batch.Commit,
+				ReuseReason: "declared inputs unchanged since the last executed pass",
 			}
 		}
 	}
@@ -188,13 +189,16 @@ type bisectCandidate struct {
 // only when its predecessor was executed and passed and its own commit was
 // executed and failed; under non-monotonic history the result is a reproduced
 // transition, not necessarily the first.
-func (r *deferredValidationRunner) bisect(ctx context.Context, state *models.State, worktree, head string, command models.DeferredValidationCommand) (models.DeferredValidationCulprit, bool) {
+func (r *deferredValidationRunner) bisect(ctx context.Context, state *models.State, worktree, head string, command models.DeferredValidationCommand, final bool) (models.DeferredValidationCulprit, bool) {
 	culprit := models.DeferredValidationCulprit{CommandSHA256: command.CommandSHA256}
 	// Every Git read below goes through the bounded, admitted executor: a
 	// halt aborts the batch and a hung read ends as an unattributed culprit.
 	baseline, halted := r.bisectBaseline(ctx, deferredValidationLedger(state), command.CommandSHA256, head)
 	if halted {
 		return culprit, true
+	}
+	if baseline == "" && final && state.Goal.BaseCommit != nil {
+		baseline = *state.Goal.BaseCommit
 	}
 	if baseline == "" {
 		return unattributedCulprit(culprit, string(deferredValidationUnattributedNoBaseline)), false
@@ -213,7 +217,7 @@ func (r *deferredValidationRunner) bisect(ctx context.Context, state *models.Sta
 	if res.err != nil {
 		return unattributedCulprit(culprit, string(deferredValidationUnattributedHistoryUnavailable)), false
 	}
-	return r.bisectSearch(ctx, state, worktree, head, command, baseline, candidates, culprit)
+	return r.bisectSearch(ctx, state, worktree, head, command, baseline, candidates, culprit, final)
 }
 
 // unattributedCulprit is culprit with its attribution withdrawn for reason.
@@ -260,7 +264,7 @@ func (r *deferredValidationRunner) bisectBaseline(ctx context.Context, ledger *m
 // bisectSearch binary-searches candidates for the first merge whose commit
 // fails, probing the baseline first and recording each executed probe as a
 // step of culprit. The commit at head is known to fail.
-func (r *deferredValidationRunner) bisectSearch(ctx context.Context, state *models.State, worktree, head string, command models.DeferredValidationCommand, baseline string, candidates []bisectCandidate, culprit models.DeferredValidationCulprit) (models.DeferredValidationCulprit, bool) {
+func (r *deferredValidationRunner) bisectSearch(ctx context.Context, state *models.State, worktree, head string, command models.DeferredValidationCommand, baseline string, candidates []bisectCandidate, culprit models.DeferredValidationCulprit, final bool) (models.DeferredValidationCulprit, bool) {
 	probes := map[string]models.DeferredValidationResultStatus{head: models.DeferredValidationResultFailed}
 	step := func(rev string) (models.DeferredValidationResultStatus, bool) {
 		if status, ok := probes[rev]; ok {
@@ -276,6 +280,9 @@ func (r *deferredValidationRunner) bisectSearch(ctx context.Context, state *mode
 				return status, true
 			}
 			status, exitCode = result.Status, result.ExitCode
+			if final && status == models.DeferredValidationResultFailed && !result.CompletedFailure {
+				status = models.DeferredValidationResultUnavailable
+			}
 		}
 		probes[rev] = status
 		culprit.Steps = append(culprit.Steps, models.DeferredValidationProbe{Commit: rev, Status: status, ExitCode: exitCode})
@@ -320,6 +327,9 @@ func (r *deferredValidationRunner) bisectSearch(ctx context.Context, state *mode
 // bisectCandidates lists forward merges whose resulting commit lies on the
 // ancestry path baseline..head, ordered by that path.
 func (r *deferredValidationRunner) bisectCandidates(ctx context.Context, state *models.State, baseline, head string) ([]bisectCandidate, execResult) {
+	if state.Goal.Integration == nil {
+		return nil, execResult{}
+	}
 	list := r.git(ctx, r.root, "rev-list", "--ancestry-path", "--reverse", baseline+".."+head, "--")
 	if list.err != nil {
 		return nil, list

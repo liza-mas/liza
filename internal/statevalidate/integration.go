@@ -652,6 +652,9 @@ func validateDeferredValidationLedgerTransition(previous, candidate *models.Defe
 	if len(previous.Retirements) > 0 && !isSlicePrefix(previous.Retirements, candidate.Retirements) {
 		return fmt.Errorf("deferred-validation retirements are append-only")
 	}
+	if len(previous.ExcusedFailures) > 0 && !isSlicePrefix(previous.ExcusedFailures, candidate.ExcusedFailures) {
+		return fmt.Errorf("final suite failure exceptions are append-only")
+	}
 	// The high-water identity covers batches retention already pruned.
 	last := previous.HighestBatchID()
 	if candidate.LastBatchID < previous.LastBatchID {

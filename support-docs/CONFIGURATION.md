@@ -531,6 +531,7 @@ are loaded at runtime from the provider catalog.
 | `agent_env_deny` | (none) | — | 64 names | variable names | Host variables withheld from supervisors, the deferred-validation runner and agent sessions; operator-only; see [Withheld environment variables](#withheld-environment-variables) |
 | `deferred_validation.batch_every_merges` | 5 | 1 | — | count | Forward merges per periodic deferred-validation batch (ADR-0204); set by editing state.yaml |
 | `deferred_validation.setup_timeout_seconds` | 1800 | 1 | — | seconds | Bound on `post_worktree_cmd` before each batch probe; set by editing state.yaml |
+| `deferred_validation.final_suites` | (missing) | 1 entry | — | list of `command`, `timeout_seconds` | Required final integration suites, independent of task deferrals. See [Final integration suites](#final-integration-suites) |
 | `deferred_validation.rulings` | (none) | — | — | list | Exact commands deferred at strict admission on operator authority; written only by `deferred-validation rule`/`unrule` |
 | `deferred_validation.inert_paths` | (none) | — | — | Git glob pathspecs | Paths whose changes never stop a command's latest pass from being carried forward to a new HEAD (`**` crosses directories, `*` does not); set by editing state.yaml |
 | `deferred_validation.scopes` | (none) | — | — | list of `command`, `paths` | Per exact command, the Git glob pathspecs it covers; a change outside them carries its latest pass forward. Fixing a wrong entry does not reopen a recorded batch: run `deferred-validation run --force`. Set by editing state.yaml |
@@ -540,6 +541,44 @@ are loaded at runtime from the provider catalog.
 | `validation_preflight.timeout_seconds` | 120 | 1 | — | seconds | Deadline for all probes of one preflight check; checks inside a provider tool call stay capped at 30; set by editing state.yaml |
 | `auto_checkpoint_summary` | true | — | — | boolean | Auto-runs checkpoint-summary when the sprint reaches a checkpoint and writes `§BRAND_PROJECT_DIRNAME§/checkpoint-summary.md` |
 | `scip_search` | (none) | — | — | language list | Durable allowlist of SCIP languages §BRAND_NAME_TITLE§ may index when `§BRAND_ENV_PREFIX§_ENABLE_SCIP_SEARCH` is truthy |
+
+#### Final integration suites
+
+Before upgrading an active project with integration repairs, add the final
+checks under `config` in the project state file while writers are stopped.
+Use the project's canonical commands and realistic per-command limits. For
+example, a project that exposes these Make targets can use:
+
+```yaml
+config:
+  deferred_validation:
+    final_suites:
+      - command: make test
+        timeout_seconds: 3600
+      - command: make lint
+        timeout_seconds: 900
+      - command: make typecheck
+        timeout_seconds: 900
+```
+
+Include the project's required test, lint, type-check and other release suites
+as applicable. Keep existing deferred rulings, scopes and inert paths. An
+explicit empty or malformed list blocks completion. A legacy run without the
+setting still uses first-generation suite review until it has integration
+repair work. After a slice or global finding or a deferred-validation repair
+allocation it needs configured final suites even when no task deferred work.
+
+`§BRAND_BINARY_NAME§ deferred-validation status` shows missing configuration,
+effective commands, final coverage blockers and recorded exceptions. The
+runner uses each exact command once even when both sets require it. Periodic
+batches due to active task deferrals also run final suites; this uses
+the configured admission slots and may report failures before coding settles.
+Commands should keep their output under 1 MiB and include individual failure
+identities. Setup failure, missing tools, output overflow and interrupted
+suites leave coverage incomplete. Native Windows cannot run the batch. When
+coverage is missing, use a supported host against the same project and
+integration ref with native writers quiescent. Retirement applies to
+task deferrals. A configured final suite remains required.
 
 `max_global_integration_generations` has a deterministic default of `3`.
 Absent or non-positive values normalize to the default `3`; positive values are

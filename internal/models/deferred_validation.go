@@ -31,6 +31,9 @@ const (
 // DeferredValidationConfig is the project-scoped batch configuration and the
 // operator rulings that defer exact canonical commands.
 type DeferredValidationConfig struct {
+	// FinalSuites are project commands required at final integration HEAD.
+	// A pointer distinguishes an omitted list from an invalid empty list.
+	FinalSuites *[]FinalValidationSuite `yaml:"final_suites,omitempty" json:"final_suites,omitempty"`
 	// BatchEveryMerges is the periodic batch interval; non-positive means
 	// DefaultDeferredValidationBatchEveryMerges.
 	BatchEveryMerges int `yaml:"batch_every_merges,omitempty" json:"batch_every_merges,omitempty"`
@@ -51,6 +54,12 @@ type DeferredValidationConfig struct {
 type DeferredValidationScope struct {
 	Command string   `yaml:"command" json:"command"`
 	Paths   []string `yaml:"paths" json:"paths"`
+}
+
+// FinalValidationSuite declares a canonical command and the bound for each execution.
+type FinalValidationSuite struct {
+	Command        string `yaml:"command" json:"command"`
+	TimeoutSeconds int    `yaml:"timeout_seconds" json:"timeout_seconds"`
 }
 
 // DeferredValidationScopeFor returns the declared scope of an exact command,
@@ -111,9 +120,10 @@ func DeferredValidationRulingFor(config Config, command string) *DeferredValidat
 // DeferredValidationLedger is the goal-scoped record of merged deferrals,
 // operator retirements, batch results and the single runner.
 type DeferredValidationLedger struct {
-	Deferrals   []DeferredValidationDeferral   `yaml:"deferrals,omitempty" json:"deferrals,omitempty"`
-	Retirements []DeferredValidationRetirement `yaml:"retirements,omitempty" json:"retirements,omitempty"`
-	Batches     []DeferredValidationBatch      `yaml:"batches,omitempty" json:"batches,omitempty"`
+	Deferrals       []DeferredValidationDeferral   `yaml:"deferrals,omitempty" json:"deferrals,omitempty"`
+	Retirements     []DeferredValidationRetirement `yaml:"retirements,omitempty" json:"retirements,omitempty"`
+	ExcusedFailures []FinalValidationExcuse        `yaml:"excused_failures,omitempty" json:"excused_failures,omitempty"`
+	Batches         []DeferredValidationBatch      `yaml:"batches,omitempty" json:"batches,omitempty"`
 	// LastBatchID is the high-water batch identity, so an identity retention
 	// pruned is never written again.
 	LastBatchID int                       `yaml:"last_batch_id,omitempty" json:"last_batch_id,omitempty"`
@@ -175,7 +185,8 @@ const (
 	DeferredValidationResultPassed       DeferredValidationResultStatus = "passed"
 	DeferredValidationResultFailed       DeferredValidationResultStatus = "failed"
 	DeferredValidationResultContaminated DeferredValidationResultStatus = "contaminated"
-	// DeferredValidationResultUnavailable is a bisect probe whose revision
+	// DeferredValidationResultUnavailable is an attempted final suite that
+	// could not produce a verdict, or a bisect probe whose revision
 	// could not be prepared (checkout, setup or a clean tree failed).
 	DeferredValidationResultUnavailable DeferredValidationResultStatus = "unavailable"
 	DeferredValidationResultNotRun      DeferredValidationResultStatus = "not_run"
@@ -200,10 +211,11 @@ func (s DeferredValidationResultStatus) IsValid() bool {
 	return false
 }
 
-// Executed reports whether the command ran to an outcome on the code.
+// Executed reports whether a command was attempted and can supersede an older
+// pass. An unavailable attempt cannot certify that the older pass still holds.
 func (s DeferredValidationResultStatus) Executed() bool {
 	switch s {
-	case DeferredValidationResultPassed, DeferredValidationResultFailed, DeferredValidationResultContaminated:
+	case DeferredValidationResultPassed, DeferredValidationResultFailed, DeferredValidationResultContaminated, DeferredValidationResultUnavailable:
 		return true
 	}
 	return false
@@ -217,15 +229,16 @@ func (s DeferredValidationResultStatus) ReusesExecution() bool {
 
 // DeferredValidationBatch records one batch at one integration commit.
 type DeferredValidationBatch struct {
-	ID         int                           `yaml:"id" json:"id"`
-	Commit     string                        `yaml:"commit" json:"commit"`
-	StartedAt  time.Time                     `yaml:"started_at" json:"started_at"`
-	FinishedAt time.Time                     `yaml:"finished_at" json:"finished_at"`
-	Status     DeferredValidationBatchStatus `yaml:"status" json:"status"`
-	Reason     string                        `yaml:"reason,omitempty" json:"reason,omitempty"`
-	Forced     bool                          `yaml:"forced,omitempty" json:"forced,omitempty"`
-	Results    []DeferredValidationResult    `yaml:"results,omitempty" json:"results,omitempty"`
-	Culprits   []DeferredValidationCulprit   `yaml:"culprits,omitempty" json:"culprits,omitempty"`
+	ID          int                           `yaml:"id" json:"id"`
+	Commit      string                        `yaml:"commit" json:"commit"`
+	StartedAt   time.Time                     `yaml:"started_at" json:"started_at"`
+	FinishedAt  time.Time                     `yaml:"finished_at" json:"finished_at"`
+	Status      DeferredValidationBatchStatus `yaml:"status" json:"status"`
+	Reason      string                        `yaml:"reason,omitempty" json:"reason,omitempty"`
+	Forced      bool                          `yaml:"forced,omitempty" json:"forced,omitempty"`
+	FinalSuites []string                      `yaml:"final_suites,omitempty" json:"final_suites,omitempty"`
+	Results     []DeferredValidationResult    `yaml:"results,omitempty" json:"results,omitempty"`
+	Culprits    []DeferredValidationCulprit   `yaml:"culprits,omitempty" json:"culprits,omitempty"`
 }
 
 // DeferredValidationResult is one command's outcome in a batch. Command and
@@ -236,16 +249,36 @@ type DeferredValidationBatch struct {
 // the commit of the execution a carried_forward (a pass) or known_red (a
 // failure) result reuses; OwnedBy is a known_red result's in-flight fix task.
 type DeferredValidationResult struct {
-	Command       string                         `yaml:"command" json:"command"`
-	CommandSHA256 string                         `yaml:"command_sha256" json:"command_sha256"`
-	Status        DeferredValidationResultStatus `yaml:"status" json:"status"`
-	ExitCode      int                            `yaml:"exit_code" json:"exit_code"`
-	StartedAt     time.Time                      `yaml:"started_at" json:"started_at"`
-	FinishedAt    time.Time                      `yaml:"finished_at" json:"finished_at"`
-	Excerpt       string                         `yaml:"excerpt,omitempty" json:"excerpt,omitempty"`
-	OutputSHA256  string                         `yaml:"output_sha256,omitempty" json:"output_sha256,omitempty"`
-	CarriedFrom   string                         `yaml:"carried_from,omitempty" json:"carried_from,omitempty"`
-	OwnedBy       string                         `yaml:"owned_by,omitempty" json:"owned_by,omitempty"`
+	Command          string                         `yaml:"command" json:"command"`
+	CommandSHA256    string                         `yaml:"command_sha256" json:"command_sha256"`
+	Status           DeferredValidationResultStatus `yaml:"status" json:"status"`
+	ExitCode         int                            `yaml:"exit_code" json:"exit_code"`
+	StartedAt        time.Time                      `yaml:"started_at" json:"started_at"`
+	FinishedAt       time.Time                      `yaml:"finished_at" json:"finished_at"`
+	Excerpt          string                         `yaml:"excerpt,omitempty" json:"excerpt,omitempty"`
+	OutputSHA256     string                         `yaml:"output_sha256,omitempty" json:"output_sha256,omitempty"`
+	CarriedFrom      string                         `yaml:"carried_from,omitempty" json:"carried_from,omitempty"`
+	OwnedBy          string                         `yaml:"owned_by,omitempty" json:"owned_by,omitempty"`
+	CompletedFailure bool                           `yaml:"completed_failure,omitempty" json:"completed_failure,omitempty"`
+	ReuseReason      string                         `yaml:"reuse_reason,omitempty" json:"reuse_reason,omitempty"`
+}
+
+// FinalValidationExcuse preserves an independently reviewed finding that all
+// failures in one complete result were unrelated to the goal.
+type FinalValidationExcuse struct {
+	BatchID       int    `yaml:"batch_id" json:"batch_id"`
+	Commit        string `yaml:"commit" json:"commit"`
+	CommandSHA256 string `yaml:"command_sha256" json:"command_sha256"`
+	OutputSHA256  string `yaml:"output_sha256" json:"output_sha256"`
+	Reviewer      string `yaml:"reviewer" json:"reviewer"`
+	Evidence      string `yaml:"evidence" json:"evidence"`
+}
+
+func (excuse FinalValidationExcuse) Matches(batch DeferredValidationBatch, result DeferredValidationResult) bool {
+	return batch.Status == DeferredValidationBatchFailed && result.Status == DeferredValidationResultFailed &&
+		result.CompletedFailure && result.OutputSHA256 != "" &&
+		excuse.BatchID == batch.ID && excuse.Commit == batch.Commit &&
+		excuse.CommandSHA256 == result.CommandSHA256 && excuse.OutputSHA256 == result.OutputSHA256
 }
 
 // DeferredValidationCulprit attributes one failing command. TaskID is set only
@@ -490,6 +523,14 @@ func DeferredValidationLedgerViolations(ledger *DeferredValidationLedger) []erro
 			errs = append(errs, fmt.Errorf("deferred_validation.retirements[%d]: requires command_sha256, a ruling and covers_deferrals within 1..%d", i, len(ledger.Deferrals)))
 		}
 	}
+	for i, excuse := range ledger.ExcusedFailures {
+		if excuse.BatchID < 1 || excuse.BatchID > ledger.HighestBatchID() ||
+			!isHexDigest(excuse.Commit, gitSHA1HexLen) || !isHexDigest(excuse.CommandSHA256, sha256HexLen) ||
+			!isHexDigest(excuse.OutputSHA256, sha256HexLen) || strings.TrimSpace(excuse.Reviewer) == "" ||
+			strings.TrimSpace(excuse.Evidence) == "" {
+			errs = append(errs, fmt.Errorf("deferred_validation.excused_failures[%d]: requires a batch, commit, command, output, reviewer and evidence", i))
+		}
+	}
 	for i, batch := range ledger.Batches {
 		field := fmt.Sprintf("deferred_validation.batches[%d]", i)
 		if batch.ID < 1 || (i > 0 && batch.ID <= ledger.Batches[i-1].ID) {
@@ -501,6 +542,10 @@ func DeferredValidationLedgerViolations(ledger *DeferredValidationLedger) []erro
 		for j, result := range batch.Results {
 			if !isHexDigest(result.CommandSHA256, sha256HexLen) || !result.Status.IsValid() {
 				errs = append(errs, fmt.Errorf("%s.results[%d]: requires command_sha256 and a valid status", field, j))
+			}
+			if result.CompletedFailure && (result.Status != DeferredValidationResultFailed || result.ExitCode <= 0 ||
+				result.ExitCode > 128 || result.ExitCode == 126 || result.ExitCode == 127) {
+				errs = append(errs, fmt.Errorf("%s.results[%d]: completed_failure requires a completed nonzero exit", field, j))
 			}
 			if result.Status.ReusesExecution() != (result.CarriedFrom != "") ||
 				(result.CarriedFrom != "" && !isHexDigest(result.CarriedFrom, gitSHA1HexLen)) {

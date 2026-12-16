@@ -21,9 +21,10 @@ operator ruling defers. The engine runs them as one batch at integration HEAD
 every config.deferred_validation.batch_every_merges merges (default %d) and
 before global integration, and bisects a failing command over the merges since
 it last passed. A red batch records an immediate discovery naming the culprit
-task, which wakes the orchestrator.
+task, which wakes the orchestrator. Project final suites also run in this
+batch and are required at final integration even without task deferrals.
 
-rule, unrule, retire, settle and abort are operator-only. run and status are open.`, models.DefaultDeferredValidationBatchEveryMerges),
+rule, unrule, retire, settle, abort and excuse are operator-only. run and status are open.`, models.DefaultDeferredValidationBatchEveryMerges),
 }
 
 var deferredValidationRuleCmd = &cobra.Command{
@@ -124,6 +125,28 @@ scope or inert path that was too narrow.`,
 	}),
 }
 
+var deferredValidationExcuseCmd = &cobra.Command{
+	Use:   "excuse",
+	Short: "Record an independently reviewed unrelated failure of a final suite",
+	Long: `Record an independent comparison of all failures in one complete result
+against unrelated baseline evidence. The failed result remains in the ledger.
+The exception expires when this batch is superseded or integration HEAD moves.
+Mandatory task-deferred checks still require a passing result.`,
+	Args: cobra.NoArgs,
+	RunE: deferredValidationOperatorRun(func(cmd *cobra.Command, root string) (any, error) {
+		flags := cmd.Flags()
+		excuse := models.FinalValidationExcuse{}
+		excuse.BatchID, _ = flags.GetInt("batch")
+		excuse.Commit, _ = flags.GetString("head")
+		excuse.CommandSHA256, _ = flags.GetString("command-sha256")
+		excuse.OutputSHA256, _ = flags.GetString("output-sha256")
+		excuse.Reviewer, _ = flags.GetString("reviewer")
+		excuse.Evidence, _ = flags.GetString("evidence")
+		err := ops.ExcuseFinalValidationFailure(root, excuse)
+		return map[string]int{"batch_id": excuse.BatchID}, err
+	}),
+}
+
 var deferredValidationStatusCmd = &cobra.Command{
 	Use:   "status",
 	Short: "Show deferred commands, rulings, the runner and recent batches",
@@ -180,7 +203,16 @@ func init() {
 		_ = sub.MarkFlagRequired("ruling")
 	}
 	deferredValidationRunCmd.Flags().Bool("force", false, "re-execute every command, also after a failed or aborted batch, exhausted attempts or a covering batch at the same HEAD")
-	for _, sub := range []*cobra.Command{deferredValidationRuleCmd, deferredValidationUnruleCmd, deferredValidationRetireCmd, deferredValidationSettleCmd, deferredValidationAbortCmd, deferredValidationRunCmd, deferredValidationStatusCmd} {
+	deferredValidationExcuseCmd.Flags().Int("batch", 0, "latest batch ID")
+	deferredValidationExcuseCmd.Flags().String("head", "", "integration commit reviewed")
+	deferredValidationExcuseCmd.Flags().String("command-sha256", "", "exact command digest")
+	deferredValidationExcuseCmd.Flags().String("output-sha256", "", "retained failed output digest")
+	deferredValidationExcuseCmd.Flags().String("reviewer", "", "independent reviewer who compared the failures")
+	deferredValidationExcuseCmd.Flags().String("evidence", "", "reviewed failure comparison and baseline evidence reference")
+	for _, flag := range []string{"batch", "head", "command-sha256", "output-sha256", "reviewer", "evidence"} {
+		_ = deferredValidationExcuseCmd.MarkFlagRequired(flag)
+	}
+	for _, sub := range []*cobra.Command{deferredValidationRuleCmd, deferredValidationUnruleCmd, deferredValidationRetireCmd, deferredValidationSettleCmd, deferredValidationAbortCmd, deferredValidationExcuseCmd, deferredValidationRunCmd, deferredValidationStatusCmd} {
 		addJSONFlag(sub)
 		deferredValidationCmd.AddCommand(sub)
 	}

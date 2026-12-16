@@ -5,6 +5,15 @@ effective:
 - command: test ! -e bad.txt
 commandsha256: <ID>
 ruling: ""
+finalsuite: false
+finalsuiteconfig: missing
+waiting: null
+blocked:
+code: deferred_validation_failed
+taskids:
+- oracle-second
+guidance: deferred-validation batch 2 failed at integration HEAD; merge a correction or retire an obsolete command (liza deferred-validation status)
+excusedfailures: []
 rulings: []
 runner: null
 latestbatches:

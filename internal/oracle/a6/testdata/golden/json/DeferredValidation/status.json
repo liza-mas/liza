@@ -9,6 +9,7 @@
           "command_sha256": "<ID>"
         }
       ],
+      "final_suite_config": "missing",
       "integration_head": "<SHA:BASE>",
       "latest_batches": [
         {

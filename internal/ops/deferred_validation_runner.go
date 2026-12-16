@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -378,7 +379,17 @@ func recordDeferredValidationDiscoveries(state *models.State, batch models.Defer
 		if owner == "" {
 			owner = deferredValidationUnattributedOwner
 		}
-		if deferredDiscoveryExists(state, owner, culprit.CommandSHA256) {
+		head, output := "", ""
+		if culprit.Unattributed && slices.Contains(batch.FinalSuites, culprit.CommandSHA256) {
+			head = batch.Commit
+			for _, result := range batch.Results {
+				if result.CommandSHA256 == culprit.CommandSHA256 {
+					output = result.OutputSHA256
+					break
+				}
+			}
+		}
+		if deferredDiscoveryExists(state, owner, culprit.CommandSHA256, head, output) {
 			continue
 		}
 		state.Discovered = append(state.Discovered, models.Discovery{
@@ -396,6 +407,7 @@ func recordDeferredValidationDiscoveries(state *models.State, batch models.Defer
 				deferredDiscoveryKeyCommandSHA256: culprit.CommandSHA256,
 				deferredDiscoveryKeyCulpritTask:   owner,
 				deferredDiscoveryKeyMergeCommit:   culprit.MergeCommit,
+				deferredDiscoveryKeyOutputSHA256:  output,
 			},
 		})
 		recorded = append(recorded, culprit)
@@ -403,10 +415,13 @@ func recordDeferredValidationDiscoveries(state *models.State, batch models.Defer
 	return recorded
 }
 
-func deferredDiscoveryExists(state *models.State, owner, commandSHA string) bool {
+func deferredDiscoveryExists(state *models.State, owner, commandSHA, head, output string) bool {
 	for _, discovery := range state.Discovered {
 		if discovery.By == models.DeferredValidationDiscoveryBy && discovery.Extra[deferredDiscoveryKeyCulpritTask] == owner && discovery.Extra[deferredDiscoveryKeyCommandSHA256] == commandSHA {
-			return true
+			if head == "" || discovery.Extra[deferredDiscoveryKeyBatchCommit] == head &&
+				(output == "" || discovery.Extra[deferredDiscoveryKeyOutputSHA256] == output) {
+				return true
+			}
 		}
 	}
 	return false
@@ -427,6 +442,9 @@ func deferredCulpritSummary(batch models.DeferredValidationBatch, culprit models
 
 func deferredCulpritRecommendation(culprit models.DeferredValidationCulprit) string {
 	status := brand.Command(deferredValidationOperation, deferredValidationSubcommandStatus)
+	if culprit.Reason == string(deferredValidationUnattributedIncompleteSuite) {
+		return fmt.Sprintf("Inspect the incomplete final suite with %s. Restore its environment or correct any goal-related interruption before re-running the suite.", status)
+	}
 	if culprit.TaskID != "" {
 		return fmt.Sprintf("Create a correction for %s that makes the command pass. If the command is obsolete (renamed or removed), ask the operator to retire it. Details: %s", culprit.TaskID, status)
 	}

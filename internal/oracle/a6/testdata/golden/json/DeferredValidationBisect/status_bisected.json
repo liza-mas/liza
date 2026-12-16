@@ -3,12 +3,20 @@
   "stdout": {
     "ok": true,
     "result": {
+      "blocked": {
+        "Code": "deferred_validation_failed",
+        "Guidance": "deferred-validation batch 2 failed at integration HEAD; merge a correction or retire an obsolete command (liza deferred-validation status)",
+        "TaskIDs": [
+          "oracle-second"
+        ]
+      },
       "effective": [
         {
           "command": "test ! -e bad.txt",
           "command_sha256": "<ID>"
         }
       ],
+      "final_suite_config": "missing",
       "integration_head": "<SHA:C2>",
       "latest_batches": [
         {

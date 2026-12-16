@@ -47,6 +47,8 @@ const (
 	integrationProgressBlockedDeferredInfra     integrationProgressCode = "deferred_validation_infra"
 	integrationProgressBlockedDeferredUnsettled integrationProgressCode = "deferred_validation_unsettled"
 	integrationProgressBlockedDeferredAborted   integrationProgressCode = "deferred_validation_aborted"
+	integrationProgressBlockedFinalSuiteConfig  integrationProgressCode = "final_suite_configuration_required"
+	integrationProgressBlockedDeferredPlatform  integrationProgressCode = "deferred_validation_platform_unavailable"
 
 	// deferredValidationRunnerLockName is the runner's OS lock file in the
 	// deferred-validation directory, and the labels its holders record.
@@ -99,6 +101,7 @@ const (
 	deferredDiscoveryKeyCommandSHA256 = "command_sha256"
 	deferredDiscoveryKeyCulpritTask   = "culprit_task"
 	deferredDiscoveryKeyMergeCommit   = "merge_commit"
+	deferredDiscoveryKeyOutputSHA256  = "output_sha256"
 )
 
 // deferredValidationUnattributedReason is why a culprit carries no task: the
@@ -109,6 +112,7 @@ type deferredValidationUnattributedReason string
 
 const (
 	deferredValidationUnattributedNoBaseline          deferredValidationUnattributedReason = "no_baseline"
+	deferredValidationUnattributedIncompleteSuite     deferredValidationUnattributedReason = "incomplete_final_suite"
 	deferredValidationUnattributedBaselineNotAncestor deferredValidationUnattributedReason = "baseline_not_in_ancestry"
 	deferredValidationUnattributedHistoryUnavailable  deferredValidationUnattributedReason = "history_unavailable"
 	deferredValidationUnattributedFailsAtBaseline     deferredValidationUnattributedReason = "fails_at_baseline"

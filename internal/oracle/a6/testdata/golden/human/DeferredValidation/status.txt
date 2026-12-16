@@ -5,10 +5,16 @@ effective:
 - command: "true"
 commandsha256: <ID>
 ruling: ""
+finalsuite: false
+finalsuiteconfig: missing
+waiting: null
+blocked: null
+excusedfailures: []
 rulings:
 - command: "true"
 commandsha256: ""
 ruling: oracle existing ruling
+finalsuite: false
 runner: null
 latestbatches:
 - id: 1

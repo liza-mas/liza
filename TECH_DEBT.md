@@ -1308,16 +1308,19 @@ an unchanged candidate repeating a batch longer than ten minutes.
 It cannot establish that a command's descendants ended: once the root exited,
 its PID may be reused, so killing or probing a tree by it could hit an
 unrelated process, and the OS lock does not pass to child processes there.
-Triggers start nothing on Windows, so a goal with deferred commands waits at
-`deferred_validation_pending` until the batch runs from a supported host or the
-operator retires the commands.
+Triggers start nothing on Windows. Missing coverage for effective deferrals or
+required final suites blocks as `deferred_validation_platform_unavailable`.
+The supported-host route uses the same project's ledger and integration ref
+while the Windows writers are quiescent. Retirement only affects task
+deferrals and does not discharge a configured final suite.
 
 **Why deferred:** Owning a batch step's whole process tree on Windows needs a
 Job Object per step plus a fence that survives the runner. That is platform
 code for a platform no deferred-validation run has used yet.
 
-**Payback trigger:** a goal integrated from Windows defers a command, or
-Windows becomes a supported operator platform for goal integration.
+**Payback trigger:** a repaired Windows goal needs final-suite execution, or a
+Windows goal needs a deferred command. Prove native descendant fencing and
+runner recovery before removing the supported-host dependency.
 
 ## Worktree setup cannot stop a Windows descendant that outlives its shell
 

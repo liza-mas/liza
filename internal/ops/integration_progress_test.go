@@ -493,6 +493,9 @@ func TestDeferredValidationGateBindsOnlyCompletion(t *testing.T) {
 		"unsettled runner":   {blocked: string(integrationProgressBlockedDeferredUnsettled)},
 		"covering pass":      {},
 	}
+	if !deferredValidationPlatformSupported() {
+		completion["no batch"] = struct{ waiting, blocked string }{blocked: string(integrationProgressBlockedDeferredPlatform)}
+	}
 	withLedger := func(name string) *models.State {
 		state := readyGlobalProgressState(head)
 		ledger := &models.DeferredValidationLedger{Deferrals: []models.DeferredValidationDeferral{{
@@ -504,7 +507,7 @@ func TestDeferredValidationGateBindsOnlyCompletion(t *testing.T) {
 	}
 	for name := range batches {
 		requested := ""
-		if name == "no batch" {
+		if name == "no batch" && deferredValidationPlatformSupported() {
 			requested = head // only a missing verdict asks for a batch
 		}
 		t.Run(name, func(t *testing.T) {

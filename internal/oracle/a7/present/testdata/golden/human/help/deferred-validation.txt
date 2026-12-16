@@ -5,12 +5,14 @@ operator ruling defers. The engine runs them as one batch at integration HEAD
 every config.deferred_validation.batch_every_merges merges (default 5) and
 before global integration, and bisects a failing command over the merges since
 it last passed. A red batch records an immediate discovery naming the culprit
-task, which wakes the orchestrator.
-rule, unrule, retire, settle and abort are operator-only. run and status are open.
+task, which wakes the orchestrator. Project final suites also run in this
+batch and are required at final integration even without task deferrals.
+rule, unrule, retire, settle, abort and excuse are operator-only. run and status are open.
 Usage:
 liza deferred-validation [command]
 Available Commands:
 abort End the live deferred-validation batch
+excuse Record an independently reviewed unrelated failure of a final suite
 retire Remove an obsolete command from the deferred-validation set
 rule Defer an exact canonical command for every strict task listing it
 run Run the deferred-validation batch at integration HEAD
