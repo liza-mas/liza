@@ -43,8 +43,8 @@ INSTRUCTIONS:
    Inspect the full candidate for P0-P2 every round. On iteration 2+, only unresolved prior findings and new P0-P2 defects may block; new P3-P6 observations route to follow-up.
    Scope findings come exclusively from this scope/workmanship diff. Do not log `scope_deviation` unless the issue appears in this diff.
    On iteration 2+, growth beyond task scope that was not declared as a scope_extension is a finding; declared and justified growth is not.
-5. Invoke skill: code-review, then apply it to the full scope/workmanship change set using the bounded review context from step 4
-6. If change touches specs/, introduces new abstractions, adds state/lifecycle, or spans 3+ modules: also invoke skill: systemic-thinking
+5. Invoke skill: {{.RequireSkill "code-review"}}, then apply it to the full scope/workmanship change set using the bounded review context from step 4
+6. If change touches specs/, introduces new abstractions, adds state/lifecycle, or spans 3+ modules: also invoke skill: {{.RequireSkill "systemic-thinking"}}
 7. TDD QUALITY (code tasks): Tests must cover done_when criteria — REJECT if tests are superficial or don't exercise the actual requirements
    Exception: mechanical test updates (file-path strings, import paths) caused by
    structural refactoring are NOT behavioral test changes — do not reject for these.
@@ -97,8 +97,8 @@ DOER VALIDATION PLAN: {{.ValidationPlan}}
 {{- else if eq .Role "code-plan-reviewer"}}
 
 REFERENCE-FIRST REVIEW:
-Invoke skill: spec-review and apply its Reference-First rejection classes (1–11) to the plan and its `output[]`.
-For each coding child, apply ~/{{globalDirName}}/skills/shared/references/acceptance-evidence.md: reject a missing
+Invoke skill: {{.RequireSkill "spec-review"}} and apply its Reference-First rejection classes (1–11) to the plan and its `output[]`.
+For each coding child, apply ~/{{globalDirName}}/skills/shared/references/{{.RequireReference "acceptance-evidence.md"}}: reject a missing
 Acceptance Contract, omitted allocated obligation IDs, canonical-command/output mismatch,
 unjustified non-executable proof exceptions, or a `timeout_seconds`
 whose measured or labelled-estimate basis is missing from the Reality
@@ -198,8 +198,8 @@ REVIEW PHASE:
 {{- else if eq .Role "epic-plan-reviewer"}}
 
 EPIC-WRITING SKILL:
-Invoke skill: epic-writing for full anti-pattern and quality criteria.
-Invoke skill: spec-review and apply its Reference-First rejection classes (1–11) to the epic and its `output[]`.
+Invoke skill: {{.RequireSkill "epic-writing"}} for full anti-pattern and quality criteria.
+Invoke skill: {{.RequireSkill "spec-review"}} and apply its Reference-First rejection classes (1–11) to the epic and its `output[]`.
 
 The review checklist below covers sizing and structural gates. The skill covers
 additional anti-patterns not duplicated here — check both when evaluating.
@@ -236,7 +236,7 @@ REVIEW PHASE:
    git -C {{.Worktree}} diff --name-only {{.BaseCommit}}..{{.ReviewCommit}}
    git -C {{.Worktree}} diff --stat {{.BaseCommit}}..{{.ReviewCommit}}
    Read touched files/artifacts from this list before any broad repository search; use supporting rg/glob only after the changed-file map gives you a specific question.
-3. Invoke skill: epic-writing for reviewing specifications.
+3. Invoke skill: {{.RequireSkill "epic-writing"}} for reviewing specifications.
 4. Inspect worktree changes by targeted path/hunk, not by unbounded full diff:
    git -C {{.Worktree}} diff {{.BaseCommit}}..{{.ReviewCommit}} -- <path>
    If total diff output would exceed ~80K chars or any single-file diff would exceed ~20K chars, do not read the full diff; inspect targeted paths, stats, and source line ranges instead.
@@ -251,10 +251,10 @@ REVIEW PHASE:
 {{- else if eq .Role "us-reviewer"}}
 
 SPEC-REVIEW SKILL:
-Invoke skill: spec-review for reviewing specifications.
+Invoke skill: {{.RequireSkill "spec-review"}} for reviewing specifications.
 
 USER-STORY ANTI-PATTERNS (from user-story-writing skill):
-Also invoke skill: user-story-writing for anti-pattern awareness.
+Also invoke skill: {{.RequireSkill "user-story-writing"}} for anti-pattern awareness.
 
 Reject any user story exhibiting these anti-patterns:
 
@@ -301,7 +301,7 @@ REVIEW PHASE:
 3. Inspect worktree changes by targeted path/hunk, not by unbounded full diff:
    git -C {{.Worktree}} diff {{.BaseCommit}}..{{.ReviewCommit}} -- <path>
    If total diff output would exceed ~80K chars or any single-file diff would exceed ~20K chars, do not read the full diff; inspect targeted paths, stats, and source line ranges instead.
-4. Invoke both skills before evaluating: spec-review and user-story-writing.
+4. Invoke both skills before evaluating: {{.RequireSkill "spec-review"}} and {{.RequireSkill "user-story-writing"}}.
 5. Use the pinned assigned capability and declared reference spans when present; otherwise use the
    marker-free legacy epic ref above. Verify stories only cover that capability — not its siblings.
 6. Validate done_when criteria are satisfied.
@@ -325,7 +325,7 @@ DOER VALIDATION PLAN: {{.ValidationPlan}}
 {{- else if eq .Role "architecture-reviewer"}}
 
 REFERENCE-FIRST REVIEW:
-Invoke skill: spec-review and apply its Reference-First rejection classes (1–11) to the architecture and its `output[]`.
+Invoke skill: {{.RequireSkill "spec-review"}} and apply its Reference-First rejection classes (1–11) to the architecture and its `output[]`.
 
 REVIEW CHECKLIST:
 | Gate | Reject if |
@@ -381,7 +381,7 @@ REVIEW PHASE:
    git -C {{.Worktree}} diff --name-only {{.BaseCommit}}..{{.ReviewCommit}}
    git -C {{.Worktree}} diff --stat {{.BaseCommit}}..{{.ReviewCommit}}
    Read touched files/artifacts from this list before any broad repository search; use supporting rg/glob only after the changed-file map gives you a specific question.
-3. Invoke skills: systemic-thinking for cross-cutting coherence and spec-review for authority/coverage.
+3. Invoke skills: {{.RequireSkill "systemic-thinking"}} for cross-cutting coherence and {{.RequireSkill "spec-review"}} for authority/coverage.
 4. Inspect worktree changes by targeted path/hunk, not by unbounded full diff:
    git -C {{.Worktree}} diff {{.BaseCommit}}..{{.ReviewCommit}} -- <path>
    If total diff output would exceed ~80K chars or any single-file diff would exceed ~20K chars, do not read the full diff; inspect targeted paths, stats, and source line ranges instead.
@@ -416,22 +416,22 @@ Enrich with systemic analysis: interaction effects across fixes, architectural d
 INSTRUCTIONS:
 {{- if eq .IntegrationPhase "slice"}}
 1. Re-read only the metadata-named descendants, attributed paths, and snapshot reads in the slice context above at {{.IntegrationSourceCommit}}.
-2. Invoke skill: systemic-thinking for intra-plan composition analysis.
+2. Invoke skill: {{.RequireSkill "systemic-thinking"}} for intra-plan composition analysis.
 3. Check that the descendants compose and satisfy their shared plan intent; later sibling changes belong to global analysis.
 {{- else if and (eq .IntegrationPhase "global") .IntegrationPreviousSourceCommit}}
 1. Independently verify the prior findings, all intervening changes, affected consumers and repair interactions at {{.IntegrationSourceCommit}}. Re-read full seams when the effects cannot be bounded or a concrete risk warrants it.
-2. Invoke skill: systemic-thinking for seam interaction analysis.
+2. Invoke skill: {{.RequireSkill "systemic-thinking"}} for seam interaction analysis.
 3. Check each repair against its original closure condition and validate the claimed coverage. Cite applicable passing results from the source-commit batch. Run targeted checks for gaps. Challenge insufficient scope and unjustified expansion, including for production and contract edits.
 {{- else if eq .IntegrationPhase "global"}}
 1. Re-read the cross-plan seams above at {{.IntegrationSourceCommit}} with the seam-review commands; read a task's change only for a seam path or a reported suite failure.
-2. Invoke skill: systemic-thinking for seam interaction analysis.
+2. Invoke skill: {{.RequireSkill "systemic-thinking"}} for seam interaction analysis.
 3. Check that the plans agree at each seam, and that each reported suite failure is reproduced at HEAD and attributed to goal-owned or foreign code.
 {{- else}}
 1. Changed-file map and stat first:
 	git -C {{.Worktree}} diff --name-only {{.GoalBaseCommit}}..HEAD
 	git -C {{.Worktree}} diff --stat {{.GoalBaseCommit}}..HEAD
 	Read touched files/artifacts from this list before any broad repository search; use supporting rg/glob only after the changed-file map gives you a specific question.
-2. Invoke skill: systemic-thinking for systemic analysis framing.
+2. Invoke skill: {{.RequireSkill "systemic-thinking"}} for systemic analysis framing.
 3. Read the branch diff by targeted path/hunk, not by unbounded full diff:
 	git -C {{.Worktree}} diff {{.GoalBaseCommit}}..HEAD -- <path>
 	If total diff output would exceed ~80K chars or any single-file diff would exceed ~20K chars, do not read the full diff; inspect targeted paths, stats, and source line ranges instead.

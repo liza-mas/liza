@@ -1,6 +1,6 @@
 // Package rolebudget measures, per role variant, the bytes an agent receives
-// before it acts: its rendered prompt and the skill/reference files its role
-// or that prompt tells it to read. The goal that introduced it caps instruction
+// before it acts: its rendered prompt and the mandatory skill/reference files
+// its role or prompt tells it to read. The goal that introduced it caps instruction
 // growth at 5% per role variant in each column; the committed baseline is the
 // anchor that cap is measured against.
 //
@@ -15,13 +15,17 @@ package rolebudget
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/liza-mas/liza/internal/agent"
+	"github.com/liza-mas/liza/internal/brand"
+	"github.com/liza-mas/liza/internal/brandrender"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/pipeline"
 	"github.com/liza-mas/liza/internal/prompts"
@@ -83,6 +87,21 @@ func Measure(repoRoot string) (Report, error) {
 		if err != nil {
 			return Report{}, fmt.Errorf("base prompt for %s: %w", role, err)
 		}
+		appendVariant := func(name, rendered string, declared prompts.RequiredReads) error {
+			reads, readBytes, err := mandatoryReads(repoRoot, resolver, role, declared)
+			if err != nil {
+				return fmt.Errorf("measure %s: %w", name, err)
+			}
+			report.Variants = append(report.Variants, RoleVariant{
+				Variant:            name,
+				Role:               role,
+				RenderedBytes:      len(base) + len(rendered),
+				BasePromptBytes:    len(base),
+				MandatoryReadBytes: readBytes,
+				Reads:              reads,
+			})
+			return nil
+		}
 		if roleType == roles.RoleTypeOrchestrator {
 			// The orchestrator's instructions live in its wake templates,
 			// selected by trigger; each is a variant. The dashboard is run
@@ -92,38 +111,26 @@ func Measure(repoRoot string) (Report, error) {
 				if err != nil {
 					return Report{}, fmt.Errorf("render %s wake %s: %w", role, trigger, err)
 				}
-				reads, readBytes, err := mandatoryReads(repoRoot, resolver, role, base+rendered)
-				if err != nil {
+				if err := appendVariant(role+" (wake "+string(trigger)+")", rendered, prompts.RequiredReads{}); err != nil {
 					return Report{}, err
 				}
-				report.Variants = append(report.Variants, RoleVariant{
-					Variant:            role + " (wake " + string(trigger) + ")",
-					Role:               role,
-					RenderedBytes:      len(base) + len(rendered),
-					BasePromptBytes:    len(base),
-					MandatoryReadBytes: readBytes,
-					Reads:              reads,
-				})
 			}
 			continue
 		}
-		for _, pair := range variantPairs(config, role) {
-			rendered, err := renderVariant(resolver, shape, role, string(roleType), pair)
+		pairs := variantPairs(config, role)
+		if role == models.RoleCoder {
+			strict := pairs[0]
+			strict.strictAcceptance = true
+			pairs = append(pairs, strict)
+		}
+		for _, pair := range pairs {
+			rendered, declared, err := renderVariant(resolver, shape, role, string(roleType), pair)
 			if err != nil {
-				return Report{}, fmt.Errorf("render %s via %s: %w", role, pair.name, err)
+				return Report{}, fmt.Errorf("render %s via %s: %w", pair.variant(role), pair.name, err)
 			}
-			reads, readBytes, err := mandatoryReads(repoRoot, resolver, role, base+rendered)
-			if err != nil {
+			if err := appendVariant(pair.variant(role), rendered, declared); err != nil {
 				return Report{}, err
 			}
-			report.Variants = append(report.Variants, RoleVariant{
-				Variant:            pair.variant(role),
-				Role:               role,
-				RenderedBytes:      len(base) + len(rendered),
-				BasePromptBytes:    len(base),
-				MandatoryReadBytes: readBytes,
-				Reads:              reads,
-			})
 		}
 	}
 	return report, nil
@@ -132,13 +139,17 @@ func Measure(repoRoot string) (Report, error) {
 // rolePair is the pair a role is rendered through; the empty pair renders a
 // role that belongs to no pair (the orchestrator).
 type rolePair struct {
-	name string
-	root bool
+	name             string
+	root             bool
+	strictAcceptance bool
 }
 
 func (p rolePair) variant(role string) string {
 	if p.root {
 		return role + " (decomposition root)"
+	}
+	if p.strictAcceptance {
+		return role + " (strict acceptance)"
 	}
 	return role
 }
@@ -176,22 +187,31 @@ func variantPairs(config *pipeline.PipelineConfig, role string) []rolePair {
 	return pairs
 }
 
-func renderVariant(resolver *pipeline.Resolver, shape promptbench.Shape, role, roleType string, pair rolePair) (string, error) {
+func renderVariant(resolver *pipeline.Resolver, shape promptbench.Shape, role, roleType string, pair rolePair) (string, prompts.RequiredReads, error) {
 	sections, err := resolver.ContextSections(role)
 	if err != nil {
-		return "", err
+		return "", prompts.RequiredReads{}, err
 	}
 	data := promptbench.FixtureRoleContext(shape, role, role+"-1", roleType)
 	// The budget measures instruction text. The inlined reference context is
 	// run payload — promptbench's subject, not this one's — and at ~265 KB it
 	// would make a 5% ceiling meaningless for instruction growth.
 	data.ResolvedReferenceContext = ""
+	if pair.strictAcceptance {
+		data.AcceptanceSource = &models.AcceptanceSource{
+			Ref:                "specs/generated/plan.md#Fixture Task",
+			Commit:             strings.Repeat("a", 40),
+			Blob:               strings.Repeat("b", 40),
+			ParentTask:         "fixture-plan-1",
+			ParentReviewCommit: strings.Repeat("a", 40),
+		}
+	}
 	task := &models.Task{ID: data.TaskID, RolePair: pair.name}
 	sections, err = agent.TaskContextSections(sections, task, data, resolver)
 	if err != nil {
-		return "", err
+		return "", prompts.RequiredReads{}, err
 	}
-	return prompts.BuildRoleContext(role, sections, data)
+	return prompts.BuildRoleContextWithReads(role, sections, data)
 }
 
 // sharedReferenceLink matches a relative link from a skill into the shared
@@ -199,18 +219,45 @@ func renderVariant(resolver *pipeline.Resolver, shape promptbench.Shape, role, r
 // tells its reader to open.
 var sharedReferenceLink = regexp.MustCompile(`\]\((?:\.\./)+(?:skills/)?shared/references/([A-Za-z0-9._-]+\.md)(?:#[^)]*)?\)`)
 
-// promptReference matches a shared reference the rendered prompt names by its
-// installed path, whatever the brand's global directory. A bare file name is
-// not matched, so a reference is measured only where the prompt gives its path.
-var promptReference = regexp.MustCompile(`/skills/shared/references/([A-Za-z0-9._-]+\.md)`)
+var localFormatLink = regexp.MustCompile(`\]\((references/[A-Za-z0-9._-]+\.md)(?:#[^)]*)?\)`)
+var markdownHeading = regexp.MustCompile(`(?m)^#{1,6}[ \t]+([^\r\n]+)\r?$`)
 
-// mandatoryReads lists the repository files a role is sent to: its skills, its
-// mandatory docs, the shared references those skills link, and the shared
-// references its prompt names. Each file counts once. References the prompt
-// marks optional are counted too, so the total is an upper bound: a marker that
-// excluded a file could also hide a required one. Links between references are
-// not followed, since they serve only some of the roles that read the first.
-func mandatoryReads(repoRoot string, resolver *pipeline.Resolver, role, prompt string) ([]string, int, error) {
+func outputFormatSection(content string) string {
+	headings := markdownHeading.FindAllStringSubmatchIndex(content, -1)
+	for i, heading := range headings {
+		if strings.TrimSpace(content[heading[2]:heading[3]]) != "Output Format" {
+			continue
+		}
+		if i+1 < len(headings) {
+			return content[heading[1]:headings[i+1][0]]
+		}
+		return content[heading[1]:]
+	}
+	return ""
+}
+
+// sourceSkillDir returns the source directory under skills/ of the skill a
+// pipeline role names. The pipeline names skills as installed, so a branded
+// skill (skills/liza-review installed as <brand>-review) is found by rendering
+// each source directory name.
+func sourceSkillDir(repoRoot, skill string) (string, error) {
+	entries, err := os.ReadDir(filepath.Join(repoRoot, "skills"))
+	if err != nil {
+		return "", err
+	}
+	values := brand.RuntimeValues()
+	for _, entry := range entries {
+		if entry.IsDir() && brandrender.RenderPath(entry.Name(), values) == skill {
+			return entry.Name(), nil
+		}
+	}
+	return "", fmt.Errorf("mandatory skill %q has no repository SKILL.md for the installed name", skill)
+}
+
+// mandatoryReads lists the repository files a role must read before acting:
+// configured and prompt-declared reads, linked shared references, and the
+// output formats of configured authoring skills. Each file counts once.
+func mandatoryReads(repoRoot string, resolver *pipeline.Resolver, role string, declared prompts.RequiredReads) ([]string, int, error) {
 	skills, err := resolver.Skills(role)
 	if err != nil {
 		return nil, 0, err
@@ -220,6 +267,8 @@ func mandatoryReads(repoRoot string, resolver *pipeline.Resolver, role, prompt s
 		return nil, 0, err
 	}
 	seen := map[string]bool{}
+	skillsSeen := map[string]bool{}
+	authoringSkills := map[string]bool{}
 	var files []string
 	add := func(rel string) {
 		if !seen[rel] {
@@ -227,34 +276,60 @@ func mandatoryReads(repoRoot string, resolver *pipeline.Resolver, role, prompt s
 			files = append(files, rel)
 		}
 	}
+	addSkill := func(skill string, configured bool) error {
+		if skillsSeen[skill] {
+			return nil
+		}
+		dir, err := sourceSkillDir(repoRoot, skill)
+		if err != nil {
+			return err
+		}
+		rel := filepath.ToSlash(filepath.Join("skills", dir, "SKILL.md"))
+		add(rel)
+		skillsSeen[skill] = true
+		authoringSkills[rel] = configured
+		return nil
+	}
 	for _, skill := range skills {
-		add(filepath.ToSlash(filepath.Join("skills", skill, "SKILL.md")))
+		if err := addSkill(skill, true); err != nil {
+			return nil, 0, err
+		}
+	}
+	for _, skill := range declared.Skills {
+		if err := addSkill(skill, false); err != nil {
+			return nil, 0, err
+		}
 	}
 	for _, doc := range docs {
-		add(filepath.ToSlash(doc))
+		add(filepath.ToSlash(filepath.Clean(doc)))
 	}
-	// Shared references linked from a skill are part of that skill's read.
-	for i := 0; i < len(files); i++ {
-		content, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(files[i])))
-		if err != nil {
-			return nil, 0, fmt.Errorf("mandatory read %s for %s: %w", files[i], role, err)
+	for _, name := range declared.SharedReferences {
+		if strings.ContainsAny(name, "/\\") || !strings.HasSuffix(name, ".md") {
+			return nil, 0, fmt.Errorf("invalid mandatory shared reference filename %q", name)
 		}
+		add("skills/shared/references/" + name)
+	}
+	// Shared reference instructions also reach skills invoked for review;
+	// configured authoring formats apply only to the skill's output author.
+	total := 0
+	for i := 0; i < len(files); i++ {
+		rel := files[i]
+		content, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+		if err != nil {
+			return nil, 0, fmt.Errorf("mandatory read %s: %w", rel, err)
+		}
+		total += len(content)
 		for _, m := range sharedReferenceLink.FindAllStringSubmatch(string(content), -1) {
 			add("skills/shared/references/" + m[1])
 		}
-	}
-	for _, m := range promptReference.FindAllStringSubmatch(prompt, -1) {
-		add("skills/shared/references/" + m[1])
+		if authoringSkills[rel] {
+			dir := filepath.Dir(filepath.FromSlash(rel))
+			for _, m := range localFormatLink.FindAllStringSubmatch(outputFormatSection(string(content)), -1) {
+				add(filepath.ToSlash(filepath.Join(dir, filepath.FromSlash(m[1]))))
+			}
+		}
 	}
 	sort.Strings(files)
-	total := 0
-	for _, rel := range files {
-		info, err := os.Stat(filepath.Join(repoRoot, filepath.FromSlash(rel)))
-		if err != nil {
-			return nil, 0, err
-		}
-		total += int(info.Size())
-	}
 	return files, total, nil
 }
 
@@ -268,6 +343,8 @@ type Delta struct {
 	RenderedGrowth    float64
 	MandatoryGrowth   float64
 	ExceedsCeiling    bool
+	AddedReads        []string
+	RemovedReads      []string
 	MissingInBaseline bool
 	MissingInCurrent  bool
 }
@@ -291,6 +368,8 @@ func Compare(baseline, current Report) []Delta {
 		d.RenderedGrowth = growth(b.RenderedBytes, v.RenderedBytes)
 		d.MandatoryGrowth = growth(b.MandatoryReadBytes, v.MandatoryReadBytes)
 		d.ExceedsCeiling = d.RenderedGrowth > Ceiling || d.MandatoryGrowth > Ceiling
+		d.AddedReads = readDifference(v.Reads, b.Reads)
+		d.RemovedReads = readDifference(b.Reads, v.Reads)
 		deltas = append(deltas, d)
 	}
 	// A variant that was in the baseline but is not measured any more — a
@@ -307,11 +386,24 @@ func Compare(baseline, current Report) []Delta {
 	return deltas
 }
 
+func readDifference(reads, other []string) []string {
+	var diff []string
+	for _, path := range reads {
+		if !slices.Contains(other, path) {
+			diff = append(diff, path)
+		}
+	}
+	return diff
+}
+
 // percent scales a growth ratio to the percentage the table prints.
 const percent = 100
 
 func growth(before, after int) float64 {
 	if before == 0 {
+		if after > 0 {
+			return math.Inf(1)
+		}
 		return 0
 	}
 	return float64(after-before) / float64(before)
@@ -338,6 +430,12 @@ func Table(deltas []Delta) string {
 		fmt.Fprintf(&b, "%-44s %10d %10d %+7.1f%%   %10d %10d %+7.1f%%%s\n",
 			d.Variant, d.RenderedBefore, d.RenderedAfter, percent*d.RenderedGrowth,
 			d.MandatoryBefore, d.MandatoryAfter, percent*d.MandatoryGrowth, flag)
+		for _, path := range d.AddedReads {
+			fmt.Fprintf(&b, "    added mandatory read: %s\n", path)
+		}
+		for _, path := range d.RemovedReads {
+			fmt.Fprintf(&b, "    removed mandatory read: %s\n", path)
+		}
 	}
 	return b.String()
 }

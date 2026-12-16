@@ -34,7 +34,7 @@ Read the epic at {{.EpicRef}} for requirement context and user stories at specs/
    If it prints a commit, rebase first: git -C {{.Worktree}} rebase {{.IntegrationBranch}}. Resolve
    conflicts in the worktree, or abort the rebase and mark BLOCKED naming them.
 2. TDD (code tasks): Write tests FIRST that verify done_when criteria, then implement until tests pass
-3. Tests are MANDATORY for code tasks — Code Reviewer will reject code without tests. Invoke skill: testing.
+3. Tests are MANDATORY for code tasks — Code Reviewer will reject code without tests. Invoke skill: {{.RequireSkill "testing"}}.
    Tests must be discoverable via standard runners (e.g. pytest, go test) — not just runnable when explicitly named.
 4. Dependency bootstrap exception: if validation/build/test commands fail because declared project dependencies are not installed in this worktree, you may run only an existing project-scoped bootstrap command to restore them. First query `{{binaryName}} get config.post_worktree_cmd --json`; if configured, run that command from {{.Worktree}}. If absent, use only the repo's existing lockfile-preserving install workflow. This is pre-authorized for validation only: do not edit dependency manifests or lockfiles, install global/system tooling, or add/upgrade/remove dependencies unless the task scope explicitly requires it. If bootstrap needs those changes, mark BLOCKED with the failing command and stderr.
 5. TDD waiver: For non-behavioral doc-only, config-only, spec-only, or cosmetic changes (no code behavior change), set tdd_not_required in the checkpoint with justification. If writing a later checkpoint before submission, repeat the waiver if it still applies.
@@ -43,7 +43,7 @@ Read the epic at {{.EpicRef}} for requirement context and user stories at specs/
    file-path references or imports to reflect the new file layout is in-scope and does
    not trigger the TDD requirement in item 3. The test's invariant (what it validates)
    must be preserved.
-8. Invoke skill: clean-code at the end of the implementation
+8. Invoke skill: {{.RequireSkill "clean-code"}} at the end of the implementation
 9. Validate ALL done_when criteria are met. Before submit, name the refusal path each negative,
    exclusion or isolation proof guards and check it goes red without that path (testing:
    Assertion Strength): disable the path once and see the intended assertion fail for that
@@ -213,7 +213,7 @@ interface ID, consumer epic/ref, required operations, fields and statuses, with 
 anchors (explicitly record none when no provider is consumed). Inventory needs are
 consumer requirements, not invented provider designs or executable dependency edges.
 1. Work ONLY in the worktree directory. Use git -C {{.Worktree}} for all git commands.
-2. Invoke skill: epic-writing FIRST.
+2. Invoke skill: {{.RequireSkill "epic-writing"}} FIRST.
 3. Use the assigned source carrier and its declared direct-reference spans.
 4. Follow the skill protocol: Size → Parse → Decompose → Write → Self-Review.
 5. Epic document location:
@@ -262,7 +262,7 @@ and obligation coverage. Carry each story's inherited priority; write optional b
 apart from Must acceptance criteria so omitting it cannot fail a Must story, and exclude
 Won't scope (contract: Priority, Commitments and Proof Stage).
 1. Work ONLY in the worktree directory. Use git -C {{.Worktree}} for all git commands.
-2. Invoke skill: user-story-writing FIRST.
+2. Invoke skill: {{.RequireSkill "user-story-writing"}} FIRST.
 {{- if ne .ResolvedReferenceContext ""}}
 3. Use strict spans and any explicit legacy task-ref route in RESOLVED REFERENCE CONTEXT.
    Locate your assigned capability by matching task SCOPE.

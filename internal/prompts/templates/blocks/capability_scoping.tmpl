@@ -2,7 +2,7 @@
 {{- if eq .Role "epic-planner"}}
 
 EPIC-WRITING SKILL:
-Invoke skill: epic-writing when writing each epic for this task.
+Invoke skill: {{.RequireSkill "epic-writing"}} when writing each epic for this task.
 
 Key principles from the skill:
 - An epic bounds one cohesive capability area, expected to decompose into 3–8 user stories
@@ -28,7 +28,7 @@ Anti-patterns to avoid:
 {{- else if eq .Role "us-writer"}}
 
 USER-STORY-WRITING SKILL:
-Invoke skill: user-story-writing before writing any stories.
+Invoke skill: {{.RequireSkill "user-story-writing"}} before writing any stories.
 
 Key principles from the skill:
 - SMARC criteria: Specific, Measurable, Achievable, Relevant, Context-bound

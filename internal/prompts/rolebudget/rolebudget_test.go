@@ -2,9 +2,9 @@ package rolebudget_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -33,9 +33,9 @@ func repoRoot(t *testing.T) string {
 
 // TestRoleBudget measures every role variant and compares it with the
 // committed baseline. While the baseline's gate is false the table is
-// reported only; once it is true, growth above the ceiling in either column
-// fails the test with the exact bytes, which is the overrun report the goal
-// asks for. Regenerate deliberately with ROLEBUDGET_UPDATE=1.
+// reported only; once it is true, changed read membership or growth above
+// the ceiling in either column fails with the affected paths and bytes.
+// ROLEBUDGET_UPDATE=1 is for deliberately resetting the entire baseline.
 func TestRoleBudget(t *testing.T) {
 	current, err := rolebudget.Measure(repoRoot(t))
 	if err != nil {
@@ -46,7 +46,7 @@ func TestRoleBudget(t *testing.T) {
 	}
 
 	raw, err := os.ReadFile(baselinePath)
-	if os.IsNotExist(err) || os.Getenv("ROLEBUDGET_UPDATE") != "" {
+	if os.Getenv("ROLEBUDGET_UPDATE") != "" {
 		if err == nil {
 			var previous rolebudget.Report
 			if jsonErr := json.Unmarshal(raw, &previous); jsonErr == nil {
@@ -83,10 +83,13 @@ func TestRoleBudget(t *testing.T) {
 
 	for _, d := range deltas {
 		if d.MissingInBaseline {
-			t.Errorf("variant %q is not in the baseline; regenerate with ROLEBUDGET_UPDATE=1", d.Variant)
+			t.Errorf("variant %q is not in the baseline; add its measured row", d.Variant)
 		}
 		if d.MissingInCurrent {
 			t.Errorf("variant %q is in the baseline but no longer measured; a role or wake trigger disappeared", d.Variant)
+		}
+		if err := readMembershipError(baseline.Gate, d); err != nil {
+			t.Error(err)
 		}
 	}
 	if !baseline.Gate {
@@ -101,6 +104,50 @@ func TestRoleBudget(t *testing.T) {
 	if len(over) > 0 {
 		t.Errorf("context budget exceeded for %s:\n%s\nReport the exact overrun for a scoped decision; do not remove binding rules to pass.",
 			strings.Join(over, ", "), table)
+	}
+}
+
+func readMembershipError(gate bool, delta rolebudget.Delta) error {
+	if !gate || (len(delta.AddedReads) == 0 && len(delta.RemovedReads) == 0) {
+		return nil
+	}
+	return fmt.Errorf("%s mandatory reads changed (added %v, removed %v); review and update this baseline row",
+		delta.Variant, delta.AddedReads, delta.RemovedReads)
+}
+
+func TestReadMembershipGateWithEqualByteTotals(t *testing.T) {
+	const read = "skills/shared/references/guide.md"
+	const kept = "skills/spec-review/SKILL.md"
+	for _, tc := range []struct {
+		direction string
+		before    []string
+		after     []string
+	}{
+		{"added", []string{kept}, []string{read, kept}},
+		{"removed", []string{read, kept}, []string{kept}},
+	} {
+		t.Run(tc.direction, func(t *testing.T) {
+			baseline := rolebudget.Report{Variants: []rolebudget.RoleVariant{
+				{Variant: "planner", MandatoryReadBytes: 123, Reads: tc.before},
+			}}
+			current := rolebudget.Report{Variants: []rolebudget.RoleVariant{
+				{Variant: "planner", MandatoryReadBytes: 123, Reads: tc.after},
+			}}
+			deltas := rolebudget.Compare(baseline, current)
+			delta := deltas[0]
+			if delta.ExceedsCeiling {
+				t.Fatal("equal byte totals must not trigger the size gate")
+			}
+			if err := readMembershipError(false, delta); err != nil {
+				t.Errorf("report-only mode refused the change: %v", err)
+			}
+			if table := rolebudget.Table(deltas); !strings.Contains(table, tc.direction+" mandatory read: "+read) {
+				t.Errorf("report-only mode must still print the %s file %s:\n%s", tc.direction, read, table)
+			}
+			if err := readMembershipError(true, delta); err == nil || !strings.Contains(err.Error(), read) {
+				t.Errorf("enabled gate must reject the %s file %s: %v", tc.direction, read, err)
+			}
+		})
 	}
 }
 
@@ -136,48 +183,5 @@ func TestCompareFlagsCeilingPerColumn(t *testing.T) {
 		if !strings.Contains(table, marker) {
 			t.Errorf("table lacks marker %q:\n%s", marker, table)
 		}
-	}
-}
-
-// A reference the prompt names by installed path is a read even when no skill
-// links it. Optional references count too, so the column is an upper bound.
-func TestPromptNamedReferencesCountAsReads(t *testing.T) {
-	report, err := rolebudget.Measure(repoRoot(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	const shared = "skills/shared/references/"
-	want := map[string][]string{
-		"code-planner":                      {shared + "acceptance-evidence.md", shared + "code-planning-examples.md", shared + "reference-first-authoring.md"},
-		"code-planner (decomposition root)": {shared + "reference-first-authoring.md"},
-		"code-plan-reviewer": {shared + "acceptance-evidence.md", shared + "reference-first-authoring.md",
-			"skills/spec-review/SKILL.md", "skills/systemic-thinking/SKILL.md"},
-		// Linked by a skill and by nothing else: still counted once.
-		"code-plan-reviewer (decomposition root)": {shared + "reference-first-authoring.md",
-			"skills/spec-review/SKILL.md", "skills/systemic-thinking/SKILL.md"},
-	}
-	for _, variant := range report.Variants {
-		reads, ok := want[variant.Variant]
-		if !ok {
-			continue
-		}
-		delete(want, variant.Variant)
-		if !slices.Equal(variant.Reads, reads) {
-			t.Errorf("%s reads %v, want %v", variant.Variant, variant.Reads, reads)
-		}
-		total := 0
-		for _, rel := range reads {
-			info, err := os.Stat(filepath.Join(repoRoot(t), filepath.FromSlash(rel)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			total += int(info.Size())
-		}
-		if variant.MandatoryReadBytes != total {
-			t.Errorf("%s reads measure %d bytes, want %d", variant.Variant, variant.MandatoryReadBytes, total)
-		}
-	}
-	for variant := range want {
-		t.Errorf("variant %q was not measured", variant)
 	}
 }

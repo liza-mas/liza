@@ -4,13 +4,9 @@
 
 ACCEPTED — implemented 2026-09-14 to 2026-09-21; backfilled 2026-09-21.
 
-**Amendment (2026-12-15, DEV-1224).** The reads column also counts each shared
-reference the rendered prompt names by its installed path, per variant. Until then a
-role sent to a reference by its prompt instead of by a skill measured zero reads, so
-the ceiling could not see that column grow. Optional references are counted, which
-makes the column an upper bound. The reads of the code-planner and code-plan-reviewer
-variants were re-anchored, all downwards, after they lost a skill; the prompt column
-kept its anchor.
+Amended 2026-12-16 to count the required reads declared by each role variant
+and check their membership against the baseline. This supersedes DEV-1224's
+scan for shared reference paths in rendered prompts.
 
 ## Context and Problem Statement
 
@@ -72,16 +68,46 @@ would make a 5% instruction ceiling meaningless. Decomposition-root variants com
 from the compositor's own rule, `agent.TaskContextSections`, exported rather than
 re-derived. The orchestrator is measured per wake trigger through
 `prompts.RenderWakeInstructions`, with `TestWakeTriggersCoverEveryWakeTemplate`
-keeping the trigger list and the template set aligned. Mandatory reads are the
-role's skills, mandatory docs, and the shared references those skills link, each
-file counted once. Reports are per variant, never averaged, and flag variants
-absent from either side.
+keeping the trigger list and the template set aligned. A separate coder
+variant sets a synthetic acceptance source to exercise the strict guide.
+The report covers 28 variants, including nine orchestrator wakes.
 
-`TestRoleBudget` asserts the ceiling only when `baseline.json` carries
-`gate: true`. The baseline was first committed with `gate: false` so a release could
-be assembled and reported package by package; the final package flipped it.
-Baseline: 27 variants — 16 doer/reviewer including six decomposition-root variants,
-and 9 orchestrator wakes.
+The mandatory-read column counts unique repository paths per variant. It
+includes configured skills and mandatory docs, linked shared references, and
+the required reads declared by the role templates that render. The same
+template operation emits the visible name or label and records the identity
+for measurement. Only the meter resolves repository masters. It reports a
+missing required file with the variant that reached it.
+
+Configured authoring skills contribute local Markdown files linked from their
+Output Format sections. A prompt invocation for review contributes the
+skill's instructions and shared references. The meter excludes optional
+navigation, common bootstrap contracts, assigned project payload, and guides
+selected by project language or environment recovery. The template source
+check requires declarations and documents exemptions for bare mentions of a
+known skill or shared reference.
+
+With `gate: true`, the budget check rejects changes to a variant's required
+file set and growth above 5% in either independent column. A zero-byte
+allowance rejects any positive measurement. The report flags variants
+missing from either side. For an approved change, adjust the affected rows
+using recorded bytes for added or removed files. An explicit full reset
+establishes a new release anchor.
+
+### Baseline migration
+
+The migration uses the Liza baseline at `8a0d73d72` and that revision's file
+sizes for newly counted reads. Removing the retired architecture review
+skill subtracts its historical 31,308 bytes from the code-reviewer and
+integration-reviewer rows. DEV-1224 had already deducted it from the planner
+and plan-reviewer rows.
+
+The ordinary Code Planner drops 5,170 bytes of optional examples. The
+decomposition-root Code Planner adds 9,260 bytes for systemic-thinking and
+keeps Reference-First Authoring. The coding-child acceptance instruction
+belongs to the ordinary variant. The new strict coder row uses the Liza
+fixture's rendered prompt and inherits the ordinary coder's historical read
+anchor plus 10,646 bytes for the acceptance guide.
 
 ## Rationale
 

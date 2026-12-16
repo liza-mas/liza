@@ -6,9 +6,10 @@
       "role": "architect",
       "rendered_bytes": 28851,
       "base_prompt_bytes": 9104,
-      "mandatory_read_bytes": 27012,
+      "mandatory_read_bytes": 32069,
       "reads": [
         "skills/architecture-planning/SKILL.md",
+        "skills/architecture-planning/references/arch-plan-format.md",
         "skills/shared/references/reference-first-authoring.md"
       ]
     },
@@ -17,10 +18,12 @@
       "role": "architect",
       "rendered_bytes": 32063,
       "base_prompt_bytes": 9104,
-      "mandatory_read_bytes": 27012,
+      "mandatory_read_bytes": 41329,
       "reads": [
         "skills/architecture-planning/SKILL.md",
-        "skills/shared/references/reference-first-authoring.md"
+        "skills/architecture-planning/references/arch-plan-format.md",
+        "skills/shared/references/reference-first-authoring.md",
+        "skills/systemic-thinking/SKILL.md"
       ]
     },
     {
@@ -77,10 +80,9 @@
       "role": "code-planner",
       "rendered_bytes": 35042,
       "base_prompt_bytes": 9113,
-      "mandatory_read_bytes": 27857,
+      "mandatory_read_bytes": 22687,
       "reads": [
         "skills/shared/references/acceptance-evidence.md",
-        "skills/shared/references/code-planning-examples.md",
         "skills/shared/references/reference-first-authoring.md"
       ]
     },
@@ -89,9 +91,10 @@
       "role": "code-planner",
       "rendered_bytes": 24685,
       "base_prompt_bytes": 9113,
-      "mandatory_read_bytes": 12041,
+      "mandatory_read_bytes": 21301,
       "reads": [
-        "skills/shared/references/reference-first-authoring.md"
+        "skills/shared/references/reference-first-authoring.md",
+        "skills/systemic-thinking/SKILL.md"
       ]
     },
     {
@@ -99,11 +102,10 @@
       "role": "code-reviewer",
       "rendered_bytes": 24465,
       "base_prompt_bytes": 9116,
-      "mandatory_read_bytes": 77337,
+      "mandatory_read_bytes": 46029,
       "reads": [
         "skills/code-review/SKILL.md",
         "skills/shared/references/prevention-record.md",
-        "skills/software-architecture-review/SKILL.md",
         "skills/systemic-thinking/SKILL.md"
       ]
     },
@@ -120,12 +122,26 @@
       ]
     },
     {
+      "variant": "coder (strict acceptance)",
+      "role": "coder",
+      "rendered_bytes": 27036,
+      "base_prompt_bytes": 9092,
+      "mandatory_read_bytes": 39216,
+      "reads": [
+        "skills/clean-code/SKILL.md",
+        "skills/debugging/SKILL.md",
+        "skills/shared/references/acceptance-evidence.md",
+        "skills/testing/SKILL.md"
+      ]
+    },
+    {
       "variant": "epic-plan-reviewer",
       "role": "epic-plan-reviewer",
       "rendered_bytes": 25104,
       "base_prompt_bytes": 9131,
-      "mandatory_read_bytes": 31864,
+      "mandatory_read_bytes": 52826,
       "reads": [
+        "skills/epic-writing/SKILL.md",
         "skills/shared/references/reference-first-authoring.md",
         "skills/spec-review/SKILL.md",
         "skills/systemic-thinking/SKILL.md"
@@ -136,8 +152,9 @@
       "role": "epic-plan-reviewer",
       "rendered_bytes": 27646,
       "base_prompt_bytes": 9131,
-      "mandatory_read_bytes": 31864,
+      "mandatory_read_bytes": 52826,
       "reads": [
+        "skills/epic-writing/SKILL.md",
         "skills/shared/references/reference-first-authoring.md",
         "skills/spec-review/SKILL.md",
         "skills/systemic-thinking/SKILL.md"
@@ -148,9 +165,10 @@
       "role": "epic-planner",
       "rendered_bytes": 24748,
       "base_prompt_bytes": 9113,
-      "mandatory_read_bytes": 42114,
+      "mandatory_read_bytes": 48255,
       "reads": [
         "skills/epic-writing/SKILL.md",
+        "skills/epic-writing/references/epic-format.md",
         "skills/shared/references/reference-first-authoring.md",
         "skills/systemic-thinking/SKILL.md"
       ]
@@ -160,9 +178,10 @@
       "role": "epic-planner",
       "rendered_bytes": 27292,
       "base_prompt_bytes": 9113,
-      "mandatory_read_bytes": 42114,
+      "mandatory_read_bytes": 48255,
       "reads": [
         "skills/epic-writing/SKILL.md",
+        "skills/epic-writing/references/epic-format.md",
         "skills/shared/references/reference-first-authoring.md",
         "skills/systemic-thinking/SKILL.md"
       ]
@@ -184,9 +203,8 @@
       "role": "integration-reviewer",
       "rendered_bytes": 23633,
       "base_prompt_bytes": 9137,
-      "mandatory_read_bytes": 40419,
+      "mandatory_read_bytes": 9111,
       "reads": [
-        "skills/software-architecture-review/SKILL.md",
         "skills/systemic-thinking/SKILL.md"
       ]
     },
@@ -285,10 +303,11 @@
       "role": "us-reviewer",
       "rendered_bytes": 22865,
       "base_prompt_bytes": 9110,
-      "mandatory_read_bytes": 22753,
+      "mandatory_read_bytes": 39086,
       "reads": [
         "skills/shared/references/reference-first-authoring.md",
-        "skills/spec-review/SKILL.md"
+        "skills/spec-review/SKILL.md",
+        "skills/user-story-writing/SKILL.md"
       ]
     },
     {
@@ -296,10 +315,11 @@
       "role": "us-writer",
       "rendered_bytes": 19788,
       "base_prompt_bytes": 9104,
-      "mandatory_read_bytes": 28374,
+      "mandatory_read_bytes": 33814,
       "reads": [
         "skills/shared/references/reference-first-authoring.md",
-        "skills/user-story-writing/SKILL.md"
+        "skills/user-story-writing/SKILL.md",
+        "skills/user-story-writing/references/user-story-format.md"
       ]
     }
   ]

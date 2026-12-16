@@ -9,7 +9,7 @@ Inherit structural decisions from the {{template "code-plan-authority" .}}.
 Decide only local implementation and allocation consistent with them. A structural decision or externally observable commitment (public interface, persisted format, failure policy) that they neither settle nor bound belongs to its owner, even when only this task needs it.
 {{- end}}
 If a decision outside that remit is missing, or sources conflict with each other or the repository, do not settle it in the plan: use {{binaryName}} mark-blocked and name the decision and its owner.
-Follow ~/{{globalDirName}}/skills/shared/references/reference-first-authoring.md for code plans.
+Follow ~/{{globalDirName}}/skills/shared/references/{{.RequireReference "reference-first-authoring.md"}} for code plans.
 {{- else if eq .Role "epic-planner"}}
 
 === ASSIGNED EPIC PLANNING TASK ===
@@ -71,7 +71,7 @@ SCOPE:
 Read the Acceptance Contract in that pinned task section for its manifest path and complete
 allocated obligation IDs. Commit one proof mapping per ID; submission executes the exact
 reviewed canonical commands and records results at the post-rebase review commit.
-Use the shared acceptance-evidence.md guide; source corrections require upstream review.
+Use the shared {{.RequireReference "acceptance-evidence.md"}} guide; source corrections require upstream review.
 {{- end}}
 {{- end}}
 {{- end -}}

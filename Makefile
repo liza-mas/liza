@@ -187,8 +187,8 @@ oracle-regen: sync-embedded
 
 # Check the per-role context budget against its committed baseline
 rolebudget-check: sync-embedded
-	@env -i HOME="$$HOME" PATH="$$PATH" TMPDIR=/tmp go test -count=1 -run 'TestRoleBudget$$' ./internal/prompts/rolebudget/ || \
-		{ echo "Role budget exceeded: trim, or regenerate deliberately with ROLEBUDGET_UPDATE=1 as a scoped decision." >&2; exit 1; }
+	@env -i HOME="$$HOME" PATH="$$PATH" TMPDIR=/tmp go test -count=1 -run '^(TestRoleBudget|TestRoleTemplatesDeclareRequiredReads)$$' ./internal/prompts ./internal/prompts/rolebudget/ || \
+		{ echo "Role budget check failed: review the diagnostics and update only the affected baseline rows for approved changes." >&2; exit 1; }
 
 # Build the binaries
 build: sync-embedded

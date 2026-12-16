@@ -5,7 +5,7 @@ You are reviewing a decomposition-root planning task. Limit the verdict to
 coherence of boundaries, ownership, dependencies, interface contracts, artifact
 refs, and coverage. Do not require specialized detail beyond what downstream
 tasks need to respect the master framework.
-Invoke `spec-review` and apply the Reference-First Authoring contract. Reject copied
+Invoke `{{.RequireSkill "spec-review"}}` and apply the {{.RequireReference "reference-first-authoring.md" "Reference-First Authoring contract"}}. Reject copied
 inherited prose, undeclared authority, incomplete obligation-to-reference coverage,
 or `output[]` used as a second detailed specification.
 {{- if eq .Role "architecture-reviewer"}}
@@ -49,7 +49,7 @@ with `{{binaryName}} submit-verdict`.
 {{template "post-verdict-await" .}}
 {{- end}}
 
-Invoke `systemic-thinking` before submitting a verdict and cite its evidence in
+Invoke `{{.RequireSkill "systemic-thinking"}}` before submitting a verdict and cite its evidence in
 the review. Reject the output if missing systemic-thinking evidence.
 
 Reject if any output[] entry is missing `{{.MasterOutputRefField}}`, has missing typed decomposition metadata, or violates any Master Output Contract property:

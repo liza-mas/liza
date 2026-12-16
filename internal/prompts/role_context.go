@@ -261,6 +261,8 @@ type TaskHumanNote struct {
 // Each field group is populated as appropriate for the role being rendered.
 // Fields not relevant to a particular role remain at their zero value.
 type RoleContextData struct {
+	requiredReads *RequiredReads
+
 	// Identity
 	Role                 string // canonical role name (e.g., "coder", "code-reviewer")
 	AgentID              string // agent instance ID (e.g., "coder-1")

@@ -5,7 +5,7 @@ You are the decomposition-root doer. Define the general approach, domain
 boundaries, interface contracts, shared-file ownership, dependency order, and
 cross-cutting constraints. Do not write detailed downstream specifications
 beyond what specialized tasks need to respect the boundaries.
-Follow the Reference-First Authoring contract: the master artifact owns coverage
+Follow the {{.RequireReference "reference-first-authoring.md" "Reference-First Authoring contract"}}: the master artifact owns coverage
 partition, boundary/interface ownership, shared-file ownership, and cross-child ordering.
 Cite inherited requirements and rationale. Include one strict `## Source References`
 section with non-empty direct references and obligation coverage. Preserve each scope's
@@ -37,7 +37,7 @@ this task, validate the master contract, stage both artifacts, commit them, and
 submit that commit with `{{binaryName}} submit-for-review --json`.
 {{- end}}
 
-Invoke `systemic-thinking` on the draft decomposition before `{{binaryName}} set-task-output` or submission and record the result in an artifact section named `Systemic Decomposition Review`.
+Invoke `{{.RequireSkill "systemic-thinking"}}` on the draft decomposition before `{{binaryName}} set-task-output` or submission and record the result in an artifact section named `Systemic Decomposition Review`.
 
 Every output[] entry MUST include `{{.MasterOutputRefField}}` pointing to this
 master artifact and typed decomposition metadata{{if eq .Role "code-planner"}}, plus an explicit `rca_required` classification{{end}}.

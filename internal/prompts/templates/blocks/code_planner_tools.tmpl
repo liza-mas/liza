@@ -36,7 +36,7 @@ CODE PLANNER TOOLS:
 {{- end}}
 {{- if not .DecompositionRoot}}
   For every coding child, emit an Acceptance Contract in its exact plan_ref section using
-  ~/{{globalDirName}}/skills/shared/references/acceptance-evidence.md. Allocate existing Source References obligation IDs,
+  ~/{{globalDirName}}/skills/shared/references/{{.RequireReference "acceptance-evidence.md"}}. Allocate existing Source References obligation IDs,
   a committed manifest path, and the exact same ordered validation commands as output[].
   Declare non-executable proof exceptions with pinned references and rationale for independent
   plan review. Keep semantic requirements behind their existing references.
