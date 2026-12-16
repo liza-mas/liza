@@ -52,10 +52,10 @@
       "role": "code-plan-reviewer",
       "rendered_bytes": 30092,
       "base_prompt_bytes": 9131,
-      "mandatory_read_bytes": 63172,
+      "mandatory_read_bytes": 42868,
       "reads": [
+        "skills/shared/references/acceptance-evidence.md",
         "skills/shared/references/reference-first-authoring.md",
-        "skills/software-architecture-review/SKILL.md",
         "skills/spec-review/SKILL.md",
         "skills/systemic-thinking/SKILL.md"
       ]
@@ -65,10 +65,9 @@
       "role": "code-plan-reviewer",
       "rendered_bytes": 23426,
       "base_prompt_bytes": 9131,
-      "mandatory_read_bytes": 63172,
+      "mandatory_read_bytes": 32222,
       "reads": [
         "skills/shared/references/reference-first-authoring.md",
-        "skills/software-architecture-review/SKILL.md",
         "skills/spec-review/SKILL.md",
         "skills/systemic-thinking/SKILL.md"
       ]
@@ -78,9 +77,11 @@
       "role": "code-planner",
       "rendered_bytes": 35042,
       "base_prompt_bytes": 9113,
-      "mandatory_read_bytes": 31308,
+      "mandatory_read_bytes": 27857,
       "reads": [
-        "skills/software-architecture-review/SKILL.md"
+        "skills/shared/references/acceptance-evidence.md",
+        "skills/shared/references/code-planning-examples.md",
+        "skills/shared/references/reference-first-authoring.md"
       ]
     },
     {
@@ -88,9 +89,9 @@
       "role": "code-planner",
       "rendered_bytes": 24685,
       "base_prompt_bytes": 9113,
-      "mandatory_read_bytes": 31308,
+      "mandatory_read_bytes": 12041,
       "reads": [
-        "skills/software-architecture-review/SKILL.md"
+        "skills/shared/references/reference-first-authoring.md"
       ]
     },
     {

@@ -4,6 +4,14 @@
 
 ACCEPTED — implemented 2026-09-14 to 2026-09-21; backfilled 2026-09-21.
 
+**Amendment (2026-12-15, DEV-1224).** The reads column also counts each shared
+reference the rendered prompt names by its installed path, per variant. Until then a
+role sent to a reference by its prompt instead of by a skill measured zero reads, so
+the ceiling could not see that column grow. Optional references are counted, which
+makes the column an upper bound. The reads of the code-planner and code-plan-reviewer
+variants were re-anchored, all downwards, after they lost a skill; the prompt column
+kept its anchor.
+
 ## Context and Problem Statement
 
 Two proposals depended on measuring rendered prompt bytes, and neither had an

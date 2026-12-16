@@ -1,6 +1,6 @@
 // Package rolebudget measures, per role variant, the bytes an agent receives
-// before it acts: its rendered prompt and the mandatory skill/reference files
-// its role tells it to read. The goal that introduced it caps instruction
+// before it acts: its rendered prompt and the skill/reference files its role
+// or that prompt tells it to read. The goal that introduced it caps instruction
 // growth at 5% per role variant in each column; the committed baseline is the
 // anchor that cap is measured against.
 //
@@ -75,10 +75,6 @@ func Measure(repoRoot string) (Report, error) {
 		if err != nil {
 			return Report{}, err
 		}
-		reads, readBytes, err := mandatoryReads(repoRoot, resolver, role)
-		if err != nil {
-			return Report{}, err
-		}
 		base, err := prompts.BuildBasePrompt(prompts.BasePromptConfig{
 			Role: role, AgentID: role + "-1", TaskID: "fixture-cp-1", SpecsDir: "specs",
 			ProjectRoot: "/generated", StatePath: "/generated/state.yaml",
@@ -96,6 +92,10 @@ func Measure(repoRoot string) (Report, error) {
 				if err != nil {
 					return Report{}, fmt.Errorf("render %s wake %s: %w", role, trigger, err)
 				}
+				reads, readBytes, err := mandatoryReads(repoRoot, resolver, role, base+rendered)
+				if err != nil {
+					return Report{}, err
+				}
 				report.Variants = append(report.Variants, RoleVariant{
 					Variant:            role + " (wake " + string(trigger) + ")",
 					Role:               role,
@@ -111,6 +111,10 @@ func Measure(repoRoot string) (Report, error) {
 			rendered, err := renderVariant(resolver, shape, role, string(roleType), pair)
 			if err != nil {
 				return Report{}, fmt.Errorf("render %s via %s: %w", role, pair.name, err)
+			}
+			reads, readBytes, err := mandatoryReads(repoRoot, resolver, role, base+rendered)
+			if err != nil {
+				return Report{}, err
 			}
 			report.Variants = append(report.Variants, RoleVariant{
 				Variant:            pair.variant(role),
@@ -195,10 +199,18 @@ func renderVariant(resolver *pipeline.Resolver, shape promptbench.Shape, role, r
 // tells its reader to open.
 var sharedReferenceLink = regexp.MustCompile(`\]\((?:\.\./)+(?:skills/)?shared/references/([A-Za-z0-9._-]+\.md)(?:#[^)]*)?\)`)
 
-// mandatoryReads lists the repository files a role must read before acting:
-// its skills, its mandatory docs, and the shared references those skills link.
-// Each file counts once.
-func mandatoryReads(repoRoot string, resolver *pipeline.Resolver, role string) ([]string, int, error) {
+// promptReference matches a shared reference the rendered prompt names by its
+// installed path, whatever the brand's global directory. A bare file name is
+// not matched, so a reference is measured only where the prompt gives its path.
+var promptReference = regexp.MustCompile(`/skills/shared/references/([A-Za-z0-9._-]+\.md)`)
+
+// mandatoryReads lists the repository files a role is sent to: its skills, its
+// mandatory docs, the shared references those skills link, and the shared
+// references its prompt names. Each file counts once. References the prompt
+// marks optional are counted too, so the total is an upper bound: a marker that
+// excluded a file could also hide a required one. Links between references are
+// not followed, since they serve only some of the roles that read the first.
+func mandatoryReads(repoRoot string, resolver *pipeline.Resolver, role, prompt string) ([]string, int, error) {
 	skills, err := resolver.Skills(role)
 	if err != nil {
 		return nil, 0, err
@@ -230,6 +242,9 @@ func mandatoryReads(repoRoot string, resolver *pipeline.Resolver, role string) (
 		for _, m := range sharedReferenceLink.FindAllStringSubmatch(string(content), -1) {
 			add("skills/shared/references/" + m[1])
 		}
+	}
+	for _, m := range promptReference.FindAllStringSubmatch(prompt, -1) {
+		add("skills/shared/references/" + m[1])
 	}
 	sort.Strings(files)
 	total := 0

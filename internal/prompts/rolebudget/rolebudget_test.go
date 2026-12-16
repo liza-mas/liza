@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -135,5 +136,48 @@ func TestCompareFlagsCeilingPerColumn(t *testing.T) {
 		if !strings.Contains(table, marker) {
 			t.Errorf("table lacks marker %q:\n%s", marker, table)
 		}
+	}
+}
+
+// A reference the prompt names by installed path is a read even when no skill
+// links it. Optional references count too, so the column is an upper bound.
+func TestPromptNamedReferencesCountAsReads(t *testing.T) {
+	report, err := rolebudget.Measure(repoRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const shared = "skills/shared/references/"
+	want := map[string][]string{
+		"code-planner":                      {shared + "acceptance-evidence.md", shared + "code-planning-examples.md", shared + "reference-first-authoring.md"},
+		"code-planner (decomposition root)": {shared + "reference-first-authoring.md"},
+		"code-plan-reviewer": {shared + "acceptance-evidence.md", shared + "reference-first-authoring.md",
+			"skills/spec-review/SKILL.md", "skills/systemic-thinking/SKILL.md"},
+		// Linked by a skill and by nothing else: still counted once.
+		"code-plan-reviewer (decomposition root)": {shared + "reference-first-authoring.md",
+			"skills/spec-review/SKILL.md", "skills/systemic-thinking/SKILL.md"},
+	}
+	for _, variant := range report.Variants {
+		reads, ok := want[variant.Variant]
+		if !ok {
+			continue
+		}
+		delete(want, variant.Variant)
+		if !slices.Equal(variant.Reads, reads) {
+			t.Errorf("%s reads %v, want %v", variant.Variant, variant.Reads, reads)
+		}
+		total := 0
+		for _, rel := range reads {
+			info, err := os.Stat(filepath.Join(repoRoot(t), filepath.FromSlash(rel)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			total += int(info.Size())
+		}
+		if variant.MandatoryReadBytes != total {
+			t.Errorf("%s reads measure %d bytes, want %d", variant.Variant, variant.MandatoryReadBytes, total)
+		}
+	}
+	for variant := range want {
+		t.Errorf("variant %q was not measured", variant)
 	}
 }
