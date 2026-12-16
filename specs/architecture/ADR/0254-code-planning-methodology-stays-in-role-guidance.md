@@ -84,3 +84,35 @@ run shows skills opened about as reliably as prompts are delivered.
 3. **Enforce field limits and declared tools in payload validation.** Stronger than
    wording, but an engine change with its own compatibility questions. Left for a
    separate decision.
+
+## Amendment (2026-12-16): Retain role guidance with incomplete evaluation
+
+Retain the role templates and shared references. The DEV-809 traces cover
+specialized plans from both entry paths, and the master evidence comes from four
+older runs. These traces are local to the original investigation. They predate
+`d21aa7f1c`, which clarified structural authority and added checks for existing
+validation, tools and field limits. The historical misses motivated those
+changes. Their recurrence under the revised guidance has not been measured.
+
+The [DEV-1221 settlement code plan](https://github.com/omni3ai/omni/blob/004f56653dc194d9708c59bc2eebba54f39cb338/specs/plans/20261214-dev-1221-meeting-transcripts/20261215-133651-arm-1-ar-6-cp-0.md#L336)
+covered a point landing while another point remained pending. It omitted the
+last-point case, where settlement could omit evidence of a successful post.
+The run's locally retained Code Planner prompts precede the checks in
+`d21aa7f1c` and `44155de11` (DEV-1228). The latter teaches planners and reviewers
+to challenge inherited assumptions and check what can change between evidence
+capture and use in [Reference-First Authoring](../../../skills/shared/references/reference-first-authoring.md).
+The matched evaluation in [DEV-1230](https://omni3ai.atlassian.net/browse/DEV-1230)
+had no scored results at this decision. The effect of the guidance on detection
+and false alarms remains unknown. The reviewed evidence establishes no recurring
+failure under current guidance across the entry paths and planning levels.
+
+Prompt guidance reached all 61 historical sessions. The listed architecture
+review skill was opened in 38. Those observations cannot estimate use of a
+dedicated planner skill. Adding one today would duplicate shared guidance and
+add required reading without a demonstrated benefit.
+
+The original conditions for revisiting this decision still apply. A failure
+that recurs across distinct runs despite the relevant guidance and points to a
+missing method warrants a scoped comparison. Extract a skill only if it improves
+on the current guidance in that comparison or a concrete Pairing task needs
+the same method.
