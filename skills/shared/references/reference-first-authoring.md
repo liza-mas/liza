@@ -61,6 +61,14 @@ consequential API or platform assumption is checked against the implementation,
 primary documentation, or a targeted probe — a test of an invented adapter
 proves nothing about the real one.
 
+Planners and reviewers independently verify inherited assumptions about
+ownership, dependencies, interfaces, and existing behavior in their assigned
+scope. For a cross-scope guarantee, trace when evidence is captured and used,
+what can change between, and whether the proposed test exposes a violation.
+Check both sides of any transition that removes or replaces evidence. Cite
+contradicting evidence and the consequence for the goal; route an inherited
+change to its owner or block the affected work.
+
 **Bounds, not benchmarks.** A source bounds the solution; it need not specify
 it. Refining inside a clear bound belongs to later stages; moving or tightening
 it belongs to the human. Take the least costly reading that satisfies the
@@ -187,7 +195,8 @@ Reject:
     or evidence demanded at the wrong stage, or whose frozen scope, preservation
     directive, or unchecked existing-source premise blocks a binding obligation; or
 11. a consequential guarantee with no owner and evidence — an unsupported
-    assumption presented as established.
+    assumption presented as established, or whose evidence or proposed proof
+    fails across a relevant transition.
 
 A finding cannot create a commitment: before blocking, name the binding
 obligation or real defect the artifact violates; a demand for a Should/Could

@@ -33,9 +33,11 @@ func TestRealityProbesPlannerAndReviewerDuties(t *testing.T) {
 	author := []string{"## Reality Probes", "records the integration SHA", "A command need not finish",
 		"Never run one needing a runtime input", "cite an existing gate receipt", "mark it UNPROBED",
 		"hold the affected scope on an allocated investigation or correction", "a reason or owner alone is no hold",
-		"missing access is no evidence against delivered behavior", "PROSPECTIVE with its producer named"}
+		"missing access is no evidence against delivered behavior", "PROSPECTIVE with its producer named",
+		"Independently check inherited ownership", "trace evidence capture, intervening change, and use"}
 	reviewer := []string{"| Reality probes |", "a hold of the affected scope", "delivered behavior is labelled PROSPECTIVE",
-		"none eligible: say so", "Never re-run one needing a runtime input"}
+		"none eligible: say so", "Never re-run one needing a runtime input",
+		"Independently check inherited ownership", "between capture and use without a guard or recheck"}
 
 	cases := []struct {
 		role, roleType string
@@ -49,6 +51,7 @@ func TestRealityProbesPlannerAndReviewerDuties(t *testing.T) {
 		{"code-plan-reviewer", "reviewer", false, false, reviewer},
 		{"architecture-reviewer", "reviewer", false, false, reviewer},
 		{"architecture-reviewer", "reviewer", false, true, reviewer},
+		{"architecture-reviewer", "reviewer", true, false, reviewer},
 		{"epic-planner", "doer", false, false, nil},
 		{"epic-plan-reviewer", "reviewer", false, false, nil},
 	}

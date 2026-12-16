@@ -5,38 +5,38 @@
     {
       "role": "architect",
       "variant": "architecture-main-pair",
-      "before_bytes": 297577,
-      "after_bytes": 292801,
+      "before_bytes": 297921,
+      "after_bytes": 293145,
       "delta_bytes": -4776,
-      "reference_before_bytes": 284120,
-      "reference_after_bytes": 279344
+      "reference_before_bytes": 284464,
+      "reference_after_bytes": 279688
     },
     {
       "role": "architecture-reviewer",
       "variant": "architecture-main-pair",
-      "before_bytes": 294009,
-      "after_bytes": 289233,
+      "before_bytes": 294371,
+      "after_bytes": 289595,
       "delta_bytes": -4776,
-      "reference_before_bytes": 280665,
-      "reference_after_bytes": 275889
+      "reference_before_bytes": 281027,
+      "reference_after_bytes": 276251
     },
     {
       "role": "architect",
       "variant": "architecture-pair",
-      "before_bytes": 294365,
-      "after_bytes": 289589,
+      "before_bytes": 294709,
+      "after_bytes": 289933,
       "delta_bytes": -4776,
-      "reference_before_bytes": 284120,
-      "reference_after_bytes": 279344
+      "reference_before_bytes": 284464,
+      "reference_after_bytes": 279688
     },
     {
       "role": "architecture-reviewer",
       "variant": "architecture-pair",
-      "before_bytes": 291031,
-      "after_bytes": 286255,
+      "before_bytes": 291393,
+      "after_bytes": 286617,
       "delta_bytes": -4776,
-      "reference_before_bytes": 280665,
-      "reference_after_bytes": 275889
+      "reference_before_bytes": 281027,
+      "reference_after_bytes": 276251
     },
     {
       "role": "code-planner",
@@ -59,8 +59,8 @@
     {
       "role": "code-planner",
       "variant": "code-planning-pair",
-      "before_bytes": 301774,
-      "after_bytes": 296998,
+      "before_bytes": 302118,
+      "after_bytes": 297342,
       "delta_bytes": -4776,
       "reference_before_bytes": 266228,
       "reference_after_bytes": 261452
@@ -68,8 +68,8 @@
     {
       "role": "code-plan-reviewer",
       "variant": "code-planning-pair",
-      "before_bytes": 295848,
-      "after_bytes": 291072,
+      "before_bytes": 296210,
+      "after_bytes": 291434,
       "delta_bytes": -4776,
       "reference_before_bytes": 266245,
       "reference_after_bytes": 261469

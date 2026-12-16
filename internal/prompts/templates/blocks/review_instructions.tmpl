@@ -485,7 +485,7 @@ rejection time, and `timeout_seconds` is reported for visibility only.
 {{- end -}}
 
 {{- define "reality-probe-row" -}}
-| Reality probes | An assertion about delivered behavior or a canonical command has no `## Reality Probes` entry (integration SHA, command, observed excerpt) and is neither PROSPECTIVE nor UNPROBED with its reason and a hold of the affected scope (task_depends_on or provider_dependencies on an allocated investigation or correction, or a block); delivered behavior is labelled PROSPECTIVE; an observation does not support its assertion; or your re-run of one eligible observed probe disagrees (none eligible: say so). Never re-run one needing a runtime input |
+| Reality probes | An assertion about delivered behavior or a canonical command has no `## Reality Probes` entry (integration SHA, command, observed excerpt) and is neither PROSPECTIVE nor UNPROBED with its reason and a hold of the affected scope (task_depends_on or provider_dependencies on an allocated investigation or correction, or a block); delivered behavior is labelled PROSPECTIVE; an observation does not support its assertion; or your re-run of one eligible observed probe disagrees (none eligible: say so). Never re-run one needing a runtime input. Independently check inherited ownership, dependencies, interfaces, and behavior in scope. Reject if a cross-scope guarantee relies on evidence that can change between capture and use without a guard or recheck, or if its proof misses either side of a transition that removes or replaces evidence. Cite the conflicting evidence, goal impact, and decision owner. |
 {{- end -}}
 
 {{- define "corrective-placement-row" -}}
