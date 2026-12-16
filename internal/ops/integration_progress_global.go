@@ -46,7 +46,10 @@ func (e *integrationProgressEvaluator) evaluateGlobal(
 	decision.GlobalReady = true
 	if len(lifecycle.GlobalGenerations) > 0 {
 		latest := lifecycle.GlobalGenerations[len(lifecycle.GlobalGenerations)-1]
-		if latest.Verdict == models.IntegrationAnalysisVerdictClean && latest.SourceCommit == integrationHEAD {
+		assessment, skip := e.skipState(lifecycle, latest, integrationHEAD)
+		decision.SkipAssessment = assessment
+		skipAccepted := skip > 0 && lifecycle.SkipDecisions[skip-1].Rejection == ""
+		if skipAccepted || latest.Verdict == models.IntegrationAnalysisVerdictClean && latest.SourceCommit == integrationHEAD {
 			if deferredBlocked != nil {
 				decision.Blocked = deferredBlocked
 				return decision, nil
@@ -60,8 +63,13 @@ func (e *integrationProgressEvaluator) evaluateGlobal(
 				closure.Status == models.IntegrationClosureStatusClean &&
 				closure.Generation == latest.Generation &&
 				closure.AnalysisKey == latest.AnalysisKey &&
-				closure.SourceCommit == integrationHEAD
+				closure.SourceCommit == integrationHEAD &&
+				closure.SkipDecision == skip
 			if !decision.IntegrationComplete {
+				decision.CleanClosure = &models.IntegrationClosure{
+					Status: models.IntegrationClosureStatusClean, Generation: latest.Generation, AnalysisKey: latest.AnalysisKey,
+					SourceCommit: integrationHEAD, SkipDecision: skip,
+				}
 				decision.Waiting = progressReason(integrationProgressWaitingClosure)
 			}
 			return decision, nil

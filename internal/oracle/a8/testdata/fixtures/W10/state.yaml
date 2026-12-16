@@ -62,6 +62,11 @@
   },
   "config": {
     "integration_branch": "fixture-integration",
+    "deferred_validation": {
+      "final_suites": [
+        {"command": "make test", "timeout_seconds": 60}
+      ]
+    },
     "scip_search": [
       "go"
     ],

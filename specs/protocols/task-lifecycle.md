@@ -913,17 +913,19 @@ each analysis also carries immutable `integration_analysis` metadata.
 6. **Repeat bounded global generations.** Global metadata uses deterministic
    keys `global:<generation>` and binds each verdict and report commit to an
    immutable source commit. Promoted integration-escalation repairs remain
-   repair work outside the frozen cohort: they create no new slice and, after
-   merging, trigger another global generation. Any later integration HEAD
-   mutation also triggers another global generation while budget remains.
-   A generation that follows an accepted generation reviews by default only
-   the delta since that generation's source commit, reusing its merged
-   repairs' approval evidence for the checks that evidence names. It may close
-   clean without broad suites when the delta touches only tests, test support,
-   fixtures or docs, every repair resolves its finding, evidence covers each
-   changed behavior and no concrete gap remains; production or contract
-   changes, or a named gap, escalate to the full seam and HEAD-suite review
-   (ADR-0162 amendment, D-231).
+   repair work outside the frozen cohort and create no new slice. A later
+   global review starts from the last accepted global report and source.
+   The last direct repair's independent reviewer can assess the complete
+   candidate for no impact, before issuing the ordinary repair verdict.
+   When reconciliation verifies the actual integrated history and exact
+   approved tree against that assessment, it records a skip without spending
+   another generation. Otherwise the next analysis verifies previous closure
+   conditions, repair interactions and the delta's effects, tracing through
+   affected consumers and interfaces. Production or contract repairs may be
+   focused when bounded. An evidenced risk or an unbounded effect expands the
+   review to full scope. Each confirmed goal-induced P0–P2 keeps a repair
+   obligation even if it predates the latest delta.
+   See [ADR-0255](../architecture/ADR/0255-adaptive-global-integration-validation.md).
    Slice exhaustion is explicitly blocked; global generation exhaustion is
    explicitly `exhausted`. Neither is successful completion.
 7. **Complete only on current clean evidence.** Closure counts only once the
@@ -935,7 +937,7 @@ each analysis also carries immutable `integration_analysis` metadata.
    failures attributed outside the goal. Task deferrals still need a pass.
    A global generation does not wait for the batch: a HEAD
    without a verdict requests a batch that runs alongside the analysis. With the
-   latest generation clean at HEAD, completion then waits
+   latest generation clean or an independently approved skip at HEAD, completion then waits
    (`deferred_validation_pending`) or
    blocks (`deferred_validation_failed` naming culprit tasks, or
    `deferred_validation_infra` after three batches without a verdict,

@@ -160,6 +160,8 @@ func snapshotIntegrationLifecycleState(state *models.State) *models.State {
 	}
 	lifecycleCopy.GlobalGenerations = slices.Clone(lifecycle.GlobalGenerations)
 	lifecycleCopy.MutationReceipts = slices.Clone(lifecycle.MutationReceipts)
+	lifecycleCopy.RepairAssessments = slices.Clone(lifecycle.RepairAssessments)
+	lifecycleCopy.SkipDecisions = slices.Clone(lifecycle.SkipDecisions)
 	if lifecycle.Closure != nil {
 		closureCopy := *lifecycle.Closure
 		lifecycleCopy.Closure = &closureCopy

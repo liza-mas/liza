@@ -150,9 +150,8 @@ git -C '<ROOT>/project' diff <base>..<review> -- <path>
 git -C '<ROOT>/project' diff --name-only <base>..<review>
 
 SUITES AT HEAD:
-Run the project's declared test, lint, and type-check suites once from <ROOT>/project over the whole branch: a merge from other work can break goal code.
-A failure is a finding when it breaks code or tests this goal changed (listed above), seam or not; the fix targets goal-owned code.
-Defects confined to code this goal did not change are observations in your report, never fix tasks.
+Account for the project's test, lint, and type-check suites at the source commit. Cite exact commands with covering passes from liza deferred-validation status and run uncovered checks from <ROOT>/project when full review is required. Keep any incomplete or failed check visible.
+A confirmed goal-induced P0–P2 defect requires a repair even when it predates this delta, including effects in unchanged consumers. Record the evidence and its link to the goal. Keep unresolved blockers open. Route unrelated defects and lower-priority observations to follow-up and escalate critical discoveries immediately.
 
 After REJECTED verdict (non-terminal):
   Run liza await-resubmission task --agent-id integration-reviewer-1 --json to wait for the doer's resubmission.
@@ -194,7 +193,7 @@ Format: anomalies: [{id, type, task, reporter, timestamp (ISO 8601), details: {<
 REVIEW SCOPE:
 Evaluate the analyst's findings and proposed fix-task definitions (output[]) against the immutable source commit eb4f83d700fc4a9e8a7545a743a28d9b99f2e87e.
 Each fix-task must be well-formed (single intent, falsifiable done_when, correct scope) and correctly scoped.
-Review only the cross-plan seams listed above and suite failures observed at HEAD in code or tests this goal changed. Plan-internal code is out of scope without an observed suite failure; defects confined to code this goal did not change are observations, never fix tasks. Coverage is navigation evidence, not a correctness verdict.
+Use the listed seams and suite results to verify goal behavior. Block every confirmed goal-induced P0–P2 and keep each unresolved finding open. Include downstream effects in unchanged consumers. Route unrelated defects and lower-priority observations to follow-up; escalate critical discoveries immediately.
 
 INSTRUCTIONS:
 1. Re-read the cross-plan seams above at eb4f83d700fc4a9e8a7545a743a28d9b99f2e87e with the seam-review commands; read a task's change only for a seam path or a reported suite failure.
@@ -207,7 +206,7 @@ INSTRUCTIONS:
 	c. Verify the scope is minimal — fix only what's needed, no scope creep
 	d. Verify any validation command is satisfiable and its intended check/hook intent is declared in durable fix-task text
 	e. Verify any validation[] command is single-purpose and agent-executable. Forbidden validation command shapes: `cd ... &&`, command substitution/backticks, polling or tail pipelines, and task artifact paths outside the worktree.
-	f. Reject a fix-task unless it repairs a seam finding or a suite failure observed at HEAD, and targets code this goal changed.
+	f. Require an observable closure condition and evidence tying every fix-task to the goal. Reject a report that leaves a confirmed goal-induced P0–P2 without a fix, including an earlier defect discovered during this review.
 5. Enrich only within the seams and observed suite failures: could fixing A break the fix for B, and did the analyst miss a seam disagreement or a goal-owned suite failure?
 6. If enrichment produces additional fix-tasks within that boundary, include them in the rejection with specific task definitions.
 

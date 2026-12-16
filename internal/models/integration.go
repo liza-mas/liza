@@ -68,6 +68,8 @@ type IntegrationLifecycle struct {
 	Coverage          []IntegrationCoverageRecord   `yaml:"coverage,omitempty" json:"coverage,omitempty"`
 	GlobalGenerations []IntegrationGlobalGeneration `yaml:"global_generations,omitempty" json:"global_generations,omitempty"`
 	MutationReceipts  []IntegrationMutationReceipt  `yaml:"mutation_receipts,omitempty" json:"mutation_receipts,omitempty"`
+	RepairAssessments []IntegrationRepairAssessment `yaml:"repair_assessments,omitempty" json:"repair_assessments,omitempty"`
+	SkipDecisions     []IntegrationSkipDecision     `yaml:"skip_decisions,omitempty" json:"skip_decisions,omitempty"`
 	Closure           *IntegrationClosure           `yaml:"closure,omitempty" json:"closure,omitempty"`
 	PrematureRecovery *IntegrationPrematureRecovery `yaml:"premature_recovery,omitempty" json:"premature_recovery,omitempty"`
 	// DeferredValidation is the goal-scoped deferred-validation ledger
@@ -161,6 +163,31 @@ type IntegrationMutationReceipt struct {
 	AfterCommit  string `yaml:"after_commit" json:"after_commit"`
 }
 
+// IntegrationRepairAssessment is the last repair reviewer's assessment of the
+// prospective aggregate tree, bound to the review and the integration parent.
+type IntegrationRepairAssessment struct {
+	TaskID       string                           `yaml:"task_id" json:"task_id"`
+	Baseline     IntegrationGlobalGeneration      `yaml:"baseline" json:"baseline"`
+	ParentCommit string                           `yaml:"parent_commit" json:"parent_commit"`
+	ReviewCommit string                           `yaml:"review_commit" json:"review_commit"`
+	Reviewer     string                           `yaml:"reviewer" json:"reviewer"`
+	PriorRepairs []IntegrationApprovalAttestation `yaml:"prior_repairs,omitempty" json:"prior_repairs,omitempty"`
+	Evidence     string                           `yaml:"evidence" json:"evidence"`
+}
+
+// IntegrationSkipDecision records reconciliation of a prospective review
+// against the actual merged history. A rejected candidate can fall back to
+// analysis without repeatedly attempting the same Git reconciliation.
+type IntegrationSkipDecision struct {
+	Assessment    int                            `yaml:"assessment" json:"assessment"`
+	SourceCommit  string                         `yaml:"source_commit" json:"source_commit"`
+	MutationCount int                            `yaml:"mutation_count" json:"mutation_count"`
+	Repair        IntegrationApprovalAttestation `yaml:"repair" json:"repair"`
+	Merges        []IntegrationMutationReceipt   `yaml:"merges,omitempty" json:"merges,omitempty"`
+	Paths         []string                       `yaml:"paths,omitempty" json:"paths,omitempty"`
+	Rejection     string                         `yaml:"rejection,omitempty" json:"rejection,omitempty"`
+}
+
 // IntegrationClosure projects the lifecycle's current terminal state. Clean
 // closure fields identify the exact clean global generation and source.
 type IntegrationClosure struct {
@@ -169,6 +196,7 @@ type IntegrationClosure struct {
 	AnalysisKey  string                   `yaml:"analysis_key,omitempty" json:"analysis_key,omitempty"`
 	SourceCommit string                   `yaml:"source_commit,omitempty" json:"source_commit,omitempty"`
 	Reason       string                   `yaml:"reason,omitempty" json:"reason,omitempty"`
+	SkipDecision int                      `yaml:"skip_decision,omitempty" json:"skip_decision,omitempty"`
 }
 
 // IntegrationDescendantChange attributes one descendant task's merged commit

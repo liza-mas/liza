@@ -93,7 +93,7 @@ func reconcileIntegrationAnalyses(projectRoot string, completionLockHeld bool) (
 		if headErr != nil {
 			return nil, fmt.Errorf("read integration HEAD: %w", headErr)
 		}
-		decision, decisionErr := EvaluateIntegrationProgress(snapshot, capability, integrationHEAD)
+		decision, skip, decisionErr := evaluateIntegrationReconciliation(snapshot, capability, projectRoot, integrationHEAD)
 		if decisionErr != nil {
 			return nil, decisionErr
 		}
@@ -135,7 +135,7 @@ func reconcileIntegrationAnalyses(projectRoot string, completionLockHeld bool) (
 			if projectionErr != nil {
 				return projectionErr
 			}
-			result.Changed = changed
+			result.Changed = projectIntegrationSkip(candidate.Goal.Integration, skip, result) || changed
 			if hooks := testReconcileIntegrationAnalysesHooks; hooks != nil && hooks.beforeValidation != nil {
 				hooks.beforeValidation(candidate)
 			}
@@ -234,7 +234,10 @@ func projectIntegrationProgressDecision(
 		}
 	}
 
-	if lifecycle != nil {
+	if decision.CleanClosure != nil {
+		lifecycle.Closure = decision.CleanClosure
+		changed = true
+	} else if lifecycle != nil {
 		closureChanged := projectNonCleanIntegrationClosure(lifecycle, decision, result)
 		changed = changed || closureChanged
 	}

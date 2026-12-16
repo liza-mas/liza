@@ -1,4 +1,5 @@
-All coding tasks for this goal have been merged. Integration analysis is needed.
+All coding tasks for this goal have been merged.
+Integration analysis is needed.
 
 Delegate lifecycle materialization exclusively to `ReconcileIntegrationAnalyses`; do not create analysis tasks manually.
 

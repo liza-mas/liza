@@ -3,6 +3,8 @@ package statevalidate
 import (
 	"fmt"
 	"reflect"
+	"slices"
+	"strings"
 
 	"github.com/liza-mas/liza/internal/models"
 )
@@ -37,7 +39,8 @@ func validateIntegrationLifecycle(v *violations, state *models.State) {
 	validateIntegrationCoverage(v, lifecycle.Coverage, frozenRoots, tasksByID)
 	validateGlobalGenerations(v, lifecycle.GlobalGenerations, tasksByID, lifecycle.FirstGlobalGeneration())
 	validateMutationReceipts(v, lifecycle.MutationReceipts)
-	validateIntegrationClosure(v, lifecycle.Closure, lifecycle.GlobalGenerations)
+	validateIntegrationSkipEvidence(v, lifecycle)
+	validateIntegrationClosure(v, lifecycle)
 	for _, err := range models.DeferredValidationLedgerViolations(lifecycle.DeferredValidation) {
 		v.add(err)
 	}
@@ -378,7 +381,32 @@ func validateMutationReceipts(v *violations, receipts []models.IntegrationMutati
 	}
 }
 
-func validateIntegrationClosure(v *violations, closure *models.IntegrationClosure, generations []models.IntegrationGlobalGeneration) {
+func validateIntegrationSkipEvidence(v *violations, lifecycle *models.IntegrationLifecycle) {
+	for i, review := range lifecycle.RepairAssessments {
+		if review.TaskID == "" || review.Reviewer == "" || strings.TrimSpace(review.Evidence) == "" ||
+			!models.IsFullReviewCommit(review.ParentCommit) || !models.IsFullReviewCommit(review.ReviewCommit) ||
+			review.Baseline.Verdict != models.IntegrationAnalysisVerdictFindings ||
+			!slices.Contains(lifecycle.GlobalGenerations, review.Baseline) {
+			v.add(fmt.Errorf("integration repair assessment %d lacks a reviewed commit, reviewer, evidence or accepted findings baseline", i+1))
+		}
+	}
+	for i, skip := range lifecycle.SkipDecisions {
+		if skip.Assessment < 1 || skip.Assessment > len(lifecycle.RepairAssessments) ||
+			!models.IsFullReviewCommit(skip.SourceCommit) || skip.MutationCount < 1 || skip.MutationCount > len(lifecycle.MutationReceipts) {
+			v.add(fmt.Errorf("integration skip decision %d lacks an assessment, source commit or valid mutation boundary", i+1))
+			continue
+		}
+		a := lifecycle.RepairAssessments[skip.Assessment-1]
+		if skip.Rejection == "" && (skip.Repair.ReviewedTaskID != a.TaskID ||
+			skip.Repair.MergeCommit != skip.SourceCommit || skip.Repair.Approver != a.Reviewer ||
+			skip.Repair.ReviewedCommit != a.ReviewCommit || len(skip.Paths) == 0 || len(skip.Merges) != len(a.PriorRepairs)+1) {
+			v.add(fmt.Errorf("integration skip decision %d lacks matching repair approval and attributed paths", i+1))
+		}
+	}
+}
+
+func validateIntegrationClosure(v *violations, lifecycle *models.IntegrationLifecycle) {
+	closure := lifecycle.Closure
 	if closure == nil {
 		return
 	}
@@ -390,6 +418,23 @@ func validateIntegrationClosure(v *violations, closure *models.IntegrationClosur
 		if closure.SourceCommit == "" {
 			v.add(fmt.Errorf("clean integration closure source commit is empty"))
 		}
+		if closure.SkipDecision != 0 {
+			if closure.SkipDecision < 1 || closure.SkipDecision > len(lifecycle.SkipDecisions) {
+				v.add(fmt.Errorf("clean integration closure references a missing skip decision"))
+				return
+			}
+			skip := lifecycle.SkipDecisions[closure.SkipDecision-1]
+			if skip.Assessment < 1 || skip.Assessment > len(lifecycle.RepairAssessments) {
+				return // malformed skip evidence is reported above
+			}
+			baseline := lifecycle.RepairAssessments[skip.Assessment-1].Baseline
+			if skip.Rejection != "" || skip.SourceCommit != closure.SourceCommit ||
+				baseline.Generation != closure.Generation || baseline.AnalysisKey != closure.AnalysisKey {
+				v.add(fmt.Errorf("clean integration closure contradicts its skip decision"))
+			}
+			return
+		}
+		generations := lifecycle.GlobalGenerations
 		var generation *models.IntegrationGlobalGeneration
 		for i := range generations {
 			if generations[i].Generation == closure.Generation {
@@ -463,6 +508,12 @@ func ValidateIntegrationLifecycleTransition(previous, candidate *models.State) e
 		}
 		if !isSlicePrefix(previousLifecycle.MutationReceipts, candidateLifecycle.MutationReceipts) {
 			return fmt.Errorf("integration mutation receipts are append-only")
+		}
+		if len(previousLifecycle.RepairAssessments) > 0 && !isSlicePrefix(previousLifecycle.RepairAssessments, candidateLifecycle.RepairAssessments) {
+			return fmt.Errorf("integration repair assessments are append-only")
+		}
+		if len(previousLifecycle.SkipDecisions) > 0 && !isSlicePrefix(previousLifecycle.SkipDecisions, candidateLifecycle.SkipDecisions) {
+			return fmt.Errorf("integration skip decisions are append-only")
 		}
 		if err := validateDeferredValidationLedgerTransition(previousLifecycle.DeferredValidation, candidateLifecycle.DeferredValidation); err != nil {
 			return err

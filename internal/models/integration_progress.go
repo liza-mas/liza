@@ -10,6 +10,8 @@ type IntegrationProgressDecision struct {
 	SliceRequests         []IntegrationAnalysisRequest
 	GlobalReady           bool
 	GlobalRequest         *IntegrationAnalysisRequest
+	SkipAssessment        int
+	CleanClosure          *IntegrationClosure
 	IntegrationComplete   bool
 	Exhausted             bool
 	Waiting               *IntegrationProgressReason
@@ -54,4 +56,5 @@ type ReconcileIntegrationAnalysesResult struct {
 	Changed        bool                       `json:"changed"`
 	CreatedTaskIDs []string                   `json:"created_task_ids,omitempty"`
 	Reason         *IntegrationProgressReason `json:"reason,omitempty"`
+	SkippedCommit  string                     `json:"skipped_commit,omitempty"`
 }

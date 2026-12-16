@@ -114,8 +114,8 @@ func TestGlobalIntegrationContext(t *testing.T) {
 		"CROSS-PLAN SEAMS:\n- path shared.go: plan-single, plan-sliced\n- interface api:v1: plan-single, plan-sliced",
 		"git -C '/tmp/global worktree; echo marker' show 'global-source-456:<path>'",
 		"Plan-internal code is out of scope",
-		"Defects confined to code this goal did not change are observations in your report, never fix tasks.",
-		"Review only the cross-plan seams listed above",
+		"Route unrelated defects and lower-priority observations to follow-up",
+		"Block every confirmed goal-induced P0–P2",
 	} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("global context missing %q:\n%s", want, output)
@@ -179,22 +179,22 @@ func TestGlobalIntegrationFixRoundContext(t *testing.T) {
 	output := renderIntegrationContextForTest(t, data)
 	for _, want := range []string{
 		"FIX-ROUND SCOPE (generation 1 was findings at gen1-source):",
-		"git -C '/tmp/global worktree; echo marker' diff --name-only gen1-source..gen2-source",
+		"git -C '/tmp/global worktree; echo marker' diff --no-renames --name-only gen1-source..gen2-source",
 		"git -C '/tmp/global worktree; echo marker' diff --stat gen1-source..gen2-source",
-		"REPAIRS OF GENERATION 1 (approval evidence: the reviewer accepted each acceptance criterion at the reviewed commit; do not re-prove it):",
+		"REPAIRS OF GENERATION 1 (review boundaries and declared validation):",
 		"- fix-stub @ rev-1; merge merge-1; approver reviewer-1\n  Acceptance criteria: The harness stub returns the credential\n  Validation: make test-a; make test-b\n",
 		"- fix-imports @ rev-2; merge merge-2; approver reviewer-2\n  Acceptance criteria: conftest imports resolve\n  Validation: (none declared)\n",
-		"a repair without declared validation, or delta behavior they do not name, needs your own smallest covering command at the source commit.",
-		"Record a clean verdict without broad suites only when the delta touches only tests, test support, fixtures or docs, every repair resolves its finding, approval evidence or your delta commands cover each changed behavior, and no concrete gap remains.",
-		"Escalate to the full review below only when the delta touches production code or contracts (interfaces, schemas, migrations, configuration), or you name a concrete gap.",
+		"Run targeted checks for uncovered risks.",
+		"A local production or contract repair can stay focused when you can establish its impact and propagation.",
+		"Expand to full seam review and suites when a concrete risk warrants it or the impact cannot be bounded.",
 		"\nSEAM REVIEW (escalation only):\n",
 		"\nSUITES AT HEAD (escalation only):\n",
 		"Fix round: review the delta since generation 1 and the analyst's escalation decision.",
-		"1. Re-read only the fix-round delta above at gen2-source; re-read the cross-plan seams with the seam-review commands only if the analyst escalated or you name a concrete gap.",
-		"Check the analyst's delta classification and escalation decision, that each repair resolves its finding",
-		"A fix-task outside the delta also needs a recorded escalation.",
-		"Re-run a check the repairs' approval evidence names only to reproduce a reported failure at HEAD, after an escalation, or for a concrete gap you name.",
-		"5. Enrich only within the delta: could one repair break another or a seam it touches, and did the analyst miss a delta-caused seam disagreement or goal-owned failure? Seams and suites outside the delta stay settled unless the analyst escalated or you name a concrete gap.",
+		"1. Independently verify the prior findings, all intervening changes, affected consumers and repair interactions at gen2-source.",
+		"Check each repair against its original closure condition",
+		"Reject a report that leaves a confirmed goal-induced P0–P2 without a fix, including an earlier defect discovered during this review.",
+		"Cite applicable passing results from the source-commit batch.",
+		"5. Check whether two repairs jointly break a consumer or a shared interface.",
 	} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("fix-round context missing %q:\n%s", want, output)

@@ -180,7 +180,8 @@ MULTIPLE BLOCKED TASKS: Process sequentially by priority (lowest number first), 
 Work unit = all planned state changes executed. Do NOT exit until all commands have been run.
 
 INSTRUCTIONS:
-All coding tasks for this goal have been merged. Integration analysis is needed.
+All coding tasks for this goal have been merged.
+Integration analysis is needed.
 
 Delegate lifecycle materialization exclusively to `ReconcileIntegrationAnalyses`; do not create analysis tasks manually.
 Authoritative request keys: global:1

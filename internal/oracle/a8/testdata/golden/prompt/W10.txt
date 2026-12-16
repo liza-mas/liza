@@ -123,7 +123,7 @@ ACTIVE TASK DIGEST:
 
 INTEGRATION PROGRESS:
 - Status: waiting
-- Reason: closure_projection_pending
+- Reason: deferred_validation_pending
 
 ORCHESTRATOR COMMANDS:
 - liza add-tasks — Add one or more tasks to blackboard (atomic per task, with validation)
@@ -181,7 +181,7 @@ Work unit = all planned state changes executed. Do NOT exit until all commands h
 
 INSTRUCTIONS:
 Authoritative integration completion is not effective.
-Reason: closure_projection_pending
+Reason: deferred_validation_pending
 Preserve this outcome; do not create analysis tasks or advance terminal state manually.
 
 === SKILLS AFFINITY ===

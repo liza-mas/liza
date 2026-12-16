@@ -55,6 +55,7 @@ type GlobalIntegrationPreviousGeneration struct {
 	Generation   int
 	Verdict      models.IntegrationAnalysisVerdict
 	SourceCommit string
+	ReportCommit string
 	Repairs      []models.IntegrationApprovalAttestation
 }
 
@@ -155,6 +156,7 @@ func previousGlobalGeneration(evaluator *integrationProgressEvaluator, generatio
 			Generation:   accepted.Generation,
 			Verdict:      accepted.Verdict,
 			SourceCommit: accepted.SourceCommit,
+			ReportCommit: accepted.ReportCommit,
 		}
 		for _, repairID := range repairIDs {
 			attestation, attestationErr := approvalAttestationFor(evaluator.tasks[repairID])

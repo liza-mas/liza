@@ -1,5 +1,12 @@
 {{- define "wake_coding_complete" -}}
-All coding tasks for this goal have been merged. Integration analysis is needed.
+All coding tasks for this goal have been merged.
+{{- if .Integration.SkipAssessment }}
+Reconciliation will verify the reviewed no-impact assessment against the live merge range. If it applies, no additional global analysis is needed. Final suite coverage is still required.
+{{- else if .Integration.CleanClosure }}
+Reconciliation will restore clean closure from the accepted evidence at the integration commit now that final-suite coverage is satisfied.
+{{- else }}
+Integration analysis is needed.
+{{- end }}
 
 Delegate lifecycle materialization exclusively to `ReconcileIntegrationAnalyses`; do not create analysis tasks manually.
 {{- if .Integration.RequestKeys }}

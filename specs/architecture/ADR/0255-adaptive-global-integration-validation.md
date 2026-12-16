@@ -54,3 +54,44 @@ already recorded covering batch at the same HEAD is valid there; a missing
 one reports the platform limitation. A supported host can run the batch from
 the same project and integration ref under the existing supported-host
 procedure. The runtime has no project-specific command defaults.
+
+## Subsequent global integration
+
+The first global review remains full. Start subsequent reviews from an
+accepted report and its source commit, including after recovery. Keep the
+report, assessed changes, findings, repair approvals, observed validation
+and intervening merges in scope when judging whether a finding closed.
+
+- **Skip.** When all findings have direct repairs with complete review and
+  validation evidence, the last repair's independent reviewer may assess the
+  complete prospective candidate. The reviewer verifies the closure of each
+  finding and finds no production, contract, configuration or cross-plan seam
+  impact. An orchestrator reconciliation checks the actual repair approvals,
+  merge receipts, Git parents, whole reviewed tree and paths since the
+  predecessor, including both sides of renames. Only then does it record an
+  audited skip at live HEAD. This spends no generation. A different HEAD or
+  mutation history invalidates the decision. Final-suite coverage still gates
+  closure. Parallel repairs whose last submitted tree lacks the other merges,
+  indirect repair attribution, or incomplete or missing assessments take the
+  normal analysis path.
+- **Focused.** Review the actual effects of the delta. Both roles test closure
+  against the accepted findings, verify interactions among the fixes, and
+  follow affected consumers and shared interfaces through unchanged code.
+  Production and contract edits can be focused when the effects are bounded.
+  Cite applicable validation evidence and run focused checks for gaps.
+- **Full.** Expand when a concrete risk warrants it or the impacts cannot be
+  bounded. The analyst records the reason and the reviewer challenges coverage
+  and scope. At full scope, use covering final-suite passes recorded at the
+  source commit, with additional checks for remaining gaps.
+
+In every path a confirmed goal-induced P0–P2 requires a repair even if the
+defect predates the latest delta. Keep unresolved blockers open. Record and
+route unrelated defects and lower-priority observations as follow-up, and
+escalate critical discoveries immediately.
+
+When Deep Review sends a repair back through integration, DEV-1225 owns the
+separate recheck budget and hands off its accepted findings and source
+commit. Re-establish current integration evidence with the same rules and
+keep the accepted integration baseline. Completion still requires final
+suite coverage and clean evidence for the live commit. The end-to-end Deep
+Review re-entry proof depends on that stage being implemented.

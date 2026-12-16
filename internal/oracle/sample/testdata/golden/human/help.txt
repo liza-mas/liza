@@ -37,6 +37,7 @@ get-tasks Query tasks with optional field projection
 handoff Initiate context-exhaustion handoff for a claimed task
 help Help about any command
 init Initialize a new Liza workspace or enable pairing
+integration-impact Record the current reviewer's independent no-impact integration assessment
 launch Launch grouped Liza workflows
 mark-agent-degraded Mark an agent as degraded for role-capacity health
 mark-blocked Mark a task as BLOCKED due to unresolvable blocker

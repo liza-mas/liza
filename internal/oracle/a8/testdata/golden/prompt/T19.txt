@@ -150,9 +150,8 @@ git -C '<ROOT>/project' diff <base>..<review> -- <path>
 git -C '<ROOT>/project' diff --name-only <base>..<review>
 
 SUITES AT HEAD:
-Run the project's declared test, lint, and type-check suites once from <ROOT>/project over the whole branch: a merge from other work can break goal code.
-A failure is a finding when it breaks code or tests this goal changed (listed above), seam or not; the fix targets goal-owned code.
-Defects confined to code this goal did not change are observations in your report, never fix tasks.
+Account for the project's test, lint, and type-check suites at the source commit. Cite exact commands with covering passes from liza deferred-validation status and run uncovered checks from <ROOT>/project when full review is required. Keep any incomplete or failed check visible.
+A confirmed goal-induced P0–P2 defect requires a repair even when it predates this delta, including effects in unchanged consumers. Record the evidence and its link to the goal. Keep unresolved blockers open. Route unrelated defects and lower-priority observations to follow-up and escalate critical discoveries immediately.
 
 INTEGRATION ANALYST TOOLS:
 - liza write-checkpoint — Write pre-execution checkpoint (REQUIRED before submission)

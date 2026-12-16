@@ -232,6 +232,7 @@ func populateGlobalIntegrationContext(task *models.Task, state *models.State, pr
 		data.IntegrationPreviousGeneration = previous.Generation
 		data.IntegrationPreviousVerdict = string(previous.Verdict)
 		data.IntegrationPreviousSourceCommit = previous.SourceCommit
+		data.IntegrationPreviousReportCommit = previous.ReportCommit
 		for _, repair := range previous.Repairs {
 			data.IntegrationFixRepairs = append(data.IntegrationFixRepairs, integrationApprovalSummary(repair))
 		}

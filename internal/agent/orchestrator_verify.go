@@ -205,8 +205,18 @@ func verifyEffectiveIntegrationOutcome(state *models.State, projection prompts.E
 	case prompts.IntegrationViewBlocked, prompts.IntegrationViewExhausted:
 		return nil
 	case prompts.IntegrationViewReconciliationNeeded:
+		lifecycle := state.Goal.Integration
+		if projection.CleanClosure != nil && lifecycle != nil && lifecycle.Closure != nil &&
+			*lifecycle.Closure == *projection.CleanClosure {
+			return nil
+		}
+		if verifiedSkipProjection(lifecycle, projection.SkipAssessment, reconciliation) {
+			return nil
+		}
+		if reconciliation != nil && reconciliation.SkippedCommit != "" {
+			return fmt.Errorf("reconciliation returned a skip without matching reviewed integration evidence")
+		}
 		if reconciliation != nil && reconciliation.Reason != nil {
-			lifecycle := state.Goal.Integration
 			if lifecycle == nil || lifecycle.Closure == nil ||
 				(lifecycle.Closure.Status != models.IntegrationClosureStatusBlocked && lifecycle.Closure.Status != models.IntegrationClosureStatusExhausted) ||
 				lifecycle.Closure.Reason != reconciliation.Reason.Code {
@@ -238,6 +248,19 @@ func verifyEffectiveIntegrationOutcome(state *models.State, projection prompts.E
 	default:
 		return fmt.Errorf("integration outcome %q (%s) is not an accepted post-run result", projection.Status, projection.ReasonCode)
 	}
+}
+
+func verifiedSkipProjection(lifecycle *models.IntegrationLifecycle, assessment int, result *models.ReconcileIntegrationAnalysesResult) bool {
+	if assessment < 1 || lifecycle == nil || lifecycle.Closure == nil ||
+		lifecycle.Closure.Status != models.IntegrationClosureStatusClean ||
+		lifecycle.Closure.SkipDecision < 1 || lifecycle.Closure.SkipDecision > len(lifecycle.SkipDecisions) {
+		return false
+	}
+	closure := lifecycle.Closure
+	skip := lifecycle.SkipDecisions[closure.SkipDecision-1]
+	return skip.Assessment == assessment && skip.Rejection == "" && skip.SourceCommit == closure.SourceCommit &&
+		skip.MutationCount == len(lifecycle.MutationReceipts) &&
+		(result == nil || result.SkippedCommit == "" || result.SkippedCommit == closure.SourceCommit)
 }
 
 // hypothesisExhaustionMinFailures is the number of failed attempts at which a

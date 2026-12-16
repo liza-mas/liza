@@ -8,6 +8,7 @@ import (
 	"github.com/liza-mas/liza/internal/agentlaunch"
 	"github.com/liza-mas/liza/internal/errors"
 	"github.com/liza-mas/liza/internal/models"
+	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/pipeline"
 	"github.com/liza-mas/liza/internal/prompts"
 	"github.com/liza-mas/liza/internal/rolemodels"
@@ -218,6 +219,11 @@ func buildTaskRoleContextData(task *models.Task, state *models.State, config Sup
 	populateCoderRecovery(data, task, config.Role, roleType)
 	populateValidationPrerequisites(data, task, state, config, resolver)
 	populateReviewerFields(data, task, roleType)
+	if config.Role == roles.CodeReviewer && state.Goal.Integration != nil && len(state.Goal.Integration.GlobalGenerations) > 0 {
+		if head, err := ops.ResolveIntegrationHEAD(config.ProjectRoot, state.Config.IntegrationBranch); err == nil {
+			data.IntegrationRepairAssessment = ops.IntegrationRepairReview(state, task.ID, head)
+		}
+	}
 
 	// Integration-specific: branch context for analyst and reviewer
 	if config.Role == roles.IntegrationAnalyst || config.Role == roles.IntegrationReviewer {

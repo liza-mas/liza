@@ -73,10 +73,12 @@ SOURCE COMMIT: {{.IntegrationSourceCommit}}
 {{- if .IntegrationPreviousSourceCommit}}
 
 FIX-ROUND SCOPE (generation {{.IntegrationPreviousGeneration}} was {{.IntegrationPreviousVerdict}} at {{.IntegrationPreviousSourceCommit}}):
+Read the accepted findings and their closure conditions at report commit {{.IntegrationPreviousReportCommit}}.
 Delta since that source (the repairs below plus any work merged by others since):
-git -C {{.ShellIntegrationWorktree}} diff --name-only {{.IntegrationPreviousSourceCommit}}..{{.IntegrationSourceCommit}}
+git -C {{.ShellIntegrationWorktree}} log --first-parent --oneline {{.IntegrationPreviousSourceCommit}}..{{.IntegrationSourceCommit}}
+git -C {{.ShellIntegrationWorktree}} diff --no-renames --name-only {{.IntegrationPreviousSourceCommit}}..{{.IntegrationSourceCommit}}
 git -C {{.ShellIntegrationWorktree}} diff --stat {{.IntegrationPreviousSourceCommit}}..{{.IntegrationSourceCommit}}
-REPAIRS OF GENERATION {{.IntegrationPreviousGeneration}} (approval evidence: the reviewer accepted each acceptance criterion at the reviewed commit; do not re-prove it):
+REPAIRS OF GENERATION {{.IntegrationPreviousGeneration}} (review boundaries and declared validation):
 {{- range .IntegrationFixRepairs}}
 - {{.ReviewedTaskID}} @ {{.ReviewedCommit}}; merge {{.MergeCommit}}; approver {{.Approver}}
   Acceptance criteria: {{.AcceptanceCriteria}}
@@ -85,9 +87,8 @@ REPAIRS OF GENERATION {{.IntegrationPreviousGeneration}} (approval evidence: the
 {{- if not .IntegrationFixRepairs}}
 (none: the delta is work merged by others since that source)
 {{- end}}
-Default: review only this delta. Check that each repair resolves its finding without breaking a seam it touches. Approval evidence covers only what a repair's acceptance criteria and validation name; a repair without declared validation, or delta behavior they do not name, needs your own smallest covering command at the source commit.
-Record a clean verdict without broad suites only when the delta touches only tests, test support, fixtures or docs, every repair resolves its finding, approval evidence or your delta commands cover each changed behavior, and no concrete gap remains.
-Escalate to the full review below only when the delta touches production code or contracts (interfaces, schemas, migrations, configuration), or you name a concrete gap. State in your report which case applied and why.
+Start from this delta and trace affected consumers and shared interfaces, including unchanged code. Verify each prior finding closes and check interactions between repairs. Use recorded validation only where its inputs and coverage still apply. Run targeted checks for uncovered risks.
+A local production or contract repair can stay focused when you can establish its impact and propagation. Expand to full seam review and suites when a concrete risk warrants it or the impact cannot be bounded. In your report, identify which path you took and why.
 {{- end}}
 
 COVERAGE MAP (navigation evidence, not proof of aggregate correctness):
@@ -148,9 +149,8 @@ git -C {{.ShellIntegrationWorktree}} diff <base>..<review> -- <path>
 git -C {{.ShellIntegrationWorktree}} diff --name-only <base>..<review>
 
 SUITES AT HEAD{{if .IntegrationPreviousSourceCommit}} (escalation only){{end}}:
-Run the project's declared test, lint, and type-check suites once from {{.Worktree}} over the whole branch: a merge from other work can break goal code.
-A failure is a finding when it breaks code or tests this goal changed (listed above), seam or not; the fix targets goal-owned code.
-Defects confined to code this goal did not change are observations in your report, never fix tasks.
+Account for the project's test, lint, and type-check suites at the source commit. Cite exact commands with covering passes from {{binaryName}} deferred-validation status and run uncovered checks from {{.Worktree}} when full review is required. Keep any incomplete or failed check visible.
+A confirmed goal-induced P0–P2 defect requires a repair even when it predates this delta, including effects in unchanged consumers. Record the evidence and its link to the goal. Keep unresolved blockers open. Route unrelated defects and lower-priority observations to follow-up and escalate critical discoveries immediately.
 {{- else if ne .GoalBaseCommit ""}}
 
 === BRANCH INTEGRATION CONTEXT ===

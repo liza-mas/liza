@@ -53,6 +53,8 @@ type EffectiveIntegrationCompletion struct {
 	// DeferredValidationRequested marks a wait during which integration needs
 	// a deferred-validation batch at HEAD, whatever the wait's reason.
 	DeferredValidationRequested bool
+	SkipAssessment              int
+	CleanClosure                *models.IntegrationClosure
 }
 
 // ProjectEffectiveIntegrationCompletion maps authoritative integration
@@ -74,6 +76,15 @@ func ProjectEffectiveIntegrationCompletion(
 		return EffectiveIntegrationCompletion{
 			WakeTrigger: WakeSprintComplete,
 			Status:      IntegrationViewComplete,
+		}
+	}
+	if (decision.SkipAssessment > 0 || decision.CleanClosure != nil) && reconciliation == nil {
+		return EffectiveIntegrationCompletion{
+			WakeTrigger:    WakeCodingComplete,
+			Status:         IntegrationViewReconciliationNeeded,
+			RequestKeys:    integrationRequestKeys(decision),
+			SkipAssessment: decision.SkipAssessment,
+			CleanClosure:   decision.CleanClosure,
 		}
 	}
 

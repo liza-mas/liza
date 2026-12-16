@@ -194,6 +194,7 @@ func TestBuildGlobalIntegrationSurface(t *testing.T) {
 		repair := fixRound.FindTask("fix-global")
 		want := &GlobalIntegrationPreviousGeneration{
 			Generation: 1, Verdict: models.IntegrationAnalysisVerdictFindings, SourceCommit: "gen1-source",
+			ReportCommit: "gen1-report",
 			Repairs: []models.IntegrationApprovalAttestation{{
 				ReviewedTaskID: "fix-global", AcceptanceCriteria: "left.go stub returns the credential",
 				ReviewedCommit: *repair.ReviewCommit, Approver: "reviewer-1",
