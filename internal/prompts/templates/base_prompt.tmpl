@@ -82,7 +82,9 @@ FORBIDDEN:
 {{- if ne .Role "orchestrator"}}
 - Do NOT skip worktrees or "simplify" the protocol
 {{- end}}
+{{- if ne .Role "architect"}}
 - Do NOT make architecture decisions - follow the spec exactly
+{{- end}}
 - Do NOT use TodoWrite — the blackboard tracks state (see MAM contract)
 
 SESSION EXIT CODES (observed by supervisor — not Bash commands):

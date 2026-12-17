@@ -83,7 +83,6 @@ FORBIDDEN:
 - Do NOT attempt to claim tasks - the supervisor has already claimed your task
 - Do NOT manually modify task status
 - Do NOT skip worktrees or "simplify" the protocol
-- Do NOT make architecture decisions - follow the spec exactly
 - Do NOT use TodoWrite — the blackboard tracks state (see MAM contract)
 
 SESSION EXIT CODES (observed by supervisor — not Bash commands):

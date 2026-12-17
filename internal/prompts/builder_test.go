@@ -199,6 +199,20 @@ func TestBuildBasePrompt(t *testing.T) {
 			},
 		},
 		{
+			name: "architect can make architecture decisions",
+			config: BasePromptConfig{
+				Role:   "architect",
+				TaskID: "task-arch",
+			},
+			wantContains: []string{
+				"Do NOT skip worktrees",
+				"Do NOT use TodoWrite",
+			},
+			wantNotContain: []string{
+				"Do NOT make architecture decisions",
+			},
+		},
+		{
 			name: "orchestrator role formatting",
 			config: BasePromptConfig{
 				Role:        "orchestrator",

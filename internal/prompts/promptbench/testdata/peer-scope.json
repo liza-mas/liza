@@ -5,8 +5,8 @@
     {
       "role": "architect",
       "variant": "architecture-main-pair",
-      "before_bytes": 297921,
-      "after_bytes": 293145,
+      "before_bytes": 297858,
+      "after_bytes": 293082,
       "delta_bytes": -4776,
       "reference_before_bytes": 284464,
       "reference_after_bytes": 279688
@@ -23,8 +23,8 @@
     {
       "role": "architect",
       "variant": "architecture-pair",
-      "before_bytes": 294709,
-      "after_bytes": 289933,
+      "before_bytes": 294646,
+      "after_bytes": 289870,
       "delta_bytes": -4776,
       "reference_before_bytes": 284464,
       "reference_after_bytes": 279688
