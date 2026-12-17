@@ -175,6 +175,10 @@ Runtime coupling:
   overlapping project. The command uses a common working directory and
   supplies each project path to the indexer. Freshness checks and fallback
   indexing use the grouped source roots.
+- FR-002-3a2: Python projects with nested index roots keep their own indexer
+  invocations. When the installed `scip-search` advertises
+  `--prefer-nested-roots`, the generated hook uses it to give an overlapping
+  document to the deepest successful input that emits it.
 - FR-002-3b: Repeated `--scip-search <language>` flags may restrict which
   languages pairing init considers, but they must not be treated as sufficient
   root/cwd selection for monorepos.

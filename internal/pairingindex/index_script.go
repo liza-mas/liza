@@ -203,6 +203,12 @@ fi
 	var commands strings.Builder
 	fmt.Fprintf(&commands, "\t\t%s() {\n", aggregateFunc)
 	fmt.Fprintf(&commands, "\t\t\tset -- scip-search aggregate-index --project-root %s\n", shellWord(plan.ProjectRoot))
+	if plan.Language == scipsearch.LanguagePython && hasNestedIndexRoots(plan.IndexPlans) {
+		fmt.Fprintf(&commands, `			if scip-search --help%s | grep -Fq -- --prefer-nested-roots%s; then
+				set -- "$@" --prefer-nested-roots
+			fi
+`, closeLockFD, closeLockFD)
+	}
 	fmt.Fprintf(&commands, "\t\t\t%s=0\n", indexedVar)
 	for i, indexPlan := range plan.IndexPlans {
 		outputExpr := fmt.Sprintf("\"$%s/%s-%d.scip\"", tmpVar, plan.Language, i)
@@ -233,6 +239,17 @@ fi
 	cd %s
 %sfi
 `, freshness.String(), commandChecks.String(), needsVar, missingVar, tmpVar, shellIdentifier(string(plan.Language)), tmpVar, shellQuote(plan.ProjectRoot), commands.String())
+}
+
+func hasNestedIndexRoots(plans []scipsearch.RuntimeCommandPlan) bool {
+	for _, ancestor := range plans {
+		for _, descendant := range plans {
+			if ancestor.Root != descendant.Root && (ancestor.Root == "." || strings.HasPrefix(descendant.Root, ancestor.Root+"/")) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // typeScriptFallbackCommand indexes a TypeScript root whose own tsconfig

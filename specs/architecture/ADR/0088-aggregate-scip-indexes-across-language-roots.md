@@ -24,6 +24,12 @@ each project's configuration and lets the aggregator merge repeated documents
 within that input. Freshness checks and fallback indexing use the source roots
 of the group.
 
+Python projects keep separate indexer invocations so each uses its own project
+configuration. If the planned input roots are nested and the aggregator
+advertises `--prefer-nested-roots`, the hook enables it. The deepest input
+that emits an overlapping document supplies its index data. A file emitted
+only by an ancestor remains searchable when a nested input omits it or fails.
+
 ## Consequences
 
 - Multi-root repositories receive repository navigation support instead of
