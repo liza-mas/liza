@@ -202,10 +202,11 @@ type Config struct {
 	// TerminalTaskArchival is on for runs initialized since ADR-0215; operator
 	// maintenance enables it for older runs once every process understands the
 	// cold terminal-record format (ADR-0183).
-	TerminalTaskArchival            bool `yaml:"terminal_task_archival,omitempty" json:"terminal_task_archival,omitempty"`
-	MaxCoderIterations              int  `yaml:"max_coder_iterations"`
-	MaxReviewCycles                 int  `yaml:"max_review_cycles"`
-	MaxGlobalIntegrationGenerations int  `yaml:"max_global_integration_generations"`
+	TerminalTaskArchival            bool              `yaml:"terminal_task_archival,omitempty" json:"terminal_task_archival,omitempty"`
+	MaxCoderIterations              int               `yaml:"max_coder_iterations"`
+	MaxReviewCycles                 int               `yaml:"max_review_cycles"`
+	MaxGlobalIntegrationGenerations int               `yaml:"max_global_integration_generations"`
+	DeepReview                      *DeepReviewConfig `yaml:"deep_review,omitempty" json:"deep_review,omitempty"`
 	// HighChurnRejectionThreshold is the per-project durable rejection count
 	// that gates a task on a classified RCA. Non-positive means the default.
 	HighChurnRejectionThreshold int `yaml:"high_churn_rejection_threshold,omitempty"`

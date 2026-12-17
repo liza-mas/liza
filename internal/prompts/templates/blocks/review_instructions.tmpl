@@ -2,7 +2,7 @@
 {{- with .IntegrationRepairAssessment }}
 
 OPTIONAL INTEGRATION IMPACT ASSESSMENT:
-Check accepted findings at report {{.Baseline.ReportCommit}} (source {{.Baseline.SourceCommit}}), all changes through the integration parent {{.ParentCommit}}, and the submitted candidate {{.ReviewCommit}}.
+Check accepted findings at report {{if .DeepReview}}{{.DeepReview.ReportCommit}} (source {{.DeepReview.SourceCommit}}){{else}}{{.Baseline.ReportCommit}} (source {{.Baseline.SourceCommit}}){{end}}, all changes through the integration parent {{.ParentCommit}}, and the submitted candidate {{.ReviewCommit}}.
 {{- range .PriorRepairs }}
 - Earlier repair {{.ReviewedTaskID}} at {{.ReviewedCommit}}, merged as {{.MergeCommit}}, approved by {{.Approver}}. Closure: {{.AcceptanceCriteria}}. Validation: {{range .Validation}}{{.}}; {{end}}
 {{- end }}

@@ -76,6 +76,10 @@ type scalarCarriers struct {
 // elision and presentation selection, then rendering and legacy filtering.
 func buildReferenceContextWithRepository(repo referenceContextRepository, task *models.Task, state *models.State, config SupervisorConfig, roleType string, decompositionRoot bool) (string, []prompts.LegacyArtifactReference, error) {
 	head := &referenceHead{repo: repo, branch: state.Config.IntegrationBranch}
+	deepReview := task.IntegrationAnalysis != nil && task.IntegrationAnalysis.Phase == models.IntegrationAnalysisPhaseDeep
+	if deepReview {
+		head.value = task.IntegrationAnalysis.SourceCommit
+	}
 	proofs := allocationProofPolicy(repo, task)
 
 	scalar, err := collectScalarCarriers(repo, head, task, proofs)
@@ -88,7 +92,7 @@ func buildReferenceContextWithRepository(repo referenceContextRepository, task *
 		return "", nil, err
 	}
 	observations = append(observations, parents...)
-	if roleType == string(roles.RoleTypeReviewer) {
+	if roleType == string(roles.RoleTypeReviewer) && !deepReview {
 		reviewed, err := collectReviewCarriers(repo, head, task, config, proofs)
 		if err != nil {
 			return "", nil, err

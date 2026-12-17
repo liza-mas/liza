@@ -10,6 +10,7 @@ import (
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/providersignal"
+	"github.com/liza-mas/liza/internal/usage"
 )
 
 // sessionLaunch records what the launch gate observed for one provider session.
@@ -22,6 +23,7 @@ type sessionLaunch struct {
 	// providerAnswered is what the backend's own result showed, before the
 	// supervisor's classification maps it to a policy exit code (#114).
 	providerAnswered bool
+	deepTurnID       string
 }
 
 // gate wraps the checked launch gate: it marks the start attempt no later than
@@ -30,6 +32,13 @@ type sessionLaunch struct {
 func (l *sessionLaunch) gate(config SupervisorConfig, taskID string, checked LLMAgentLaunchGate) LLMAgentLaunchGate {
 	return func(ctx context.Context, start func() error) error {
 		err := checked.launch(ctx, func() error {
+			if isDeepReviewRole(config.Role) {
+				turnID := newSupervisorRunID()
+				if err := ops.BeginDeepReviewTurn(db.For(config.StatePath), config.Authority, taskID, turnID, config.ExecutionTimeout); err != nil {
+					return err
+				}
+				l.deepTurnID = turnID
+			}
 			l.startAttempted = true
 			config.sessionActivity.start(taskID)
 			if err := start(); err != nil {
@@ -57,6 +66,12 @@ func (l *sessionLaunch) settle(runErr error) error {
 	if errors.Is(l.launchErr, errLaunchQuotaBlocked) {
 		return l.launchErr
 	}
+	if errors.Is(l.launchErr, ops.ErrDeepReviewBudget) {
+		return l.launchErr
+	}
+	if errors.Is(l.launchErr, ops.ErrDeepReviewTurnPending) {
+		return fmt.Errorf("%w: %v", errLaunchContended, l.launchErr)
+	}
 	if filelock.IsLockErrorType(l.launchErr, filelock.LockErrorTimeout) {
 		runErr = l.launchErr
 	}
@@ -80,9 +95,17 @@ type agentSession struct {
 
 // executeAgent executes the CLI with timeout.
 func executeAgent(ctx context.Context, config SupervisorConfig, prompt string, additionalDirs []string, taskID string, runtimeConfig models.Config) (exitCode int, output string, runErr error) {
+	if config.Interactive && isDeepReviewRole(config.Role) {
+		return 0, "", fmt.Errorf("deep review requires a supervised execution deadline")
+	}
 	defer config.sessionActivity.stop()
 	launch := &sessionLaunch{}
 	defer func() {
+		// If the backend did not supply a terminal usage event, retain the
+		// missing usage in authoritative state. A prior settlement is a no-op.
+		if launch.deepTurnID != "" {
+			settleDeepReviewTurn(config, launch.deepTurnID, usage.Record{})
+		}
 		runErr = launch.settle(runErr)
 		if launch.startAttempted {
 			settleQuotaProbe(config, launch.providerAnswered, output)
@@ -147,7 +170,22 @@ func (s *agentSession) eventSink() LLMAgentEventSink {
 		SessionID:       s.taskID,
 		TaskID:          s.taskID,
 		SupervisorRunID: supervisorRunID(),
+		Settle: func(record usage.Record) {
+			if s.launch.deepTurnID != "" {
+				settleDeepReviewTurn(s.config, s.launch.deepTurnID, record)
+			}
+		},
 	})
+}
+
+func isDeepReviewRole(role string) bool {
+	return role == "deep-review-analyst" || role == "deep-review-reviewer"
+}
+
+func settleDeepReviewTurn(config SupervisorConfig, turnID string, record usage.Record) {
+	if err := ops.SettleDeepReviewTurn(db.For(config.StatePath), turnID, record); err != nil {
+		GetLogger().Warn("Deep Review usage settlement failed; pending turn retained", "task_id", record.TaskID, "error", err)
+	}
 }
 
 func (s *agentSession) launchGate() LLMAgentLaunchGate {
@@ -289,6 +327,11 @@ func (s *agentSession) classify(run sessionRun) (int, string, error) {
 	// Check if execution timed out, or its context was cancelled even though
 	// Execute returned successfully.
 	if errors.Is(run.err, context.DeadlineExceeded) || executionTimedOut(run.execCtx) {
+		if isDeepReviewRole(s.config.Role) {
+			reason := "Deep Review execution deadline reached; review evidence and worktree were preserved."
+			err := blockTaskFromSupervisor(db.For(s.config.StatePath), s.config.ProjectRoot, s.taskID, s.config.Authority, reason)
+			return 0, run.result.Output, err
+		}
 		GetLogger().Error("Agent execution timeout",
 			"agent_id", s.config.AgentID,
 			"timeout", s.config.ExecutionTimeout,

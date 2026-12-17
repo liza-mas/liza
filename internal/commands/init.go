@@ -71,6 +71,7 @@ type InitParams struct {
 	AutoResume                      bool     // --auto-resume: automatically resume at checkpoint and sprint completion
 	NoFollowUp                      bool     // --no-follow-up: suppress top-level pipeline-transitions after the entry subpipeline
 	MaxGlobalIntegrationGenerations int
+	DisableDeepReview               bool
 	MaxInstances                    int      // --max-instances: default live-agent cap per non-orchestrator role
 	MaxAgents                       int      // --max-agents: run-wide live-agent cap, orchestrator included
 	DefaultCLI                      string   // --default-cli: default CLI for agent spawning

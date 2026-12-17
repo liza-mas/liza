@@ -25,6 +25,12 @@ const (
 func (lt *supervisorLifetime) executeTurn(turn *supervisorTurn) (loopFlow, error) {
 	config := lt.config
 	exitCode, output, err := executeAgent(lt.supervisorCtx, config, turn.prompt, nil, turn.effectiveTask, turn.stateBefore.Config)
+	if errors.Is(err, ops.ErrDeepReviewBudget) {
+		if _, pauseErr := ops.Pause(config.ProjectRoot, err.Error(), config.AgentID); pauseErr != nil {
+			return flowExit, errors.Join(err, pauseErr)
+		}
+		return lt.releaseUnstarted(turn, true, false)
+	}
 	if errors.Is(err, errLaunchQuotaBlocked) {
 		// The next loop-top quota check stops the supervisor while the block
 		// or another agent's recovery probe holds.

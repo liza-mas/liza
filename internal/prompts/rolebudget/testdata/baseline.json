@@ -135,6 +135,28 @@
       ]
     },
     {
+      "variant": "deep-review-analyst",
+      "role": "deep-review-analyst",
+      "rendered_bytes": 14314,
+      "base_prompt_bytes": 9134,
+      "mandatory_read_bytes": 36918,
+      "reads": [
+        "skills/code-review/SKILL.md",
+        "skills/shared/references/prevention-record.md"
+      ]
+    },
+    {
+      "variant": "deep-review-reviewer",
+      "role": "deep-review-reviewer",
+      "rendered_bytes": 14553,
+      "base_prompt_bytes": 8863,
+      "mandatory_read_bytes": 36918,
+      "reads": [
+        "skills/code-review/SKILL.md",
+        "skills/shared/references/prevention-record.md"
+      ]
+    },
+    {
       "variant": "epic-plan-reviewer",
       "role": "epic-plan-reviewer",
       "rendered_bytes": 25104,

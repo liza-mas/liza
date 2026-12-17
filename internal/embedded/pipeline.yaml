@@ -408,6 +408,50 @@ pipeline:
         - systemic-thinking
       mandatory-docs: []
 
+    deep-review-analyst:
+      type: doer
+      display-name: "Deep Review Analyst"
+      description: "Challenges the assembled implementation against the original goal"
+      timeouts:
+        execution: 2h
+        poll-interval: 30s
+      allowed-operations:
+        - write-checkpoint
+        - submit-for-review
+        - mark-blocked
+        - set-task-output
+        - record-deep-review
+      context-sections:
+        - assigned-task
+        - worktree-rules
+        - deep-review-context
+        - prior-rejection
+        - submission-phase
+        - skills-affinity
+      skills:
+        - code-review
+      mandatory-docs: []
+
+    deep-review-reviewer:
+      type: reviewer
+      display-name: "Deep Review Reviewer"
+      description: "Independently assesses the source before reconciling the submitted report"
+      timeouts:
+        execution: 2h
+        poll-interval: 30s
+      allowed-operations:
+        - record-deep-review
+        - submit-verdict
+      context-sections:
+        - worktree-rules
+        - deep-review-context
+        - resolved-reference-context
+        - verdict-submission
+        - skills-affinity
+      skills:
+        - code-review
+      mandatory-docs: []
+
   role-pairs:
     epic-planning-main-pair:
       doer: epic-planner
@@ -556,6 +600,19 @@ pipeline:
         rejected: INTEGRATION_ANALYSIS_REJECTED
         clean: INTEGRATION_ANALYSIS_CLEAN
 
+    deep-review-pair:
+      doer: deep-review-analyst
+      reviewer: deep-review-reviewer
+      task-slug: dr
+      states:
+        initial: DRAFT_DEEP_REVIEW
+        executing: ANALYZING_DEEP_REVIEW
+        submitted: DEEP_REVIEW_TO_REVIEW
+        reviewing: REVIEWING_DEEP_REVIEW
+        approved: DEEP_REVIEW_APPROVED
+        rejected: DEEP_REVIEW_REJECTED
+        clean: DEEP_REVIEW_CLEAN
+
   sub-pipelines:
     epic-spec-subpipeline:
       steps:
@@ -612,6 +669,7 @@ pipeline:
       steps:
         - slice-integration-pair
         - integration-pair
+        - deep-review-pair
         - coding-pair
       transitions:
         - name: slice-integration-to-fix
@@ -623,6 +681,12 @@ pipeline:
         - name: integration-to-fix
           task-slug: fix
           from: integration-pair.approved
+          to: coding-pair.initial
+          trigger: auto
+          cardinality: per-subtask
+        - name: deep-review-to-fix
+          task-slug: fix
+          from: deep-review-pair.approved
           to: coding-pair.initial
           trigger: auto
           cardinality: per-subtask

@@ -237,6 +237,8 @@ func projectIntegrationProgressDecision(
 	if decision.CleanClosure != nil {
 		lifecycle.Closure = decision.CleanClosure
 		changed = true
+	} else if decision.GlobalClosureReady && decision.Blocked != nil {
+		result.Reason = decision.Blocked
 	} else if lifecycle != nil {
 		closureChanged := projectNonCleanIntegrationClosure(lifecycle, decision, result)
 		changed = changed || closureChanged
@@ -251,6 +253,9 @@ func requestedIntegrationAnalyses(decision models.IntegrationProgressDecision) [
 	requests := slices.Clone(decision.SliceRequests)
 	if decision.GlobalRequest != nil {
 		requests = append(requests, *decision.GlobalRequest)
+	}
+	if decision.DeepReviewRequest != nil {
+		requests = append(requests, *decision.DeepReviewRequest)
 	}
 	sort.Slice(requests, func(i, j int) bool { return requests[i].Key < requests[j].Key })
 	return requests
@@ -440,12 +445,24 @@ func buildIntegrationAnalysisProjection(
 	case models.IntegrationAnalysisPhaseGlobal:
 		metadata := &models.IntegrationAnalysisMetadata{
 			Key: request.Key, Phase: request.Phase, Generation: request.Generation, SourceCommit: request.SourceCommit,
+			DeepReviewRecheck: request.DeepReviewRecheck,
 		}
 		parents, err := globalAnalysisParents(state, decision, request.Generation)
 		if err != nil {
 			return nil, analysisRefs{}, nil, err
 		}
 		return metadata, analysisRefs{spec: paths.NormalizeSpecRef(state.Goal.SpecRef)}, parents, nil
+	case models.IntegrationAnalysisPhaseDeep:
+		lifecycle := state.Goal.Integration
+		latestGlobal := lifecycle.GlobalGenerations[len(lifecycle.GlobalGenerations)-1]
+		parents := []string{latestGlobal.AnalysisTaskID}
+		if previous := latestDeepReview(lifecycle); previous != nil {
+			parents = append(parents, previous.AnalysisTaskID)
+		}
+		metadata := &models.IntegrationAnalysisMetadata{
+			Key: request.Key, Phase: request.Phase, Generation: request.Generation, SourceCommit: request.SourceCommit,
+		}
+		return metadata, analysisRefs{spec: paths.NormalizeSpecRef(state.Goal.SpecRef)}, uniqueSortedStrings(parents), nil
 	default:
 		return nil, analysisRefs{}, nil, fmt.Errorf("unsupported integration analysis phase %q", request.Phase)
 	}
@@ -607,12 +624,17 @@ func analysisRolePair(phase models.IntegrationAnalysisPhase) (string, error) {
 		return sliceIntegrationRolePair, nil
 	case models.IntegrationAnalysisPhaseGlobal:
 		return globalIntegrationRolePair, nil
+	case models.IntegrationAnalysisPhaseDeep:
+		return deepReviewRolePair, nil
 	default:
 		return "", fmt.Errorf("unsupported integration analysis phase %q", phase)
 	}
 }
 
 func analysisDescription(request models.IntegrationAnalysisRequest) string {
+	if request.Phase == models.IntegrationAnalysisPhaseDeep {
+		return fmt.Sprintf("Deep Review of the assembled goal, generation %d.", request.Generation)
+	}
 	if request.Phase == models.IntegrationAnalysisPhaseSlice {
 		return fmt.Sprintf("Analyze integration composition for plan %s.", request.OriginatingPlanTaskID)
 	}
@@ -620,6 +642,9 @@ func analysisDescription(request models.IntegrationAnalysisRequest) string {
 }
 
 func analysisDoneWhen(request models.IntegrationAnalysisRequest) string {
+	if request.Phase == models.IntegrationAnalysisPhaseDeep {
+		return "The independent assessment and reconciled report verdict are recorded at the pinned source."
+	}
 	if request.Phase == models.IntegrationAnalysisPhaseSlice {
 		return "The slice analysis is reviewed and its immutable verdict is recorded."
 	}
@@ -627,6 +652,9 @@ func analysisDoneWhen(request models.IntegrationAnalysisRequest) string {
 }
 
 func analysisScope(request models.IntegrationAnalysisRequest) string {
+	if request.Phase == models.IntegrationAnalysisPhaseDeep {
+		return "The assembled goal, its reviewed changes, and their effects through unchanged consumers."
+	}
 	if request.Phase == models.IntegrationAnalysisPhaseSlice {
 		return fmt.Sprintf("Frozen integration slice for plan %s.", request.OriginatingPlanTaskID)
 	}

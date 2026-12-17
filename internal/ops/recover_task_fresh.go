@@ -39,8 +39,12 @@ func recoverTaskFreshReset(bb *db.Blackboard, gitWrapper *git.Git, taskID, reaso
 		if err := ValidateLifecyclePreparation(task, invocation.request); err != nil {
 			return err
 		}
-		if _, err := gitWrapper.GetCommitSHA(state.Config.IntegrationBranch); err != nil {
-			return fmt.Errorf("fresh reset preflight failed for integration branch %s: %w", state.Config.IntegrationBranch, err)
+		baseRef := taskWorktreeBaseRef(task, state.Config.IntegrationBranch)
+		if _, err := gitWrapper.GetCommitSHA(baseRef); err != nil {
+			if isDeepReviewTask(task) {
+				return fmt.Errorf("fresh reset preflight failed for pinned Deep Review source %s: %w", baseRef, err)
+			}
+			return fmt.Errorf("fresh reset preflight failed for integration branch %s: %w", baseRef, err)
 		}
 
 		if err := recoverTaskCleanupGitArtifacts(gitWrapper, taskID, artifact, result); err != nil {
@@ -49,7 +53,7 @@ func recoverTaskFreshReset(bb *db.Blackboard, gitWrapper *git.Git, taskID, reaso
 		if testRecoverTaskHooks != nil && testRecoverTaskHooks.beforeFreshCreate != nil {
 			testRecoverTaskHooks.beforeFreshCreate()
 		}
-		createdBaseCommit, err := gitWrapper.CreateWorktree(taskID, state.Config.IntegrationBranch)
+		createdBaseCommit, err := gitWrapper.CreateWorktree(taskID, baseRef)
 		if err != nil {
 			freshCreateErr = err
 			recoverTaskMarkFreshCreationFailure(state, task, snapshot, outcome, reason, now, err, result)

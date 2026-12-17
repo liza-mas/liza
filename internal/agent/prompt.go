@@ -231,6 +231,11 @@ func buildTaskRoleContextData(task *models.Task, state *models.State, config Sup
 			return nil, err
 		}
 	}
+	if isDeepReviewRole(config.Role) {
+		if err := populateDeepReviewContext(task, state, config.ProjectRoot, data); err != nil {
+			return nil, err
+		}
+	}
 
 	populateDeclarativeFields(data, config.Role, resolver)
 	if config.Role == roles.Architect {

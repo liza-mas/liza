@@ -388,8 +388,17 @@ func (a *verdictAttempt) run(completionLinearized bool) (*VerdictResult, error) 
 	if err := a.checkReviewedCommit(task); err != nil {
 		return nil, err
 	}
-	if !completionLinearized && a.isCleanIntegrationApproval(task) {
+	deepApproval := isDeepReviewTask(task) && a.verdict == submittedVerdictApproved
+	if !completionLinearized && (a.isCleanIntegrationApproval(task) || deepApproval) {
 		return a.runLinearized()
+	}
+	if err := validateDeepReviewVerdict(state, task, a.agentID, deepApproval); err != nil {
+		return nil, err
+	}
+	if deepApproval {
+		if err := preserveDeepReviewReport(a.projectRoot, task); err != nil {
+			return nil, err
+		}
 	}
 	a.now = time.Now().UTC()
 	if err := a.prepareCleanSourceVerification(task); err != nil {

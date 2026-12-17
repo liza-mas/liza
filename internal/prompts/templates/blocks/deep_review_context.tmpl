@@ -1,0 +1,42 @@
+{{- define "deep-review-context" -}}
+DEEP REVIEW, GENERATION {{.IntegrationGeneration}}
+Task {{.TaskID}}, pinned source {{.IntegrationSourceCommit}}, worktree {{.Worktree}}.
+Read the original goal {{.SpecRef}} and its governing specifications and decisions at that source. Read candidate files from the pinned source. Run checks against the source tree, with scratch files outside the shared task worktree.
+{{- if eq .RoleType "doer"}}
+Before creating the report, record your intent, validation plan and report path with {{binaryName}} write-checkpoint {{.TaskID}}.
+{{- end}}
+Apply the {{.RequireSkill "code-review"}} skill in Deep mode at system scope, within the generation scope below.
+
+{{- if .IntegrationPreviousSourceCommit}}
+Use the accepted reports below to reconcile prior findings against their closure conditions. Verify the root causes, all intervening changes, interactions among repairs, and their effects through unchanged consumers. Reuse unaffected evidence. Expand discovery only for a concrete risk and record why.
+{{- range .DeepPriorReviews}}
+- Generation {{.Generation}}, source {{.SourceCommit}}, report {{.ReportCommit}}, verdict {{.Verdict}}.
+{{- end}}
+Compare {{.IntegrationPreviousSourceCommit}}..{{.IntegrationSourceCommit}} and inspect the actual intervening merges.
+{{- else}}
+Challenge the assumptions behind the decomposition and the implementation and test evidence, including paths consumers use without any edits of their own. Review the complete goal-owned changes even when there are no shared paths.
+{{- range .IntegrationPlanSurfaces}}
+- Plan {{.PlanTaskID}}
+{{- range .Tasks}}
+  - {{.ID}} {{.BaseCommit}}..{{.ReviewCommit}}
+{{- end}}
+{{- end}}
+{{- range .IntegrationPriorRepairs}}
+- Reviewed repair {{.ID}} {{.BaseCommit}}..{{.ReviewCommit}}
+{{- end}}
+{{- end}}
+
+Record every confirmed goal-induced P0–P2 with evidence, goal causation, affected consumers and a falsifiable closure condition. A blocker discovered late or in unchanged code still counts. Report unrelated and lower-priority observations for follow-up, and escalate critical issues immediately.
+Use {{binaryName}} record-deep-review {{.TaskID}} --source {{.IntegrationSourceCommit}} --input <scratch-json> with a separate "observations" list. Give each observation an "id", "description", "recommendation" and "severity" (critical, high, medium or low). Critical observations wake the orchestrator immediately.
+{{- if eq .RoleType "reviewer"}}
+
+1. Assess the pinned source independently before opening the current report, proposed repairs, task output, current rejection notes or committed analyst changes. When resuming with your own existing assessment, start from that evidence.
+2. Record your independent assessment with {{binaryName}} record-deep-review {{.TaskID}} --source {{.IntegrationSourceCommit}} --input <scratch-json>. Include "evidence" and any "findings" with stable lowercase hyphenated "id", "priority" (P0–P2) and "evidence". An empty findings list plus a positive coverage summary is an explicit clean assessment.
+3. Then inspect and reconcile the submission at {{.ReviewCommit}}. Check both assessments (including any left by replaced reviewers), evidence, omissions, interactions, scope and closure conditions. Reject unsupported or missing findings or repairs.
+4. Before approval record reconciliation with the same command plus --report {{.ReviewCommit}}. Include "evidence" and an optional "withdrawals" object keyed by disputed finding ID with supporting evidence for each withdrawal. A confirmed blocker must have an approved repair output citing its exact report finding anchor.
+5. Submit the binding verdict on {{.ReviewCommit}} and exit the turn.
+{{- else}}
+
+Commit the report to specs/deep-review/{{.TaskID}}.md on the pinned source. Identify each finding by a stable lowercase hyphenated heading. For each confirmed blocker, use set-task-output to declare a normal coding repair whose spec reference anchors that finding in the report. An explicit clean report declares no repair outputs. Submit that report commit and exit the turn.
+{{- end}}
+{{- end}}

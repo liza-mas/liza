@@ -45,6 +45,7 @@ Flags:
 --copilot activate the global GitHub Copilot CLI contract from ~/.liza/CORE.md
 --copy-worktree-env-files copy ignored root env files into worktrees before setup commands
 --cursor create the repo AGENTS.md contract and dependent Claude/Codex project setup
+--deep-review require independent Deep Review before completing an implementation goal (default true)
 --default-cli string default CLI for agent spawning (built-in and catalog-backed providers; see 'liza providers list')
 --default-doer-cli string default CLI for doer and orchestrator agent spawning (built-in and catalog-backed providers; see 'liza providers list')
 --default-reviewer-cli string default CLI for reviewer agent spawning (built-in and catalog-backed providers; see 'liza providers list')

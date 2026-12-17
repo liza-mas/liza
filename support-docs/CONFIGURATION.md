@@ -587,6 +587,38 @@ current integration HEAD still lacks clean evidence after that many global
 generations, integration is blocked with a generation-exhausted result rather
 than reported as complete.
 
+#### Deep Review
+
+New implementation goals record `deep_review.enabled: true` at initialization. Pass
+`§BRAND_BINARY_NAME§ init --deep-review=false` to opt out. Existing goals with no
+recorded setting continue on their frozen workflow. Enabling the stage on an
+existing goal requires a frozen pipeline with the Deep Review pair and repair
+transition. Goals without implementation work do not run the stage.
+Disabling Deep Review skips new generations. An accepted report's outstanding
+repairs still govern completion, including after opt-out. Raise an exhausted
+repair limit to admit the recorded repairs.
+
+The `config.deep_review` mapping in state accepts these settings:
+
+| Key | Default | Effect |
+|---|---:|---|
+| `enabled` | `true` for newly initialized goals | Require independent evidence for the live integration commit. |
+| `generation_limit` | 4 | Maximum accepted Deep Review generations, including stale reports. |
+| `repair_round_limit` | 2 | Maximum Deep Review repair rounds automatically admitted. |
+| `integration_recheck_limit` | 3 | Separate total allowance for global generations in Deep Review repair loops. An audited skip is free. |
+| `token_limit` | 0 | Maximum processed tokens across both agents, retries and generations. Zero disables the limit. |
+
+Set `deep-review-analyst` and `deep-review-reviewer` separately in
+`models.yaml` using [per-role models](#per-role-models). Both execution deadlines
+default to two hours in the frozen pipeline. A token limit checks the cumulative
+fresh input, cached input and output tokens. It does not charge reasoning or
+cache-detail subsets twice. A turn in progress can exceed the remaining amount.
+An unknown turn or exhausted active limit holds automatic progress, including
+goal completion after a clean verdict. Available reported
+prices are accumulated separately from usage, with unpriced turns counted.
+
+#### Await poll interval
+
 `await_poll_interval` is read once at each await invocation, including each new
 foreground slice. An absent or zero stored value uses 10 seconds; `config get`
 reports the stored value, not the effective default. Negative values and values

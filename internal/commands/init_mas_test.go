@@ -77,6 +77,7 @@ func TestMASInitStateInputsKeepFormerSources(t *testing.T) {
 		AutoResume:                      true,
 		NoFollowUp:                      true,
 		MaxGlobalIntegrationGenerations: 4,
+		DeepReview:                      &models.DeepReviewConfig{Enabled: true},
 		MaxInstances:                    2,
 		ScipSearch:                      m.scipSearchConfig.LanguageNames(),
 		PostWorktreeCmd:                 "npm ci",
@@ -85,6 +86,11 @@ func TestMASInitStateInputsKeepFormerSources(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("init inputs changed:\n got %+v\nwant %+v", got, want)
+	}
+
+	m.params.DisableDeepReview = true
+	if config := m.initialStateInputs(timestamp).DeepReview; config == nil || config.Enabled {
+		t.Fatal("disabling Deep Review must persist an explicit opt-out")
 	}
 
 	t.Setenv(models.EnvEnableCopyWorktreeEnvFiles, "1")

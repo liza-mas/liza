@@ -214,6 +214,10 @@ func (a *verdictAttempt) revalidate(state *models.State, task *models.Task) erro
 		a.recordFailure = false
 		return WrapLifecycleError(payloadschema.SubmitVerdictOperation, task, &PreconditionError{Reason: "review assignment changed"}, models.LifecycleStaleCaller, LifecycleSafeActionStop, LifecycleEffectsNone)
 	}
+	if err := validateDeepReviewVerdict(state, task, a.agentID, a.verdict == submittedVerdictApproved); err != nil {
+		a.recordFailure = false
+		return err
+	}
 	return nil
 }
 

@@ -73,6 +73,11 @@ func appendIntegrationVerdictEvidence(state *models.State, task *models.Task, ve
 				SourceCommit: metadata.SourceCommit,
 			}
 		}
+	case models.IntegrationAnalysisPhaseDeep:
+		state.Goal.Integration.DeepReviews = append(state.Goal.Integration.DeepReviews, models.IntegrationGlobalGeneration{
+			Generation: metadata.Generation, AnalysisTaskID: task.ID, AnalysisKey: metadata.Key,
+			Verdict: verdict, SourceCommit: metadata.SourceCommit, ReportCommit: *task.ReviewCommit,
+		})
 	default:
 		return fmt.Errorf("task %s has invalid integration analysis phase %q", task.ID, metadata.Phase)
 	}
@@ -159,6 +164,9 @@ func snapshotIntegrationLifecycleState(state *models.State) *models.State {
 		}
 	}
 	lifecycleCopy.GlobalGenerations = slices.Clone(lifecycle.GlobalGenerations)
+	lifecycleCopy.DeepReviews = slices.Clone(lifecycle.DeepReviews)
+	lifecycleCopy.DeepAssessments = slices.Clone(lifecycle.DeepAssessments)
+	lifecycleCopy.DeepReconciliations = slices.Clone(lifecycle.DeepReconciliations)
 	lifecycleCopy.MutationReceipts = slices.Clone(lifecycle.MutationReceipts)
 	lifecycleCopy.RepairAssessments = slices.Clone(lifecycle.RepairAssessments)
 	lifecycleCopy.SkipDecisions = slices.Clone(lifecycle.SkipDecisions)

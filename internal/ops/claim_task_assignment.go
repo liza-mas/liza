@@ -60,7 +60,7 @@ func (a *claimAssignment) verifyPreservedBoundary() error {
 	var currentIntegrationCommit string
 	if lockErr := withIntegrationMutationLock(op.projectRoot, "verify preserved claim integration "+op.taskID, func() error {
 		var resolveErr error
-		currentIntegrationCommit, resolveErr = op.git.GetCommitSHA(op.config.integrationBranch)
+		currentIntegrationCommit, resolveErr = op.git.GetCommitSHA(op.ctx.integrationBranch)
 		return resolveErr
 	}); lockErr != nil {
 		return fmt.Errorf("verify preserved claim integration ref: %w", lockErr)

@@ -101,6 +101,14 @@ FIRST ACTIONS:
 {{- else}}
 1. Complete the CORE init sequence before anything else.
 {{- end}}
+{{- if eq .Role "deep-review-reviewer"}}
+2. Read the goal and pinned source identified in DEEP REVIEW below. Avoid task records, work listings, blackboard state, and the current submission until your independent assessment is recorded. Those surfaces can reveal the proposed repairs.
+{{- if .HasMandatoryDocs}}
+3. Read the listed MANDATORY DOCUMENTS, then execute the Deep Review protocol below.
+{{- else}}
+3. Execute the Deep Review protocol below.
+{{- end}}
+{{- else}}
 {{- if .TaskID}}
 2. Query your assigned task: {{binaryName}} get {{.TaskID}} --json
 {{- else}}
@@ -120,6 +128,7 @@ FIRST ACTIONS:
 5. Execute your role's protocol
 {{- else}}
 4. Execute your role's protocol
+{{- end}}
 {{- end}}
 
 {{- if .ScipSearchIndexes }}

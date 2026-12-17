@@ -237,7 +237,21 @@ func (e *integrationProgressEvaluator) evaluate(
 		return decision, nil
 	}
 
-	return e.evaluateGlobal(decision, lifecycle, integrationHEAD)
+	if reason, err := e.deepRepairsPending(lifecycle); err != nil {
+		return decision, err
+	} else if reason != nil {
+		if reason.Code == "deep_review_repairs_held" {
+			decision.Blocked = reason
+		} else {
+			decision.Waiting = reason
+		}
+		return decision, nil
+	}
+	decision, err = e.evaluateGlobal(decision, lifecycle, integrationHEAD)
+	if err != nil || !decision.IntegrationComplete || !e.deepReviewEnabled() {
+		return decision, err
+	}
+	return e.evaluateDeepReview(decision, lifecycle, capability.DeepReviewAvailable, integrationHEAD), nil
 }
 
 // contributingSet returns the integration cohort once planning has settled,

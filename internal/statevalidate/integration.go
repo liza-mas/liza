@@ -10,6 +10,10 @@ import (
 )
 
 func validateIntegrationLifecycle(v *violations, state *models.State) {
+	if config := state.Config.DeepReview; config != nil &&
+		(config.GenerationLimit < 0 || config.RepairRoundLimit < 0 || config.IntegrationRecheckLimit < 0 || config.TokenLimit < 0) {
+		v.add(fmt.Errorf("deep review limits must be nonnegative"))
+	}
 	tasksByID := make(map[string]*models.Task, len(state.Tasks))
 	analysisKeys := make(map[string]string)
 	for i := range state.Tasks {
@@ -38,6 +42,16 @@ func validateIntegrationLifecycle(v *violations, state *models.State) {
 	frozenRoots := validateContributingSet(v, lifecycle.ContributingSet)
 	validateIntegrationCoverage(v, lifecycle.Coverage, frozenRoots, tasksByID)
 	validateGlobalGenerations(v, lifecycle.GlobalGenerations, tasksByID, lifecycle.FirstGlobalGeneration())
+	for i, review := range lifecycle.DeepReviews {
+		validateAnalysisGeneration(v, review, i+1, tasksByID, models.IntegrationAnalysisPhaseDeep)
+	}
+	for _, assessment := range lifecycle.DeepAssessments {
+		task := tasksByID[assessment.TaskID]
+		if task == nil || task.IntegrationAnalysis == nil || task.IntegrationAnalysis.Phase != models.IntegrationAnalysisPhaseDeep ||
+			task.IntegrationAnalysis.SourceCommit != assessment.SourceCommit || assessment.Reviewer == "" || strings.TrimSpace(assessment.Evidence) == "" {
+			v.add(fmt.Errorf("deep review assessment for task %s lacks its source or reviewer evidence", assessment.TaskID))
+		}
+	}
 	validateMutationReceipts(v, lifecycle.MutationReceipts)
 	validateIntegrationSkipEvidence(v, lifecycle)
 	validateIntegrationClosure(v, lifecycle)
@@ -69,7 +83,7 @@ func validateIntegrationAnalysisMetadata(v *violations, task *models.Task) {
 		if len(metadata.RootTaskIDs) == 0 {
 			v.add(fmt.Errorf("task %s slice analysis roots are empty", task.ID))
 		}
-	case models.IntegrationAnalysisPhaseGlobal:
+	case models.IntegrationAnalysisPhaseGlobal, models.IntegrationAnalysisPhaseDeep:
 		if metadata.Generation <= 0 {
 			v.add(fmt.Errorf("task %s global analysis generation must be positive", task.ID))
 		}
@@ -317,6 +331,10 @@ func validateGlobalGenerations(v *violations, generations []models.IntegrationGl
 }
 
 func validateGlobalGeneration(v *violations, generation models.IntegrationGlobalGeneration, expected int, tasksByID map[string]*models.Task) {
+	validateAnalysisGeneration(v, generation, expected, tasksByID, models.IntegrationAnalysisPhaseGlobal)
+}
+
+func validateAnalysisGeneration(v *violations, generation models.IntegrationGlobalGeneration, expected int, tasksByID map[string]*models.Task, phase models.IntegrationAnalysisPhase) {
 	if generation.Generation != expected {
 		v.add(fmt.Errorf("global generation %d, want %d", generation.Generation, expected))
 	}
@@ -350,7 +368,7 @@ func validateGlobalGeneration(v *violations, generation models.IntegrationGlobal
 		name     string
 		mismatch bool
 	}{
-		{"phase", metadata.Phase != models.IntegrationAnalysisPhaseGlobal},
+		{"phase", metadata.Phase != phase},
 		{"generation", metadata.Generation != generation.Generation},
 		{"key", metadata.Key != generation.AnalysisKey},
 		{"source commit", metadata.SourceCommit != generation.SourceCommit},
@@ -383,9 +401,13 @@ func validateMutationReceipts(v *violations, receipts []models.IntegrationMutati
 
 func validateIntegrationSkipEvidence(v *violations, lifecycle *models.IntegrationLifecycle) {
 	for i, review := range lifecycle.RepairAssessments {
+		hasFindings := review.Baseline.Verdict == models.IntegrationAnalysisVerdictFindings
+		if review.DeepReview != nil {
+			hasFindings = review.DeepReview.Verdict == models.IntegrationAnalysisVerdictFindings && slices.Contains(lifecycle.DeepReviews, *review.DeepReview)
+		}
 		if review.TaskID == "" || review.Reviewer == "" || strings.TrimSpace(review.Evidence) == "" ||
 			!models.IsFullReviewCommit(review.ParentCommit) || !models.IsFullReviewCommit(review.ReviewCommit) ||
-			review.Baseline.Verdict != models.IntegrationAnalysisVerdictFindings ||
+			!hasFindings ||
 			!slices.Contains(lifecycle.GlobalGenerations, review.Baseline) {
 			v.add(fmt.Errorf("integration repair assessment %d lacks a reviewed commit, reviewer, evidence or accepted findings baseline", i+1))
 		}
@@ -505,6 +527,11 @@ func ValidateIntegrationLifecycleTransition(previous, candidate *models.State) e
 		}
 		if !isSlicePrefix(previousLifecycle.GlobalGenerations, candidateLifecycle.GlobalGenerations) {
 			return fmt.Errorf("integration global generations are append-only")
+		}
+		if !isSlicePrefix(previousLifecycle.DeepReviews, candidateLifecycle.DeepReviews) ||
+			!isSlicePrefix(previousLifecycle.DeepAssessments, candidateLifecycle.DeepAssessments) ||
+			!isSlicePrefix(previousLifecycle.DeepReconciliations, candidateLifecycle.DeepReconciliations) {
+			return fmt.Errorf("deep review evidence is append-only")
 		}
 		if !isSlicePrefix(previousLifecycle.MutationReceipts, candidateLifecycle.MutationReceipts) {
 			return fmt.Errorf("integration mutation receipts are append-only")
@@ -682,7 +709,7 @@ func sameAnalysisMetadata(left, right *models.IntegrationAnalysisMetadata) bool 
 }
 
 func isSlicePrefix[T any](previous, candidate []T) bool {
-	return len(candidate) >= len(previous) && reflect.DeepEqual(previous, candidate[:len(previous)])
+	return len(previous) == 0 || (len(candidate) >= len(previous) && reflect.DeepEqual(previous, candidate[:len(previous)]))
 }
 
 // validateDeferredValidationLedgerTransition keeps deferrals and retirements

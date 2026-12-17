@@ -33,6 +33,7 @@ type InitialStateInputs struct {
 	NoFollowUp                      bool
 	CopyWorktreeEnvFiles            bool
 	MaxGlobalIntegrationGenerations int
+	DeepReview                      *models.DeepReviewConfig
 	MaxInstances                    int
 	MaxAgents                       int
 	ScipSearch                      []string
@@ -123,6 +124,7 @@ func composeInitialConfig(in InitialStateInputs) models.Config {
 		MaxCoderIterations:              models.DefaultMaxCoderIterations,
 		MaxReviewCycles:                 models.DefaultMaxReviewCycles,
 		MaxGlobalIntegrationGenerations: models.NormalizeGlobalIntegrationGenerationLimit(in.MaxGlobalIntegrationGenerations),
+		DeepReview:                      in.DeepReview,
 		MaxInstances:                    models.EffectiveMaxInstances(0, in.MaxInstances),
 		MaxAgents:                       models.EffectiveMaxAgents(in.MaxAgents),
 		HeartbeatInterval:               models.DefaultHeartbeatIntervalSec,

@@ -328,6 +328,17 @@ func TestResolvedReferenceContextReviewCandidateMayBeAbsentAtHead(t *testing.T) 
 	if _, err := os.Stat(filepath.Join(repo, "specs", "candidate.md")); !os.IsNotExist(err) {
 		t.Fatalf("candidate unexpectedly exists at integration HEAD: %v", err)
 	}
+
+	state.Tasks[0].IntegrationAnalysis = &models.IntegrationAnalysisMetadata{
+		Phase: models.IntegrationAnalysisPhaseDeep, SourceCommit: base,
+	}
+	deepContext, err := buildResolvedReferenceContext(&state.Tasks[0], state, SupervisorConfig{ProjectRoot: repo}, "reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(deepContext, "Candidate-only decision.") {
+		t.Fatal("Deep Review exposed a carrier from the analyst's submitted commit")
+	}
 }
 
 func TestResolvedReferenceContextReviewCarrierMayReferenceTaskIntroducedPath(t *testing.T) {

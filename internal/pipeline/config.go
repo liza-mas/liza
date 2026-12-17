@@ -36,6 +36,7 @@ type PipelineConfig struct {
 // sliced integration lifecycle.
 type SlicedIntegrationCapability struct {
 	Available                         bool
+	DeepReviewAvailable               bool
 	PreIntegrationDecompositionRoot   string
 	PreIntegrationPlanningTransitions map[string][]TransitionDef
 	PreIntegrationFollowUpTransitions map[string]bool

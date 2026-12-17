@@ -152,6 +152,9 @@ func TestGetField_DiscoversAllTaggedConfigAndSprintFields(t *testing.T) {
 			ModeChangedAt:            &modeChangedAt,
 			ModeChangedBy:            &modeChangedBy,
 			DiagnosticLogging:        true,
+			DeepReview: &models.DeepReviewConfig{
+				Enabled: true, GenerationLimit: 5, RepairRoundLimit: 3, IntegrationRecheckLimit: 4, TokenLimit: 10000,
+			},
 			DeferredValidation: &models.DeferredValidationConfig{
 				BatchEveryMerges: 3, SetupTimeoutSeconds: 600,
 				Rulings: []models.DeferredValidationRuling{{Command: "make e2e", Ruling: "decision D-97", RecordedAt: now}},

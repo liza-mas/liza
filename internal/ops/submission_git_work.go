@@ -309,6 +309,17 @@ func (s *submissionRun) resolveRebaseBase() error {
 		}
 	}
 	s.rebaseBase = rebaseBase
+	if metadata := s.task.IntegrationAnalysis; metadata != nil && metadata.Phase == models.IntegrationAnalysisPhaseDeep {
+		if s.task.BaseCommit == nil || *s.task.BaseCommit != metadata.SourceCommit {
+			return &PreconditionError{Reason: "Deep Review submission was not based on its pinned source"}
+		}
+		ancestor, err := s.git.IsAncestor(metadata.SourceCommit, s.preRebaseCommit)
+		if err != nil || !ancestor || metadata.SourceCommit == s.preRebaseCommit {
+			return &PreconditionError{Reason: "Deep Review requires a report commit descending from its pinned source"}
+		}
+		rebaseBase = metadata.SourceCommit
+		s.rebaseBase = rebaseBase
+	}
 	// Before publication, so correctable carrier content is refused while the
 	// worktree is still unrebased; the rebased range is checked below. The range
 	// starts at the merge-base, as the review boundary does: a worktree the
@@ -507,7 +518,7 @@ func taskRequiresTDD(task *models.Task, resolver models.PipelineResolver) (bool,
 		if err != nil {
 			return false, &PreconditionError{Reason: fmt.Sprintf("task %s has invalid role_pair %q: %v", task.ID, task.RolePair, err)}
 		}
-		return models.TaskTypeForRole(doerRole) == models.TaskTypeCoding, nil
+		return !isDeepReviewTask(task) && models.TaskTypeForRole(doerRole) == models.TaskTypeCoding, nil
 	}
 	return task.EffectiveType() == models.TaskTypeCoding, nil
 }

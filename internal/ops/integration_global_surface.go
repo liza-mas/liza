@@ -46,6 +46,7 @@ type GlobalIntegrationSurface struct {
 	// PreviousGeneration is set when an accepted generation precedes this one;
 	// its source commit bounds the fix-round delta (D-231).
 	PreviousGeneration *GlobalIntegrationPreviousGeneration
+	DeepReviewRecheck  *GlobalIntegrationPreviousGeneration
 }
 
 // GlobalIntegrationPreviousGeneration is the accepted generation immediately
@@ -136,9 +137,43 @@ func BuildGlobalIntegrationSurface(state *models.State, projectRoot string, gene
 		return GlobalIntegrationSurface{}, err
 	}
 	surface.PreviousGeneration = previous
+	if err := evaluator.addDeepReviewRepairSurface(&surface, projectRoot, gitWrapper, generation); err != nil {
+		return GlobalIntegrationSurface{}, err
+	}
 	surface.SeamPaths = sharedAcrossPlans(pathPlans)
 	surface.SeamInterfaces = sharedAcrossPlans(interfacePlans)
 	return surface, nil
+}
+
+func (e *integrationProgressEvaluator) addDeepReviewRepairSurface(surface *GlobalIntegrationSurface, projectRoot string, gitWrapper *gitpkg.Git, generation int) error {
+	task := e.analysisKeys[globalAnalysisKey(generation)]
+	for _, report := range e.state.Goal.Integration.DeepReviews {
+		repairIDs, err := e.mergedRepairLeaves(report.AnalysisKey)
+		if err != nil {
+			return err
+		}
+		changes, err := globalTaskChanges(e.state, repairIDs, projectRoot, gitWrapper)
+		if err != nil {
+			return err
+		}
+		surface.PriorRepairs = append(surface.PriorRepairs, changes...)
+		if task == nil || task.IntegrationAnalysis.DeepReviewRecheck != report.Generation {
+			continue
+		}
+		recheck := &GlobalIntegrationPreviousGeneration{
+			Generation: report.Generation, Verdict: report.Verdict,
+			SourceCommit: report.SourceCommit, ReportCommit: report.ReportCommit,
+		}
+		for _, id := range repairIDs {
+			attestation, err := approvalAttestationFor(e.tasks[id])
+			if err != nil {
+				return err
+			}
+			recheck.Repairs = append(recheck.Repairs, attestation)
+		}
+		surface.DeepReviewRecheck = recheck
+	}
+	return nil
 }
 
 // previousGlobalGeneration returns generation-1 when it was accepted, or nil

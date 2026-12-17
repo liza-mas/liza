@@ -93,6 +93,24 @@
       "reference_after_bytes": 261677
     },
     {
+      "role": "deep-review-analyst",
+      "variant": "deep-review-pair",
+      "before_bytes": 279694,
+      "after_bytes": 274918,
+      "delta_bytes": -4776,
+      "reference_before_bytes": 269432,
+      "reference_after_bytes": 264656
+    },
+    {
+      "role": "deep-review-reviewer",
+      "variant": "deep-review-pair",
+      "before_bytes": 279930,
+      "after_bytes": 275154,
+      "delta_bytes": -4776,
+      "reference_before_bytes": 266621,
+      "reference_after_bytes": 261845
+    },
+    {
       "role": "epic-planner",
       "variant": "epic-planning-main-pair",
       "before_bytes": 292787,

@@ -30,7 +30,12 @@ func (r *Resolver) SlicedIntegrationCapability() (SlicedIntegrationCapability, e
 
 	slicePair, sliceOK := r.config.Pipeline.RolePairs["slice-integration-pair"]
 	globalPair, globalOK := r.config.Pipeline.RolePairs["integration-pair"]
+	deepPair, deepOK := r.config.Pipeline.RolePairs["deep-review-pair"]
 	integration, integrationOK := r.config.Pipeline.SubPipelines["integration-subpipeline"]
+	capability.DeepReviewAvailable = deepOK && integrationOK &&
+		deepPair.Doer == "deep-review-analyst" && deepPair.Reviewer == "deep-review-reviewer" &&
+		deepPair.States.Clean != "" && slices.Contains(integration.Steps, "deep-review-pair") &&
+		hasIntegrationFindingTransition(integration.Transitions, "deep-review-to-fix", "deep-review-pair.approved")
 	if sliceOK && globalOK && integrationOK &&
 		slicePair.Doer == "integration-analyst" && slicePair.Reviewer == "integration-reviewer" &&
 		globalPair.Doer == "integration-analyst" && globalPair.Reviewer == "integration-reviewer" &&
@@ -59,7 +64,7 @@ func (r *Resolver) preIntegrationPlanningTransitions() (map[string][]TransitionD
 		if err != nil {
 			return nil, fmt.Errorf("integration planning transition %q: %w", transition.Name, err)
 		}
-		if from == "coding-pair" || from == "integration-pair" || from == "slice-integration-pair" {
+		if from == "coding-pair" || from == "integration-pair" || from == "slice-integration-pair" || from == "deep-review-pair" {
 			continue
 		}
 		to, err := transitionToRolePair(transition)

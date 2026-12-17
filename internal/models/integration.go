@@ -23,11 +23,12 @@ type IntegrationAnalysisPhase string
 const (
 	IntegrationAnalysisPhaseSlice  IntegrationAnalysisPhase = "slice"
 	IntegrationAnalysisPhaseGlobal IntegrationAnalysisPhase = "global"
+	IntegrationAnalysisPhaseDeep   IntegrationAnalysisPhase = "deep"
 )
 
 // IsValid reports whether the analysis phase is part of the persisted schema.
 func (phase IntegrationAnalysisPhase) IsValid() bool {
-	return phase == IntegrationAnalysisPhaseSlice || phase == IntegrationAnalysisPhaseGlobal
+	return phase == IntegrationAnalysisPhaseSlice || phase == IntegrationAnalysisPhaseGlobal || phase == IntegrationAnalysisPhaseDeep
 }
 
 // IntegrationAnalysisVerdict records the result of an immutable integration
@@ -64,14 +65,18 @@ func (status IntegrationClosureStatus) IsValid() bool {
 // IntegrationLifecycle is the goal-scoped ledger of immutable integration
 // evidence and the current closure projection.
 type IntegrationLifecycle struct {
-	ContributingSet   *IntegrationContributingSet   `yaml:"contributing_set,omitempty" json:"contributing_set,omitempty"`
-	Coverage          []IntegrationCoverageRecord   `yaml:"coverage,omitempty" json:"coverage,omitempty"`
-	GlobalGenerations []IntegrationGlobalGeneration `yaml:"global_generations,omitempty" json:"global_generations,omitempty"`
-	MutationReceipts  []IntegrationMutationReceipt  `yaml:"mutation_receipts,omitempty" json:"mutation_receipts,omitempty"`
-	RepairAssessments []IntegrationRepairAssessment `yaml:"repair_assessments,omitempty" json:"repair_assessments,omitempty"`
-	SkipDecisions     []IntegrationSkipDecision     `yaml:"skip_decisions,omitempty" json:"skip_decisions,omitempty"`
-	Closure           *IntegrationClosure           `yaml:"closure,omitempty" json:"closure,omitempty"`
-	PrematureRecovery *IntegrationPrematureRecovery `yaml:"premature_recovery,omitempty" json:"premature_recovery,omitempty"`
+	ContributingSet     *IntegrationContributingSet   `yaml:"contributing_set,omitempty" json:"contributing_set,omitempty"`
+	Coverage            []IntegrationCoverageRecord   `yaml:"coverage,omitempty" json:"coverage,omitempty"`
+	GlobalGenerations   []IntegrationGlobalGeneration `yaml:"global_generations,omitempty" json:"global_generations,omitempty"`
+	DeepReviews         []IntegrationGlobalGeneration `yaml:"deep_reviews,omitempty" json:"deep_reviews,omitempty"`
+	DeepAssessments     []DeepReviewAssessment        `yaml:"deep_review_assessments,omitempty" json:"deep_review_assessments,omitempty"`
+	DeepReconciliations []DeepReviewReconciliation    `yaml:"deep_review_reconciliations,omitempty" json:"deep_review_reconciliations,omitempty"`
+	DeepUsage           *DeepReviewUsage              `yaml:"deep_review_usage,omitempty" json:"deep_review_usage,omitempty"`
+	MutationReceipts    []IntegrationMutationReceipt  `yaml:"mutation_receipts,omitempty" json:"mutation_receipts,omitempty"`
+	RepairAssessments   []IntegrationRepairAssessment `yaml:"repair_assessments,omitempty" json:"repair_assessments,omitempty"`
+	SkipDecisions       []IntegrationSkipDecision     `yaml:"skip_decisions,omitempty" json:"skip_decisions,omitempty"`
+	Closure             *IntegrationClosure           `yaml:"closure,omitempty" json:"closure,omitempty"`
+	PrematureRecovery   *IntegrationPrematureRecovery `yaml:"premature_recovery,omitempty" json:"premature_recovery,omitempty"`
 	// DeferredValidation is the goal-scoped deferred-validation ledger
 	// (ADR-0204).
 	DeferredValidation *DeferredValidationLedger `yaml:"deferred_validation,omitempty" json:"deferred_validation,omitempty"`
@@ -168,6 +173,7 @@ type IntegrationMutationReceipt struct {
 type IntegrationRepairAssessment struct {
 	TaskID       string                           `yaml:"task_id" json:"task_id"`
 	Baseline     IntegrationGlobalGeneration      `yaml:"baseline" json:"baseline"`
+	DeepReview   *IntegrationGlobalGeneration     `yaml:"deep_review,omitempty" json:"deep_review,omitempty"`
 	ParentCommit string                           `yaml:"parent_commit" json:"parent_commit"`
 	ReviewCommit string                           `yaml:"review_commit" json:"review_commit"`
 	Reviewer     string                           `yaml:"reviewer" json:"reviewer"`
@@ -212,6 +218,7 @@ type IntegrationAnalysisMetadata struct {
 	Key                   string                        `yaml:"key" json:"key"`
 	Phase                 IntegrationAnalysisPhase      `yaml:"phase" json:"phase"`
 	Generation            int                           `yaml:"generation,omitempty" json:"generation,omitempty"`
+	DeepReviewRecheck     int                           `yaml:"deep_review_recheck,omitempty" json:"deep_review_recheck,omitempty"`
 	OriginatingPlanTaskID string                        `yaml:"originating_plan_task_id,omitempty" json:"originating_plan_task_id,omitempty"`
 	RootTaskIDs           []string                      `yaml:"root_task_ids,omitempty" json:"root_task_ids,omitempty"`
 	DescendantChanges     []IntegrationDescendantChange `yaml:"descendant_changes,omitempty" json:"descendant_changes,omitempty"`

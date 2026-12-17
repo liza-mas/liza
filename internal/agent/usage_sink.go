@@ -53,6 +53,7 @@ type UsageSinkConfig struct {
 	SessionID       string
 	TaskID          string
 	SupervisorRunID string
+	Settle          func(usage.Record)
 }
 
 // NewUsageEventSink returns the supervisor event sink for one provider turn. It
@@ -169,6 +170,9 @@ func (s *supervisorLLMAgentEventSink) appendRecord(event LLMAgentEvent) {
 			"agent_id", s.cfg.AgentID,
 			"task_id", s.cfg.TaskID,
 			"provider", s.cfg.Provider)
+	}
+	if s.cfg.Settle != nil {
+		s.cfg.Settle(record)
 	}
 }
 

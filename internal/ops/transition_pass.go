@@ -172,6 +172,9 @@ func (p *transitionPass) availableTransitions(approvedStatus models.TaskStatus, 
 // admitsAvailable reports whether the task's output selects the transition and
 // the pass's admission authorizes its hand-off.
 func (p *transitionPass) admitsAvailable(s *models.State, task *models.Task, name string) bool {
+	if deepRepairAdmission(s, task) != nil {
+		return false
+	}
 	if !p.resolver.TransitionApplies(name, task.Output) {
 		return false
 	}

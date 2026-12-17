@@ -348,7 +348,14 @@ func (op *claimOperation) captureEvidence(lockedTask *models.Task) (*acceptanceI
 		op.ctx.preservedBaseCommit = *lockedTask.BaseCommit
 		failure = "failed to get preserved claim integration commit: %w"
 	}
-	baseCommit, err := op.git.GetCommitSHA(op.config.integrationBranch)
+	baseCommit, err := op.git.GetCommitSHA(taskWorktreeBaseRef(lockedTask, op.config.integrationBranch))
+	if isDeepReviewTask(lockedTask) {
+		if err != nil || baseCommit != lockedTask.IntegrationAnalysis.SourceCommit ||
+			(op.ctx.preservedBaseCommit != "" && op.ctx.preservedBaseCommit != baseCommit) {
+			return nil, &PreconditionError{Reason: "Deep Review claim requires the pinned source as its worktree base"}
+		}
+		op.ctx.integrationBranch = baseCommit
+	}
 	if err != nil {
 		return nil, fmt.Errorf(failure, err)
 	}

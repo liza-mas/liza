@@ -892,10 +892,34 @@ bounded retry, safe diagnostics, and repaired-session revalidation.
 
 ## Integration Phase
 
-Integration reverses planning's fan-out: it first establishes bounded local
-coverage, then independently reviews the seams between plans in one or more
-global generations. `goal.base_commit` remains the stable goal lower bound, while
-each analysis also carries immutable `integration_analysis` metadata.
+Integration first establishes bounded local coverage, then independently reviews
+the seams between plans across global generations. `goal.base_commit` remains
+the stable goal lower bound. Each analysis pins an immutable source commit.
+
+### Deep Review of the assembled goal
+
+After clean adaptive integration and required final-suite coverage, an enabled
+implementation goal schedules one Deep Review task per generation. The analyst
+and reviewer use the same worktree in sequence. Both assess the pinned source,
+and the binding verdict covers the analyst's submitted report commit. The
+reviewer records a separate assessment before reading the current report, then
+reconciles all recorded assessments against that report. A rejection stays
+within the generation. Replacing a reviewer preserves earlier independent
+findings.
+
+The first generation challenges the original goal, governing documents, tests,
+and every goal-owned reviewed change at system scope. Later generations check
+the prior closure conditions, intervening changes and their transitive effects.
+Every confirmed goal-induced P0–P2 requires a repair even if found late or in an
+unchanged consumer. Critical observations escalate immediately, and unrelated
+or lower-priority observations enter the discovery queue.
+
+Approved findings generate ordinary reviewed coding repairs. Their accepted
+report, source and closure conditions feed the adaptive skip, focused or full
+integration paths in ADR-0255, using a separate recheck allowance. Completion
+requires both clean verdicts and the applicable suite evidence at live HEAD.
+The [Deep Review decision](../architecture/ADR/0257-deep-review-completion.md)
+records how the engine owns these boundaries.
 
 ### Lifecycle
 

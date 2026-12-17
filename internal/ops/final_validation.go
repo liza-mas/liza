@@ -79,6 +79,11 @@ func finalSuitesRequired(state *models.State) bool {
 				return true
 			}
 		}
+		for _, generation := range lifecycle.DeepReviews {
+			if generation.Verdict == models.IntegrationAnalysisVerdictFindings {
+				return true
+			}
+		}
 	}
 	for _, discovery := range state.Discovered {
 		if discovery.By == models.DeferredValidationDiscoveryBy && discovery.ConvertedToTask != nil &&

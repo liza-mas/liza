@@ -65,6 +65,7 @@ func (e *integrationProgressEvaluator) evaluateGlobal(
 				closure.AnalysisKey == latest.AnalysisKey &&
 				closure.SourceCommit == integrationHEAD &&
 				closure.SkipDecision == skip
+			decision.GlobalClosureReady = decision.IntegrationComplete
 			if !decision.IntegrationComplete {
 				decision.CleanClosure = &models.IntegrationClosure{
 					Status: models.IntegrationClosureStatusClean, Generation: latest.Generation, AnalysisKey: latest.AnalysisKey,
@@ -76,14 +77,11 @@ func (e *integrationProgressEvaluator) evaluateGlobal(
 		}
 	}
 
-	limit := models.NormalizeGlobalIntegrationGenerationLimit(e.state.Config.MaxGlobalIntegrationGenerations)
+	recheck := currentDeepRecheck(lifecycle)
 	nextGeneration := len(lifecycle.GlobalGenerations) + lifecycle.FirstGlobalGeneration()
-	if len(lifecycle.GlobalGenerations)+1 > limit {
+	if exhausted := e.globalGenerationBudget(lifecycle, recheck); exhausted != nil {
 		decision.Exhausted = true
-		decision.Blocked = &models.IntegrationProgressReason{
-			Code:     string(integrationProgressBlockedExhausted),
-			Guidance: fmt.Sprintf("global integration generation limit %d reached", limit),
-		}
+		decision.Blocked = exhausted
 		return decision, nil
 	}
 	if integrationHEAD == "" {
@@ -100,9 +98,29 @@ func (e *integrationProgressEvaluator) evaluateGlobal(
 	}
 	decision.GlobalRequest = &models.IntegrationAnalysisRequest{
 		Key: key, Phase: models.IntegrationAnalysisPhaseGlobal,
-		Generation: nextGeneration, SourceCommit: integrationHEAD,
+		Generation: nextGeneration, SourceCommit: integrationHEAD, DeepReviewRecheck: recheck,
 	}
 	return decision, nil
+}
+
+func (e *integrationProgressEvaluator) globalGenerationBudget(lifecycle *models.IntegrationLifecycle, recheck int) *models.IntegrationProgressReason {
+	limit := models.NormalizeGlobalIntegrationGenerationLimit(e.state.Config.MaxGlobalIntegrationGenerations)
+	code, label := string(integrationProgressBlockedExhausted), "global integration generation"
+	if recheck > 0 {
+		limit = e.state.Config.DeepReview.WithDefaults().IntegrationRecheckLimit
+		code, label = "deep_review_rechecks_exhausted", "Deep Review integration recheck"
+	}
+	used := 0
+	for _, generation := range lifecycle.GlobalGenerations {
+		task := e.tasks[generation.AnalysisTaskID]
+		if (task.IntegrationAnalysis.DeepReviewRecheck > 0) == (recheck > 0) {
+			used++
+		}
+	}
+	if used < limit {
+		return nil
+	}
+	return &models.IntegrationProgressReason{Code: code, Guidance: fmt.Sprintf("%s limit %d reached", label, limit)}
 }
 
 func (e *integrationProgressEvaluator) validateGlobalGenerations(generations []models.IntegrationGlobalGeneration, firstGeneration int) error {

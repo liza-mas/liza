@@ -28,22 +28,41 @@ func IntegrationRepairReview(state *models.State, taskID, head string) *models.I
 		return nil
 	}
 	latest := lifecycle.GlobalGenerations[len(lifecycle.GlobalGenerations)-1]
-	if latest.Verdict != models.IntegrationAnalysisVerdictFindings || !models.IsFullReviewCommit(head) {
+	if !models.IsFullReviewCommit(head) {
 		return nil
 	}
-	return e.repairAssessmentTarget(latest, taskID, head)
+	return e.repairAssessmentTarget(latest, e.deepRepairBaseline(lifecycle, latest), taskID, head)
 }
 
-func (e *integrationProgressEvaluator) repairAssessmentTarget(baseline models.IntegrationGlobalGeneration, taskID, parent string) *models.IntegrationRepairAssessment {
-	analysis, task := e.tasks[baseline.AnalysisTaskID], e.tasks[taskID]
-	if analysis == nil || analysis.ReviewCommit == nil || *analysis.ReviewCommit != baseline.ReportCommit ||
+func (e *integrationProgressEvaluator) deepRepairBaseline(lifecycle *models.IntegrationLifecycle, global models.IntegrationGlobalGeneration) *models.IntegrationGlobalGeneration {
+	deep := latestDeepReview(lifecycle)
+	if deep == nil || deep.Verdict != models.IntegrationAnalysisVerdictFindings {
+		return nil
+	}
+	if task := e.tasks[global.AnalysisTaskID]; task != nil && task.IntegrationAnalysis != nil &&
+		task.IntegrationAnalysis.DeepReviewRecheck == deep.Generation && global.Verdict == models.IntegrationAnalysisVerdictFindings {
+		return nil
+	}
+	return deep
+}
+
+func (e *integrationProgressEvaluator) repairAssessmentTarget(baseline models.IntegrationGlobalGeneration, deep *models.IntegrationGlobalGeneration, taskID, parent string) *models.IntegrationRepairAssessment {
+	findings := baseline
+	if deep != nil {
+		findings = *deep
+	}
+	if findings.Verdict != models.IntegrationAnalysisVerdictFindings {
+		return nil
+	}
+	analysis, task := e.tasks[findings.AnalysisTaskID], e.tasks[taskID]
+	if analysis == nil || analysis.ReviewCommit == nil || *analysis.ReviewCommit != findings.ReportCommit ||
 		task == nil || task.ReviewCommit == nil || !models.IsFullReviewCommit(*task.ReviewCommit) ||
 		len(task.Validation) == 0 || len(analysis.Output) == 0 || !hasExecutedOutputTransition(analysis.TransitionsExecuted) ||
-		!models.IsFullReviewCommit(baseline.ReportCommit) || !models.IsFullReviewCommit(baseline.SourceCommit) {
+		!models.IsFullReviewCommit(findings.ReportCommit) || !models.IsFullReviewCommit(findings.SourceCommit) {
 		return nil
 	}
 	target := &models.IntegrationRepairAssessment{
-		TaskID: taskID, Baseline: baseline, ParentCommit: parent, ReviewCommit: *task.ReviewCommit,
+		TaskID: taskID, Baseline: baseline, DeepReview: deep, ParentCommit: parent, ReviewCommit: *task.ReviewCommit,
 	}
 	children := uniqueSortedStrings(e.children[analysis.ID])
 	var directRepairs int
@@ -130,18 +149,31 @@ func RecordIntegrationRepairAssessment(projectRoot, taskID, parent, reviewCommit
 // skipState finds an assessment or already recorded decision for this exact
 // HEAD and mutation history, after the normal repair barriers have settled.
 func (e *integrationProgressEvaluator) skipState(lifecycle *models.IntegrationLifecycle, baseline models.IntegrationGlobalGeneration, head string) (int, int) {
-	if baseline.Verdict != models.IntegrationAnalysisVerdictFindings ||
+	deep := e.deepRepairBaseline(lifecycle, baseline)
+	// A persisted skip remains effective when its Deep Review handoff is
+	// superseded by a clean Deep Review of the exact same candidate. Use its
+	// original finding source and still recheck the repair below.
+	if closure := lifecycle.Closure; closure != nil && closure.SourceCommit == head &&
+		closure.Generation == baseline.Generation && closure.AnalysisKey == baseline.AnalysisKey &&
+		closure.SkipDecision > 0 && closure.SkipDecision <= len(lifecycle.SkipDecisions) {
+		skip := lifecycle.SkipDecisions[closure.SkipDecision-1]
+		if skip.Rejection == "" && skip.SourceCommit == head && skip.MutationCount == len(lifecycle.MutationReceipts) &&
+			skip.Assessment > 0 && skip.Assessment <= len(lifecycle.RepairAssessments) {
+			deep = lifecycle.RepairAssessments[skip.Assessment-1].DeepReview
+		}
+	}
+	if (baseline.Verdict != models.IntegrationAnalysisVerdictFindings && deep == nil) ||
 		e.analysisKeys[globalAnalysisKey(baseline.Generation+1)] != nil {
 		return 0, 0
 	}
 	for i := len(lifecycle.RepairAssessments) - 1; i >= 0; i-- {
 		a := lifecycle.RepairAssessments[i]
 		task := e.tasks[a.TaskID]
-		if a.Baseline != baseline || a.Evidence == "" || task == nil || task.Status != models.TaskStatusMerged ||
+		if a.Baseline != baseline || !reflect.DeepEqual(a.DeepReview, deep) || a.Evidence == "" || task == nil || task.Status != models.TaskStatusMerged ||
 			task.MergeCommit == nil || *task.MergeCommit != head || task.ApprovedBy == nil || *task.ApprovedBy != a.Reviewer {
 			continue
 		}
-		target := e.repairAssessmentTarget(baseline, a.TaskID, a.ParentCommit)
+		target := e.repairAssessmentTarget(baseline, deep, a.TaskID, a.ParentCommit)
 		if target == nil || target.ReviewCommit != a.ReviewCommit || !reflect.DeepEqual(target.PriorRepairs, a.PriorRepairs) {
 			continue
 		}
@@ -219,7 +251,20 @@ func reviewedIntegrationMergeChain(root string, receipts []models.IntegrationMut
 			byParent[receipt.BeforeCommit] = receipt
 		}
 	}
-	commit := assessment.Baseline.SourceCommit
+	source := assessment.Baseline.SourceCommit
+	if assessment.DeepReview != nil {
+		source = assessment.DeepReview.SourceCommit
+		// The approved report travels through the ordinary merge path. It
+		// changes only its report artifact and may precede the repair chain.
+		for _, receipt := range receipts {
+			if receipt.TaskID == assessment.DeepReview.AnalysisTaskID && receipt.BeforeCommit == source &&
+				matchesReviewedMerge(root, receipt, assessment.DeepReview.ReportCommit) {
+				source = receipt.AfterCommit
+				break
+			}
+		}
+	}
+	commit := source
 	if len(byParent) != len(want) || len(want) != len(assessment.PriorRepairs)+1 {
 		return nil, false
 	}
@@ -243,7 +288,7 @@ func reviewedIntegrationMergeChain(root string, receipts []models.IntegrationMut
 		chain = append(chain, merge)
 	}
 	start := slices.IndexFunc(receipts, func(receipt models.IntegrationMutationReceipt) bool {
-		return receipt.BeforeCommit == assessment.Baseline.SourceCommit
+		return receipt.BeforeCommit == source
 	})
 	return chain, start >= 0 && slices.Equal(receipts[start:], chain) &&
 		commit == head && chain[len(chain)-1].TaskID == assessment.TaskID &&

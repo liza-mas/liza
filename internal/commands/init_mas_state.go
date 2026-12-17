@@ -101,6 +101,7 @@ func (m *masInit) initialStateInputs(timestamp time.Time) ops.InitialStateInputs
 		NoFollowUp:                      params.NoFollowUp,
 		CopyWorktreeEnvFiles:            params.CopyWorktreeEnvFiles || envgate.TruthyEnv(models.EnvEnableCopyWorktreeEnvFiles),
 		MaxGlobalIntegrationGenerations: params.MaxGlobalIntegrationGenerations,
+		DeepReview:                      &models.DeepReviewConfig{Enabled: !params.DisableDeepReview},
 		MaxInstances:                    params.MaxInstances,
 		MaxAgents:                       params.MaxAgents,
 		ScipSearch:                      m.scipSearchConfig.LanguageNames(),

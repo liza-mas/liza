@@ -70,6 +70,12 @@ Run the smallest tests covering the attributed descendants, paths, declared vali
 === GLOBAL INTEGRATION CONTEXT ===
 GENERATION: {{.IntegrationGeneration}}
 SOURCE COMMIT: {{.IntegrationSourceCommit}}
+{{- if .IntegrationDeepRecheckSource}}
+Recheck after Deep Review repairs. Read the accepted Deep Review findings and their closure conditions at report {{.IntegrationDeepRecheckReport}} (source {{.IntegrationDeepRecheckSource}}). Examine the delta from that source in addition to the global baseline.
+{{- range .IntegrationDeepRecheckRepairs}}
+- Deep Review repair {{.ReviewedTaskID}} @ {{.ReviewedCommit}}; merge {{.MergeCommit}}. Closure: {{.AcceptanceCriteria}}. Validation: {{range .Validation}}{{.}}; {{end}}
+{{- end}}
+{{- end}}
 {{- if .IntegrationPreviousSourceCommit}}
 
 FIX-ROUND SCOPE (generation {{.IntegrationPreviousGeneration}} was {{.IntegrationPreviousVerdict}} at {{.IntegrationPreviousSourceCommit}}):

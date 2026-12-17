@@ -22,11 +22,13 @@ func TestIntegrationSkipReconcilesThroughTheCodingWake(t *testing.T) {
 		merge       bool
 		changeTree  bool
 		seam        bool
+		deep        bool
 		wantSkip    bool
 		wantExhaust bool
 	}{
 		{name: "clean test repair", limit: 3, assessed: true, wantSkip: true},
 		{name: "clean test repair at limit", limit: 1, assessed: true, wantSkip: true},
+		{name: "clean Deep Review repair after report merge", limit: 1, assessed: true, deep: true, wantSkip: true},
 		{name: "no assessment", limit: 3},
 		{name: "unattributed intervening change", limit: 3, assessed: true, foreign: true},
 		{name: "unattributed intervening change at limit", limit: 1, assessed: true, foreign: true, wantExhaust: true},
@@ -52,6 +54,10 @@ func TestIntegrationSkipReconcilesThroughTheCodingWake(t *testing.T) {
 				t.Fatal(err)
 			}
 			parent := f.head
+			if sample.deep {
+				parent = integrationSkipCommit(t, f, "deep-report.md", "# Accepted Deep Review findings\n")
+				testhelpers.MustGit(t, f.projectRoot, "update-ref", "refs/heads/integration", parent)
+			}
 			if sample.twoRepairs {
 				parent = integrationSkipCommit(t, f, "other_harness_test.go", "package fixture\n")
 				testhelpers.MustGit(t, f.projectRoot, "update-ref", "refs/heads/integration", parent)
@@ -89,7 +95,29 @@ func TestIntegrationSkipReconcilesThroughTheCodingWake(t *testing.T) {
 					Generation: 1, AnalysisTaskID: global.ID, AnalysisKey: global.IntegrationAnalysis.Key,
 					SourceCommit: f.head, ReportCommit: f.head, Verdict: models.IntegrationAnalysisVerdictFindings,
 				}}
-				task := reconcileMergedCoding(time.Now().UTC(), taskID, global.ID, parent, review)
+				analysisID := global.ID
+				if sample.deep {
+					const deepID = "integration-deep-1"
+					analysisID = deepID
+					deep := progressAnalysis(deepID, "deep:1", models.IntegrationAnalysisPhaseDeep, 1, f.head)
+					deep.RolePair, deep.Status = deepReviewRolePair, models.TaskStatusMerged
+					deep.ReviewCommit, deep.MergeCommit = &parent, &parent
+					deep.Output = global.Output
+					deep.TransitionsExecuted = map[string]bool{"deep-review-to-fix": true}
+					global.Status, global.Output, global.TransitionsExecuted = "INTEGRATION_ANALYSIS_CLEAN", nil, nil
+					state.Tasks = append(state.Tasks, deep)
+					state.Config.DeepReview = &models.DeepReviewConfig{Enabled: true, IntegrationRecheckLimit: 1}
+					lifecycle := state.Goal.Integration
+					lifecycle.GlobalGenerations[0].Verdict = models.IntegrationAnalysisVerdictClean
+					lifecycle.DeepReviews = []models.IntegrationGlobalGeneration{{
+						Generation: 1, AnalysisTaskID: deepID, AnalysisKey: "deep:1", SourceCommit: f.head,
+						ReportCommit: parent, Verdict: models.IntegrationAnalysisVerdictFindings,
+					}}
+					lifecycle.MutationReceipts = append(lifecycle.MutationReceipts, models.IntegrationMutationReceipt{
+						TaskID: deepID, BeforeCommit: f.head, AfterCommit: parent,
+					})
+				}
+				task := reconcileMergedCoding(time.Now().UTC(), taskID, analysisID, parent, review)
 				task.Status = models.TaskStatusReviewing
 				task.AssignedTo, task.ReviewingBy = testhelpers.StringPtr(doer), testhelpers.StringPtr(reviewer)
 				state.Tasks = append(state.Tasks, task)
@@ -193,6 +221,14 @@ func TestIntegrationSkipReconcilesThroughTheCodingWake(t *testing.T) {
 					}}}
 				})
 				decision, err = EvaluateLiveIntegrationProgress(f.readState(t), f.projectRoot)
+				if sample.deep {
+					if err != nil || decision.IntegrationComplete || decision.DeepReviewRequest == nil ||
+						decision.DeepReviewRequest.Generation != 2 || decision.DeepReviewRequest.SourceCommit != head ||
+						len(state.Goal.Integration.GlobalGenerations) != 1 {
+						t.Fatalf("Deep Review repair skip consumed the recheck allowance or lost the next review: %#v err=%v", decision, err)
+					}
+					return
+				}
 				if err != nil || !decision.IntegrationComplete {
 					t.Fatalf("matching final-suite evidence did not release a skip: %#v err=%v", decision, err)
 				}

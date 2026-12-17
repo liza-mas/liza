@@ -64,8 +64,8 @@ type CreateWorktreeResult struct {
 	Warnings       []string `json:"warnings"`
 }
 
-// CreateWorktree provisions a git worktree from the integration branch for a
-// task in an executing state and records its base_commit. When fresh is true,
+// CreateWorktree provisions a git worktree at the task's source and records
+// its base_commit. The task must be executing. When fresh is true,
 // deletes any existing worktree first (for reassignment). No terminal I/O.
 func CreateWorktree(projectRoot, taskID string, fresh bool) (*CreateWorktreeResult, error) {
 	var result *CreateWorktreeResult
@@ -92,6 +92,8 @@ func createWorktree(projectRoot, taskID string, fresh bool) (*CreateWorktreeResu
 	}
 
 	gitWrapper := git.New(lp.ProjectRoot())
+	task := state.FindTask(taskID)
+	baseRef := taskWorktreeBaseRef(task, state.Config.IntegrationBranch)
 	provisioning := worktreeProvisioning{
 		projectRoot:         lp.ProjectRoot(),
 		worktreeDir:         worktreeDir,
@@ -104,6 +106,9 @@ func createWorktree(projectRoot, taskID string, fresh bool) (*CreateWorktreeResu
 	}
 
 	if _, err := os.Stat(worktreeDir); err == nil && !fresh {
+		if isDeepReviewTask(task) && (task.BaseCommit == nil || *task.BaseCommit != task.IntegrationAnalysis.SourceCommit) {
+			return nil, &PreconditionError{Reason: "existing Deep Review worktree does not have the pinned source as its base"}
+		}
 		if err := gitWrapper.ValidateWorktreeHealth(taskID); err != nil {
 			return nil, fmt.Errorf("existing worktree not healthy: %w", err)
 		}
@@ -119,7 +124,12 @@ func createWorktree(projectRoot, taskID string, fresh bool) (*CreateWorktreeResu
 		}, nil
 	}
 
-	baseCommit, err := createWorktreeBranch(gitWrapper, taskID, state.Config.IntegrationBranch, fresh)
+	if isDeepReviewTask(task) {
+		if _, err := gitWrapper.GetCommitSHA(baseRef); err != nil {
+			return nil, fmt.Errorf("resolve pinned Deep Review source: %w", err)
+		}
+	}
+	baseCommit, err := createWorktreeBranch(gitWrapper, taskID, baseRef, fresh)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create worktree: %w", err)
 	}
@@ -153,13 +163,20 @@ func readExecutingTaskState(bb *db.Blackboard, projectRoot, taskID string) (*mod
 	return state, nil
 }
 
-// createWorktreeBranch creates the task worktree from the integration branch
-// outside any lock. fresh deletes an existing worktree first (reassignment).
-func createWorktreeBranch(gitWrapper *git.Git, taskID, integrationBranch string, fresh bool) (string, error) {
-	if fresh {
-		return gitWrapper.CreateWorktreeFresh(taskID, integrationBranch)
+func taskWorktreeBaseRef(task *models.Task, integrationBranch string) string {
+	if isDeepReviewTask(task) {
+		return task.IntegrationAnalysis.SourceCommit + "^{commit}"
 	}
-	return gitWrapper.CreateWorktree(taskID, integrationBranch)
+	return integrationBranch
+}
+
+// createWorktreeBranch creates the task worktree from its source ref
+// outside any lock. fresh deletes an existing worktree first (reassignment).
+func createWorktreeBranch(gitWrapper *git.Git, taskID, baseRef string, fresh bool) (string, error) {
+	if fresh {
+		return gitWrapper.CreateWorktreeFresh(taskID, baseRef)
+	}
+	return gitWrapper.CreateWorktree(taskID, baseRef)
 }
 
 // recordWorktreeBaseCommit persists the task's base_commit in one transaction

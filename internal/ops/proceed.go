@@ -351,6 +351,9 @@ func admitTransitionSource(s *models.State, taskID, transitionName string, tDef 
 	if err := requireConcernClear(s, task, resolver, models.ConcernHandoff); err != nil {
 		return err
 	}
+	if err := deepRepairAdmission(s, task); err != nil {
+		return err
+	}
 	if task.PlanCheck != nil && selectsValidationNotes(resolver, task, transitionName) {
 		if err := models.ValidatePlanValidationNotes(task.PlanCheck.Notes, len(task.Output)); err != nil {
 			return fmt.Errorf("task %s validation notes: %w", taskID, err)

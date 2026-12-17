@@ -168,6 +168,7 @@ func goalCompleteStopAuthorizationMatches(
 		closure.Generation == authorization.generation &&
 		closure.AnalysisKey == authorization.analysisKey &&
 		closure.SourceCommit == authorization.sourceCommit &&
+		snapshot.decision.DeepReviewReport == authorization.deepReviewReport &&
 		snapshot.mutationReceiptCount == authorization.mutationReceiptCount
 }
 

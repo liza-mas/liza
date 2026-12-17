@@ -1655,6 +1655,7 @@ func assertEmbeddedTaskSlugs(t *testing.T, cfg *PipelineConfig) {
 		"coding-pair":             "code",
 		"slice-integration-pair":  "sia",
 		"integration-pair":        "ia",
+		"deep-review-pair":        "dr",
 	}
 	for name, want := range wantRolePairSlugs {
 		if got := cfg.Pipeline.RolePairs[name].TaskSlug; got != want {
@@ -2325,8 +2326,8 @@ func TestLoad_EmbeddedPipelineRoles(t *testing.T) {
 		t.Fatalf("LoadFromBytes failed: %v", err)
 	}
 
-	if len(cfg.Pipeline.Roles) != 13 {
-		t.Fatalf("expected 13 roles, got %d", len(cfg.Pipeline.Roles))
+	if len(cfg.Pipeline.Roles) != 15 {
+		t.Fatalf("expected 15 roles, got %d", len(cfg.Pipeline.Roles))
 	}
 	assertMasterPlanningTopology(t, cfg, map[string]string{
 		"epic-decompose":      "ep",
@@ -2347,6 +2348,8 @@ func TestLoad_EmbeddedPipelineRoles(t *testing.T) {
 		"code-plan-reviewer":    "reviewer",
 		"integration-analyst":   "doer",
 		"integration-reviewer":  "reviewer",
+		"deep-review-analyst":   "doer",
+		"deep-review-reviewer":  "reviewer",
 		"architect":             "doer",
 		"architecture-reviewer": "reviewer",
 	}
@@ -2408,8 +2411,11 @@ func TestSlicedIntegrationPipelineTopology(t *testing.T) {
 	if slicePair.States != wantSliceStates {
 		t.Errorf("slice states = %+v, want %+v", slicePair.States, wantSliceStates)
 	}
-	if steps := cfg.Pipeline.SubPipelines["integration-subpipeline"].Steps; !slices.Equal(steps, []string{"slice-integration-pair", "integration-pair", "coding-pair"}) {
-		t.Errorf("integration steps = %v, want slice, global, coding", steps)
+	if steps := cfg.Pipeline.SubPipelines["integration-subpipeline"].Steps; !slices.Equal(steps, []string{"slice-integration-pair", "integration-pair", "deep-review-pair", "coding-pair"}) {
+		t.Errorf("integration steps = %v, want slice, global, deep review, coding", steps)
+	}
+	if capability, err := resolver.SlicedIntegrationCapability(); err != nil || !capability.DeepReviewAvailable {
+		t.Fatalf("embedded pipeline does not support Deep Review: %v, %v", capability, err)
 	}
 
 	sliceStates := []string{

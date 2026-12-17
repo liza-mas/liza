@@ -146,6 +146,9 @@ func integrationRequestKeys(decision models.IntegrationProgressDecision) []strin
 	if decision.GlobalRequest != nil {
 		keys = append(keys, decision.GlobalRequest.Key)
 	}
+	if decision.DeepReviewRequest != nil {
+		keys = append(keys, decision.DeepReviewRequest.Key)
+	}
 	sort.Strings(keys)
 	return keys
 }

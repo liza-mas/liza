@@ -371,6 +371,10 @@ type RoleContextData struct {
 	IntegrationPreviousReportCommit string
 	IntegrationFixRepairs           []IntegrationApprovalSummary
 	IntegrationRepairAssessment     *models.IntegrationRepairAssessment
+	IntegrationDeepRecheckSource    string
+	IntegrationDeepRecheckReport    string
+	IntegrationDeepRecheckRepairs   []IntegrationApprovalSummary
+	DeepPriorReviews                []models.IntegrationGlobalGeneration
 
 	// Task artifact / integration context
 	IntegrationBranch string

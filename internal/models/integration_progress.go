@@ -10,8 +10,11 @@ type IntegrationProgressDecision struct {
 	SliceRequests         []IntegrationAnalysisRequest
 	GlobalReady           bool
 	GlobalRequest         *IntegrationAnalysisRequest
+	DeepReviewRequest     *IntegrationAnalysisRequest
 	SkipAssessment        int
 	CleanClosure          *IntegrationClosure
+	GlobalClosureReady    bool
+	DeepReviewReport      string
 	IntegrationComplete   bool
 	Exhausted             bool
 	Waiting               *IntegrationProgressReason
@@ -41,6 +44,7 @@ type IntegrationAnalysisRequest struct {
 	OriginatingPlanTaskID string
 	RootTaskIDs           []string
 	SourceCommit          string
+	DeepReviewRecheck     int
 }
 
 // IntegrationProgressReason is a stable machine-readable wait or stop reason.

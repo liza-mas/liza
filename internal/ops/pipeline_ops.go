@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/liza-mas/liza/internal/db"
 	lizaerrors "github.com/liza-mas/liza/internal/errors"
@@ -35,6 +36,7 @@ type effectiveIntegrationCompletionAuthorization struct {
 	generation           int
 	analysisKey          string
 	sourceCommit         string
+	deepReviewReport     string
 	mutationReceiptCount int
 }
 
@@ -142,6 +144,7 @@ func authorizeEffectiveIntegrationCompletion(projectRoot string, requireSettled 
 		generation:           snapshot.closure.Generation,
 		analysisKey:          snapshot.closure.AnalysisKey,
 		sourceCommit:         snapshot.closure.SourceCommit,
+		deepReviewReport:     snapshot.decision.DeepReviewReport,
 		mutationReceiptCount: snapshot.mutationReceiptCount,
 	}, nil
 }
@@ -221,6 +224,17 @@ func (authorization *effectiveIntegrationCompletionAuthorization) validateState(
 		closure.SourceCommit != authorization.sourceCommit ||
 		len(state.Goal.Integration.MutationReceipts) != authorization.mutationReceiptCount {
 		return integrationCompletionPreconditionError(&models.IntegrationProgressReason{Code: integrationStateChangedCode})
+	}
+	if authorization.deepReviewReport != "" {
+		latest := latestDeepReview(state.Goal.Integration)
+		usage := state.Goal.Integration.DeepUsage
+		policy := state.Config.DeepReview.WithDefaults()
+		if latest == nil || latest.ReportCommit != authorization.deepReviewReport ||
+			latest.SourceCommit != authorization.sourceCommit || latest.Verdict != models.IntegrationAnalysisVerdictClean ||
+			deepReviewBudgetReason(policy, usage) != "" ||
+			(usage != nil && usage.Pending != nil && (policy.TokenLimit > 0 || !deepReviewTurnInterrupted(state, usage.Pending, time.Now()))) {
+			return integrationCompletionPreconditionError(&models.IntegrationProgressReason{Code: integrationStateChangedCode})
+		}
 	}
 	return nil
 }

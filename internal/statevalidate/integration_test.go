@@ -443,6 +443,18 @@ func TestIntegrationLifecycleValidation(t *testing.T) {
 		}
 	})
 
+	t.Run("append first receipt to an existing lifecycle", func(t *testing.T) {
+		previous := validIntegrationState(t)
+		previous.Goal.Integration.MutationReceipts = nil
+		candidate := cloneIntegrationState(t, previous)
+		candidate.Goal.Integration.MutationReceipts = []models.IntegrationMutationReceipt{
+			{TaskID: "fix-3", BeforeCommit: "global-source-2", AfterCommit: "global-source-3"},
+		}
+		if err := ValidateIntegrationLifecycleTransition(previous, candidate); err != nil {
+			t.Fatalf("appending the first integration mutation receipt: %v", err)
+		}
+	})
+
 	t.Run("settled zero-scope cohort is immutable", func(t *testing.T) {
 		previous := testhelpers.CreateValidState()
 		previous.Goal.Integration = &models.IntegrationLifecycle{

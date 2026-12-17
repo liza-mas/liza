@@ -1233,6 +1233,27 @@ this by editing `state.yaml` or deleting only the analysis task.
 **Diagnosis**: `§BRAND_BINARY_NAME§ deferred-validation status`. In the latest batch, each result's `status` is `passed`, `failed`, `contaminated` (the command dirtied the tree), or `not_run`. Leftover background processes are killed when each command ends. Each culprit names a `task_id` and `merge_commit`, with the probe `steps`, only when an executed pass precedes an executed failure. Otherwise it is `unattributed` with a `reason`: `fails_at_baseline` (already failing where it was last green or first deferred), `fails_after_last_merge`, `setup_unavailable at <commit>`, `no_baseline`, `baseline_not_in_ancestry`, `history_unavailable`, or `incomplete_final_suite` (an attempted final-only suite ended without a complete result). An `aborted` batch means halted (a command running when the halt committed keeps its result; commands not yet started are `not_run`), `runner_died`, `runner_settled_by_operator`, `aborted_by_operator` (`abort`: running steps were killed and are `not_run`, finished results kept), or `descendants_unstoppable` (a step left processes that could not be stopped; the runner started nothing more and left its record `unsettled`); an `infra_failed` batch carries the setup or Git error, with the setup's masked output (head and tail; none if the capture overflowed 1 MiB). A `failed` or `contaminated` result's `excerpt` and a batch `reason` keep at most 4 KiB, head and tail; a `failed` result's full masked output is in `output_sha256`: `§BRAND_BINARY_NAME§ tool-result read <output_sha256>`. No `output_sha256` means the capture overflowed 1 MiB (output omitted, as the excerpt says) or the output could not be stored (`runner.log` says why); the verdict stands either way. Batches do not run on Windows: run them from a supported host or retire the commands.
 **Fix**: For `failed`, the orchestrator routes the discovery: a correction task for the culprit's change. Its merge moves HEAD and the next batch re-evaluates. A command that is obsolete (renamed or removed suite) is retired with `retire`. A batch runs the effective set read at its start and is judged against the current one: a retired command that passed still lets the batch cover, but one that failed keeps the batch `failed`, so while another command stays effective, `run --force` after the retirement (or a merge that moves HEAD) is needed. For `infra`, fix the environment, then `run --force`. A HEAD that already failed, was aborted by `abort`, or has three ended attempts, is not retried without `--force`; `aborted` clears with a merge or `run --force`. To free slots a batch holds now, `abort` it (refused when no runner holds the lock); a pause or stop only keeps it from starting more. If a scope or inert path was too narrow and a carried-forward batch covered HEAD, correct the config, then `run --force`: editing the config alone does not reopen a recorded batch. For `unsettled`, or if `run` refuses because a predecessor runner did not finish, confirm none of its processes still runs (`settle` itself refuses while a process still holds the runner lock), then `settle`. For in-flight tasks whose `done_when` names a long suite, `rule` that exact command and cite the decision. Withdrawing it with `unrule` makes receipts that relied on it need `update-review-commit`.
 
+### Deep Review holds completion
+
+Check the integration gate reason and the Deep Review task. An approved report
+at an older source remains available, and both reviews must attest the live
+integration commit before completion. For unresolved findings, inspect the
+accepted report and its repair tasks. A stale or incomplete assessment cannot
+close the stage.
+
+Opting out skips future Deep Reviews. Accepted findings still need their
+reviewed repairs and integration recheck. If the repair round limit is holding
+those repairs, raise it to admit them.
+
+Review the configured generation, repair round and global recheck allowances
+when the gate reports exhaustion. Increase the applicable limit after
+reviewing the outstanding findings and verification gaps. After a deadline,
+inspect the retained task worktree and report or assessment before unblocking
+the task. A lost or unreported turn stays unknown. If a token limit is active
+and the usage cannot be recovered, disable that limit to resume. For a known
+overrun, increase or disable the limit. Missing pricing alone requires no
+intervention.
+
 ### Final integration suite coverage
 
 Use `§BRAND_BINARY_NAME§ deferred-validation status` to see which commands

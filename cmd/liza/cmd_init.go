@@ -184,6 +184,8 @@ func initParamsFromFlags(cmd *cobra.Command, report *jsonout.Report) (commands.I
 	p := commands.InitParams{Agents: collectAgentFlags(cmd), Stdin: os.Stdin, Report: report}
 	p.AutoResume, _ = flags.GetBool("auto-resume")
 	p.NoFollowUp, _ = flags.GetBool("no-follow-up")
+	deepReview, _ := flags.GetBool("deep-review")
+	p.DisableDeepReview = !deepReview
 	p.DefaultCLI, _ = flags.GetString("default-cli")
 	p.DefaultDoerCLI, _ = flags.GetString("default-doer-cli")
 	p.DefaultReviewerCLI, _ = flags.GetString("default-reviewer-cli")
@@ -708,6 +710,7 @@ func init() {
 	initCmd.Flags().Int("max-agents", models.DefaultMaxAgents, "max live agents across all roles, orchestrator included; one slot is held for the orchestrator")
 	initCmd.Flags().Bool("auto-resume", false, "automatically resume at checkpoint and sprint completion")
 	initCmd.Flags().Bool("no-follow-up", false, "run only the entry-point subpipeline by suppressing top-level pipeline transitions")
+	initCmd.Flags().Bool("deep-review", true, "require independent Deep Review before completing an implementation goal")
 	initCmd.Flags().Bool("yes", false, "auto-confirm init prompts, including deletion of displayed existing workspace targets")
 	initCmd.Flags().String("default-cli", "", "default CLI for agent spawning ("+providerCLIHelpHint+")")
 	initCmd.Flags().String("default-doer-cli", "", "default CLI for doer and orchestrator agent spawning ("+providerCLIHelpHint+")")

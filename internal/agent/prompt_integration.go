@@ -228,6 +228,13 @@ func populateGlobalIntegrationContext(task *models.Task, state *models.State, pr
 	data.IntegrationPriorRepairs = integrationTaskChangeSummaries(surface.PriorRepairs)
 	data.IntegrationSeamPaths = integrationSeamSummaries(surface.SeamPaths)
 	data.IntegrationSeamInterfaces = integrationSeamSummaries(surface.SeamInterfaces)
+	if recheck := surface.DeepReviewRecheck; recheck != nil {
+		data.IntegrationDeepRecheckSource = recheck.SourceCommit
+		data.IntegrationDeepRecheckReport = recheck.ReportCommit
+		for _, repair := range recheck.Repairs {
+			data.IntegrationDeepRecheckRepairs = append(data.IntegrationDeepRecheckRepairs, integrationApprovalSummary(repair))
+		}
+	}
 	if previous := surface.PreviousGeneration; previous != nil {
 		data.IntegrationPreviousGeneration = previous.Generation
 		data.IntegrationPreviousVerdict = string(previous.Verdict)
@@ -237,6 +244,41 @@ func populateGlobalIntegrationContext(task *models.Task, state *models.State, pr
 			data.IntegrationFixRepairs = append(data.IntegrationFixRepairs, integrationApprovalSummary(repair))
 		}
 	}
+	return nil
+}
+
+func populateDeepReviewContext(task *models.Task, state *models.State, root string, data *prompts.RoleContextData) error {
+	metadata := task.IntegrationAnalysis
+	if metadata == nil || metadata.Phase != models.IntegrationAnalysisPhaseDeep ||
+		!models.IsFullReviewCommit(metadata.SourceCommit) || state.Goal.Integration == nil {
+		return fmt.Errorf("deep review task %s is missing its pinned source", task.ID)
+	}
+	data.IntegrationGeneration = metadata.Generation
+	data.IntegrationSourceCommit = metadata.SourceCommit
+	data.SpecRef = state.Goal.SpecRef
+	lifecycle := state.Goal.Integration
+	for _, report := range lifecycle.DeepReviews {
+		if report.Generation < metadata.Generation {
+			data.DeepPriorReviews = append(data.DeepPriorReviews, report)
+		}
+	}
+	if metadata.Generation != 1 {
+		if len(data.DeepPriorReviews) != metadata.Generation-1 {
+			return fmt.Errorf("deep review task %s lacks the previous accepted review", task.ID)
+		}
+		data.IntegrationPreviousSourceCommit = data.DeepPriorReviews[len(data.DeepPriorReviews)-1].SourceCommit
+		return nil
+	}
+	surface, err := ops.BuildGlobalIntegrationSurface(state, root, len(lifecycle.GlobalGenerations)+lifecycle.FirstGlobalGeneration())
+	if err != nil {
+		return err
+	}
+	for _, plan := range surface.Plans {
+		data.IntegrationPlanSurfaces = append(data.IntegrationPlanSurfaces, prompts.IntegrationPlanSurfaceSummary{
+			PlanTaskID: plan.PlanTaskID, Tasks: integrationTaskChangeSummaries(plan.Tasks),
+		})
+	}
+	data.IntegrationPriorRepairs = integrationTaskChangeSummaries(surface.PriorRepairs)
 	return nil
 }
 

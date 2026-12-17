@@ -53,6 +53,7 @@ provision Record an operator-produced runtime input instance
 reaffirm-proof Record an authorized decision that an approved proof still holds against changed content
 reconcile-merged Mark an externally merged integration failure as merged
 reconcile-verdict Record an authorized orchestrator's decision on quarantined verdict evidence
+record-deep-review Record independent Deep Review evidence or reconcile a submitted report
 record-rejection-rca Record a classified rejection RCA on a task held by the rejection-RCA gate
 recover-agent Recover a crashed agent (release claims, remove worktree, delete agent)
 recover-integration Retire a premature empty-cohort integration analysis with preserved evidence
