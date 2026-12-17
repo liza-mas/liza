@@ -1008,22 +1008,22 @@ func TestDeferredValidationGateWaitsAndBlocksOnAttempts(t *testing.T) {
 	check := dvCommand("true", 60)
 	head := strings.Repeat("a", 40)
 	state := testhelpers.CreateValidState()
-	if waiting, blocked := deferredValidationGate(state, head); waiting != nil || blocked != nil {
+	if waiting, blocked := deferredValidationGateOnPlatform(state, head, true); waiting != nil || blocked != nil {
 		t.Fatal("no deferrals must not gate")
 	}
 	ledger := &models.DeferredValidationLedger{Deferrals: []models.DeferredValidationDeferral{{TaskID: "t", MergeCommit: head, Commands: []models.DeferredValidationCommand{check}}}}
 	state.Goal.Integration = &models.IntegrationLifecycle{DeferredValidation: ledger}
-	if waiting, _ := deferredValidationGate(state, head); waiting == nil || waiting.Code != IntegrationProgressWaitingDeferredValidation {
+	if waiting, _ := deferredValidationGateOnPlatform(state, head, true); waiting == nil || waiting.Code != IntegrationProgressWaitingDeferredValidation {
 		t.Fatalf("missing batch must wait, got %v", waiting)
 	}
 	for i := 1; i <= models.DeferredValidationMaxAttemptsPerCommit; i++ {
 		ledger.Batches = append(ledger.Batches, models.DeferredValidationBatch{ID: i, Commit: head, Status: models.DeferredValidationBatchAborted})
 	}
-	if _, blocked := deferredValidationGate(state, head); blocked == nil || blocked.Code != string(integrationProgressBlockedDeferredInfra) {
+	if _, blocked := deferredValidationGateOnPlatform(state, head, true); blocked == nil || blocked.Code != string(integrationProgressBlockedDeferredInfra) {
 		t.Fatalf("exhausted attempts must block, got %v", blocked)
 	}
 	ledger.Batches = append(ledger.Batches, models.DeferredValidationBatch{ID: 9, Commit: head, Status: models.DeferredValidationBatchPassed, Results: []models.DeferredValidationResult{{CommandSHA256: check.CommandSHA256, Status: models.DeferredValidationResultPassed}}})
-	if waiting, blocked := deferredValidationGate(state, head); waiting != nil || blocked != nil {
+	if waiting, blocked := deferredValidationGateOnPlatform(state, head, true); waiting != nil || blocked != nil {
 		t.Fatal("a passed covering batch must open the gate")
 	}
 }
