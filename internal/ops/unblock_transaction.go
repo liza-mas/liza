@@ -309,6 +309,9 @@ func (c *unblockCall) recordAudit(task *models.Task, restore *unblockRestore) er
 
 // assignDoer resumes the preserved worktree directly under the named doer.
 func (c *unblockCall) assignDoer(state *models.State, task *models.Task, restore *unblockRestore) error {
+	if err := requireConcernClear(state, task, c.resolver, models.ConcernDoerClaim); err != nil {
+		return err
+	}
 	if task.Worktree == nil {
 		return &PreconditionError{Reason: fmt.Sprintf("task %s has no worktree to resume", c.taskID)}
 	}

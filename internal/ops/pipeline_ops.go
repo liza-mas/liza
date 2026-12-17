@@ -199,6 +199,9 @@ func integrationCompletionPreconditionError(reason *models.IntegrationProgressRe
 }
 
 func (authorization *effectiveIntegrationCompletionAuthorization) validateState(state *models.State, requireSettled bool) error {
+	if requireSettled && CountOpenDecompositionConcerns(state) != 0 {
+		return &PreconditionError{Reason: "goal completion is held by open decomposition concerns"}
+	}
 	frozen := state.Goal.Integration != nil && state.Goal.Integration.ContributingSet != nil
 	if !frozen {
 		if requireSettled || authorization.cohortFrozen {
@@ -466,6 +469,9 @@ func IsPlanningPair(rolePair string, planningPairs map[string]bool) bool {
 
 // allPlannedTasksTerminalForProject checks if all planned tasks are sprint-terminal.
 func allPlannedTasksTerminalForProject(s *models.State, projectRoot string) (bool, error) {
+	if CountOpenDecompositionConcerns(s) != 0 {
+		return false, nil
+	}
 	context, err := LoadDetectionContext(projectRoot)
 	if err != nil {
 		return false, err

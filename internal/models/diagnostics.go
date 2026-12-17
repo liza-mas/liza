@@ -116,6 +116,9 @@ func StrandedDoerClaimReason(state *State, task *Task, pr PipelineResolver, now 
 	if state == nil || task == nil || pr == nil {
 		return ""
 	}
+	if ConcernHold(state.Tasks, task, pr, ConcernDoerClaim) != "" {
+		return ""
+	}
 	executing, err := pr.ExecutingStatus(task.RolePair)
 	if err != nil || task.Status != executing {
 		return ""
@@ -243,6 +246,9 @@ func DoerClaimBlockedReason(state *State, task *Task, role, agentID string, pr P
 	}
 	if agentID == "" {
 		return "agent ID is required"
+	}
+	if id := ConcernHold(state.Tasks, task, pr, ConcernDoerClaim); id != "" {
+		return fmt.Sprintf("task %s is held by decomposition concern %s", task.ID, id)
 	}
 	if !task.IsClaimable(role, state.Tasks, pr) {
 		if strandedForRole(state, task, role, pr, now) {

@@ -6100,6 +6100,12 @@ func TestProceedManyToOne_CrashRecovery_MissingChild(t *testing.T) {
 
 	testhelpers.WriteInitialState(t, stateFile, state)
 
+	bb := db.New(stateFile)
+	release := installConcernHoldForTest(t, bb, models.ConcernInput{Handoffs: []string{cohort[2].ID}})
+	_, err := Proceed(tmpDir, cohort[0].ID, "us-to-coding")
+	testhelpers.RequireErrorContains(t, err, "test-decomposition-concern")
+	release()
+
 	// Proceed should detect partial transitions_executed and create child (crash recovery)
 	result, err := Proceed(tmpDir, cohort[0].ID, "us-to-coding")
 	if err != nil {
@@ -6117,7 +6123,6 @@ func TestProceedManyToOne_CrashRecovery_MissingChild(t *testing.T) {
 	}
 
 	// Verify persisted state
-	bb := db.New(stateFile)
 	readState, err := bb.Read()
 	if err != nil {
 		t.Fatalf("Failed to read state: %v", err)

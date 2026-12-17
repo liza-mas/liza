@@ -42,6 +42,8 @@ func buildOrchestratorStatusFromWakeResult(state *models.State, result agent.Orc
 	}
 
 	switch prompts.WakeTrigger(result.Trigger) {
+	case prompts.WakeDecompositionConcern:
+		ps.Reason = fmt.Sprintf("%d decomposition concern(s) need attention", count)
 	case prompts.WakeInitialPlanning:
 		ps.Reason = "No tasks exist; initial planning needed"
 	case prompts.WakeBlockedTasks:
@@ -73,6 +75,9 @@ func buildOrchestratorStatusFromWakeResult(state *models.State, result agent.Orc
 		ps.Reason = "No triggers; orchestrator is idle"
 	default:
 		ps.Reason = "Unknown trigger"
+	}
+	if open := ops.CountOpenDecompositionConcerns(state); open > 0 {
+		ps.Reason += fmt.Sprintf(" [%d open decomposition concern(s)]", open)
 	}
 
 	return ps

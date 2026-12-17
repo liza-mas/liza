@@ -36,6 +36,7 @@ type VerdictResult struct {
 	BlockedReason       string `json:"blocked_reason"`
 	RejectionRCAGated   bool   `json:"rejection_rca_gated,omitempty"` // escalation is the churn gate, not a limit
 	NewAttemptTriggered bool   `json:"new_attempt_triggered"`
+	ConcernNotice       string `json:"decomposition_concern_notice,omitempty"`
 }
 
 // impactOrder defines the ordering for impact levels.
@@ -491,5 +492,6 @@ func (a *verdictAttempt) commit() (*VerdictResult, error) {
 		BlockedReason:        a.effects.blockedReason,
 		RejectionRCAGated:    a.effects.rejectionRCAGated,
 		NewAttemptTriggered:  !a.effects.escalatedToBlocked && a.effects.newAttemptNeeded,
+		ConcernNotice:        a.effects.concernNotice,
 	}, nil
 }

@@ -297,6 +297,15 @@ func (s *orchestratorStrategy) PostExecution(bb *db.Blackboard, config Superviso
 			GetLogger().Info("Marked operator notes as seen by orchestrator", "count", stamped, "trigger", trigger)
 		}
 	}
+	if result.Trigger == WakeTriggerDecompositionConcern {
+		var pr models.PipelineResolver
+		if detCtx != nil {
+			pr = detCtx.PlanHandoff.Resolver()
+		}
+		if err := ops.ConsumeConcernAttention(config.ProjectRoot, bb, config.Authority, result.Concerns, pr); err != nil {
+			GetLogger().Warn("Failed to record decomposition concern attention", "error", err)
+		}
+	}
 
 	if err := verifyOrchestratorWakeChanges(bb, stateBefore, result); err != nil {
 		GetLogger().Warn("Orchestrator state verification failed",

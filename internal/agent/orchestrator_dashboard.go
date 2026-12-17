@@ -29,6 +29,10 @@ func renderOrchestratorDashboard(state *models.State, projectRoot, agentID strin
 	var decision prompts.OrchestratorWakeDecision
 	if selected != nil {
 		decision = prompts.OrchestratorWakeDecision{Trigger: prompts.WakeTrigger(selected.Trigger), Integration: selected.Integration}
+		in.ConcernReportIDs = nil
+		for _, attention := range selected.Concerns {
+			in.ConcernReportIDs = append(in.ConcernReportIDs, attention.ReportID)
+		}
 	} else {
 		decision = selectStandaloneWake(in, projectRoot)
 	}
@@ -76,6 +80,10 @@ func resolveOrchestratorDashboardInput(state *models.State, projectRoot, agentID
 	in.ActionableBlockedIDs = ops.ActionableBlockedTaskIDs(state, domain.Resolver())
 	in.IdleRecheckIDs = ops.IdleRecheckTaskIDs(state, domain.Resolver())
 	in.ActionableHypothesisExhausted = ops.CountActionableHypothesisExhaustedTasks(state)
+	in.OpenConcernCount = ops.CountOpenDecompositionConcerns(state)
+	for _, pending := range ops.DecompositionConcernAttention(state, domain.Resolver()) {
+		in.ConcernReportIDs = append(in.ConcernReportIDs, pending.ReportID)
+	}
 	return in
 }
 

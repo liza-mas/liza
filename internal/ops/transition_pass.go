@@ -140,7 +140,7 @@ func transitionSourceEligible(task *models.Task) bool {
 func (p *transitionPass) collectAvailable(s *models.State, pending []pendingTx) []pendingTx {
 	for i := range s.Tasks {
 		task := &s.Tasks[i]
-		if !transitionSourceEligible(task) {
+		if !transitionSourceEligible(task) || models.ConcernHold(s.Tasks, task, p.resolver, models.ConcernHandoff) != "" {
 			continue
 		}
 		approvedStatus, err := p.resolver.ApprovedStatus(task.RolePair)
@@ -185,7 +185,7 @@ func (p *transitionPass) admitsAvailable(s *models.State, task *models.Task, nam
 func (p *transitionPass) collectIncomplete(s *models.State, pending []pendingTx) []pendingTx {
 	for i := range s.Tasks {
 		task := &s.Tasks[i]
-		if !transitionSourceEligible(task) {
+		if !transitionSourceEligible(task) || models.ConcernHold(s.Tasks, task, p.resolver, models.ConcernHandoff) != "" {
 			continue
 		}
 		for name := range task.TransitionsExecuted {

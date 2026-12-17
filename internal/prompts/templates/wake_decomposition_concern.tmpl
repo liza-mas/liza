@@ -1,0 +1,11 @@
+{{- define "wake_decomposition_concern" -}}
+A child planner or reviewer raised a decomposition concern, or its reconciliation evidence changed.
+{{- range .ConcernReportIDs}}
+- Report: {{.}}
+{{- end}}
+
+Run `{{binaryName}} list-decomposition-concerns --json`. Group related reports by parent decision and reviewed revision. Record a disposition, rationale and cited evidence per report with `{{binaryName}} decide-decomposition-concern <report-id> --decision-file <path>`.
+Use `{{binaryName}} decide-decomposition-concern --help` for the decision file fields and valid dispositions.
+
+Use the owning planning pair and existing reviewed correction route. Use an amendment or replan for unused plans, an applied contract amendment for eligible expanded architecture, and a reviewed plan declaring `output[].supersedes` for eligible structural replacements. Preserve active work. Reconcile exact sibling boundaries and cite compatibility or required rework before release. If no valid route exists, escalate and keep the restriction. Existing operator holds require an operator ruling.
+{{- end -}}

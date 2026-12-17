@@ -23,7 +23,8 @@ const (
 	// replanned or held afterwards; the plan must be replanned or held.
 	PlanHandoffNeedsReconciliation PlanHandoffClass = "needs_reconciliation"
 	// PlanHandoffHeld: held for a human action.
-	PlanHandoffHeld PlanHandoffClass = "held"
+	PlanHandoffHeld        PlanHandoffClass = "held"
+	PlanHandoffConcernHeld PlanHandoffClass = "decomposition_concern_held"
 	// A terminal pending correction needs adoption or replacement, while the
 	// original remains fenced against generation.
 	PlanHandoffAmendmentReady PlanHandoffClass = "amendment_ready"

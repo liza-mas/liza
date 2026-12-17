@@ -135,7 +135,7 @@ func FindMissingRolesWithClaimableWork(state *models.State, pr models.PipelineRe
 		if !registeredRoles[doerRuntime] && models.IsRoleTaskReady(state, task, doerRuntime, pr, now) {
 			missingRoleTasks[doerRuntime] = append(missingRoleTasks[doerRuntime], task.ID)
 		}
-		if models.ApprovedMergeOutstanding(task, pr) && models.ApprovedMergeOwner(state, task, pr, now) == "" {
+		if ops.ApprovedMergeRunnable(state, task, pr) && models.ApprovedMergeOwner(state, task, pr, now) == "" {
 			missingRoleTasks[reviewerRuntime] = append(missingRoleTasks[reviewerRuntime], task.ID)
 		}
 		if models.IsRoleTaskReady(state, task, reviewerRuntime, pr, now) {
@@ -466,7 +466,7 @@ func (d *capacityDemand) classifyTask(task *models.Task) {
 	// An approved merge no eligible reviewer owns is work for any reviewer
 	// of the role, outside review-claim matching: whoever starts first
 	// becomes its owner.
-	if models.ApprovedMergeOutstanding(task, d.pr) && models.ApprovedMergeOwner(d.state, task, d.pr, d.now) == "" {
+	if ops.ApprovedMergeRunnable(d.state, task, d.pr) && models.ApprovedMergeOwner(d.state, task, d.pr, d.now) == "" {
 		d.ownerless[reviewerRole] = append(d.ownerless[reviewerRole], task.ID)
 	}
 

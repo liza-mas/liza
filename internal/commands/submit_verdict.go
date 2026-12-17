@@ -40,6 +40,9 @@ func SubmitVerdictCommandWithAuthorityAndOptions(projectRoot, taskID, verdict, r
 const verdictApproved = "APPROVED"
 
 func printVerdictResult(r *ops.VerdictResult) {
+	if r.ConcernNotice != "" {
+		fmt.Printf("Warning: %s\n", r.ConcernNotice)
+	}
 	if printLifecycleResult(r.LifecycleOutcome) {
 		return
 	}

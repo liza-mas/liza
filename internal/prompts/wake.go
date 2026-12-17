@@ -26,6 +26,7 @@ type wakeTemplateData struct {
 	ResolvedFanOutTaskType     string
 	EntryPoints                []WakeEntryPoint // available entry-points for LLM classification
 	Integration                EffectiveIntegrationCompletion
+	ConcernReportIDs           []string
 	// TestFilePatterns is the submission test-file matcher display text.
 	TestFilePatterns string
 	// BlockedScope is the BLOCKED_TASKS wake's actionable set, computed from
@@ -280,6 +281,8 @@ func buildInstructionsForWakeTrigger(wakeTrigger WakeTrigger, agentID string, wa
 	switch wakeTrigger {
 	case WakeHumanNote:
 		return executeTemplate("wake_human_note", buildWakeHumanNoteData(unseenNotes))
+	case WakeDecompositionConcern:
+		return executeTemplate("wake_decomposition_concern", wakeData)
 	case WakeInitialPlanning:
 		wakeData.AgentID = agentID
 		return executeTemplate("wake_initial_planning", wakeData)
@@ -311,6 +314,7 @@ func buildInstructionsForWakeTrigger(wakeTrigger WakeTrigger, agentID string, wa
 var WakeTriggers = []WakeTrigger{
 	WakeInitialPlanning, WakeBlockedTasks, WakeHypothesisExhausted, WakeImmediateDiscovery,
 	WakePlanningComplete, WakeManyToOneReady, WakeCodingComplete, WakeSprintComplete, WakeHumanNote,
+	WakeDecompositionConcern,
 }
 
 // RenderWakeInstructions renders the instruction template for one wake

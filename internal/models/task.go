@@ -77,6 +77,7 @@ type Task struct {
 	AmendmentMode           PlanAmendmentMode        `yaml:"amendment_mode,omitempty" json:"amendment_mode,omitempty"`
 	PlanningChange          *PlanningChange          `yaml:"planning_change,omitempty" json:"planning_change,omitempty"`
 	PlanAmendment           *PlanAmendment           `yaml:"plan_amendment,omitempty" json:"plan_amendment,omitempty"`
+	DecompositionConcerns   []DecompositionConcern   `yaml:"decomposition_concerns,omitempty" json:"decomposition_concerns,omitempty"`
 	ValidationNotes         []ValidationNote         `yaml:"validation_notes,omitempty" json:"validation_notes,omitempty"`
 	Exit42RestartCount      int                      `yaml:"exit42_restart_count,omitempty"`
 	ReviewCyclesCurrent     int                      `yaml:"review_cycles_current,omitempty"`

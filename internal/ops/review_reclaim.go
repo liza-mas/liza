@@ -22,6 +22,7 @@ type reclaimTransaction struct {
 	authority   *models.AgentAuthority
 	reservation *reviewReservation
 	reviewing   models.TaskStatus
+	resolver    *pipeline.Resolver
 	transitions map[models.TaskStatus][]models.TaskStatus
 	now         time.Time // read before the snapshot; the fresh lease counts from it
 	freshLease  time.Time
@@ -53,6 +54,7 @@ func reclaimForReview(projectRoot string, bb *db.Blackboard, taskID, agentID str
 		authority:   authority,
 		reservation: reservation,
 		reviewing:   reviewing,
+		resolver:    resolver,
 		transitions: BuildPipelineTransitions(resolver),
 		now:         time.Now().UTC(),
 	}
@@ -108,6 +110,9 @@ func (r *reclaimTransaction) admit(s *models.State) (*models.Task, error) {
 	task := s.FindTask(r.taskID)
 	if task == nil {
 		return nil, &errors.NotFoundError{Entity: notFoundEntityTask, ID: r.taskID}
+	}
+	if err := requireConcernClear(s, task, r.resolver, models.ConcernReviewerClaim); err != nil {
+		return nil, err
 	}
 	if r.reservation != nil && !r.reservation.heldBy(s, task, r.agentID) {
 		r.lostStatus = task.Status

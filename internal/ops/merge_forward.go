@@ -23,7 +23,7 @@ func (m *mergeInvocation) publish() error {
 // the mutation receipt once the mutation lock is released. A receipt that cannot
 // be persisted rolls the merge back, so no unrecorded mutation survives.
 func (m *mergeInvocation) publishForward() error {
-	artifactGuardHook := buildArtifactGuardHook(m.bb, m.projectRoot, m.git, m.taskID)
+	artifactGuardHook := buildArtifactGuardHook(m.bb, m.projectRoot, m.git, m.taskID, m.pb.pr)
 	var forwardMutation *integrationRefMutation
 	return withEffectiveIntegrationCompletionLinearization(m.projectRoot, integrationLockForward+m.taskID, func() error {
 		mutationErr := withIntegrationMutationLock(m.projectRoot, integrationLockForward+m.taskID, func() error {

@@ -13,6 +13,7 @@ type OrchestratorWakeTrigger string
 
 const (
 	WakeTriggerInitialPlanning        OrchestratorWakeTrigger = "INITIAL_PLANNING"
+	WakeTriggerDecompositionConcern   OrchestratorWakeTrigger = "DECOMPOSITION_CONCERN"
 	WakeTriggerBlocked                OrchestratorWakeTrigger = "BLOCKED_TASKS"
 	WakeTriggerHypothesisExhausted    OrchestratorWakeTrigger = "HYPOTHESIS_EXHAUSTED"
 	WakeTriggerImmediateDiscovery     OrchestratorWakeTrigger = "IMMEDIATE_DISCOVERY"
@@ -33,6 +34,7 @@ type OrchestratorWakeResult struct {
 	Trigger     OrchestratorWakeTrigger
 	Count       int
 	Integration prompts.EffectiveIntegrationCompletion
+	Concerns    []ops.ConcernAttention
 }
 
 // ShouldWake reports whether the projected result needs orchestrator work.
@@ -157,6 +159,11 @@ func revalidateOrchestratorWake(state *models.State, selected OrchestratorWakeRe
 
 // only selects a single predicate for revalidation; NONE uses normal priority.
 func detectOrchestratorWakeTriggers(state *models.State, pipelineTerminals []models.TaskStatus, planningPairs map[string]bool, handoff ops.PlanHandoffDomain, m2oTransitions []ops.ManyToOneTransitionInfo, integrationProjection func() prompts.EffectiveIntegrationCompletion, only OrchestratorWakeTrigger) OrchestratorWakeResult {
+	if only == WakeTriggerNone || only == WakeTriggerDecompositionConcern {
+		if concerns := ops.DecompositionConcernAttention(state, handoff.Resolver()); len(concerns) > 0 {
+			return OrchestratorWakeResult{Trigger: WakeTriggerDecompositionConcern, Count: len(concerns), Concerns: concerns}
+		}
+	}
 	for _, triggerSpec := range orchestratorWakeTriggerSpecs {
 		if only != WakeTriggerNone && only != triggerSpec.Trigger {
 			continue
@@ -215,7 +222,7 @@ func detectOrchestratorWakeTriggers(state *models.State, pipelineTerminals []mod
 		// the orchestrator.
 		if state.Sprint.Status == models.SprintStatusCheckpoint ||
 			state.Sprint.Status == models.SprintStatusCompleted ||
-			ops.HasHeldPlan(state) || handoff.HasStalledHandoff(state) {
+			ops.HasHeldPlan(state) || handoff.HasStalledHandoff(state) || ops.CountOpenDecompositionConcerns(state) != 0 {
 			return OrchestratorWakeResult{Trigger: WakeTriggerNone}
 		}
 		if integrationProjection != nil && (state.Goal.BaseCommit != nil || state.Goal.Integration != nil) {

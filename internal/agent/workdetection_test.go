@@ -25,6 +25,30 @@ func testPipelineResolver(t *testing.T) models.PipelineResolver {
 	return pipeline.NewResolver(cfg)
 }
 
+func TestDecompositionConcernWakesWithoutAClaimOrHandoff(t *testing.T) {
+	t.Parallel()
+	state := testhelpers.CreateValidState()
+	state.Tasks = []models.Task{{
+		ID: "parent", Status: models.TaskStatusMerged,
+		DecompositionConcerns: []models.DecompositionConcern{{
+			Reports: []models.ConcernReport{{Input: models.ConcernInput{
+				ID: "report", ParentID: "parent", Handoffs: []string{"parent"},
+			}}},
+		}},
+	}}
+	state.Sprint.Scope.Planned = []string{"parent"}
+
+	result := DetectOrchestratorWakeTriggers(state, nil, nil, nil)
+	if result.Trigger != WakeTriggerDecompositionConcern || result.Count != 1 || len(result.Concerns) != 1 {
+		t.Fatalf("wake without a handoff or claim = %+v", result)
+	}
+	state.Tasks[0].DecompositionConcerns[0].Reports[0].SeenSignal = result.Concerns[0].Signal
+	result = DetectOrchestratorWakeTriggers(state, nil, nil, nil)
+	if result.Trigger != WakeTriggerNone {
+		t.Fatalf("unchanged concern still holds completion but should not wake again: %+v", result)
+	}
+}
+
 func TestCountClaimableTasks(t *testing.T) {
 	now := time.Now().UTC()
 

@@ -47,6 +47,7 @@ type verdictEffects struct {
 	rejectionRCAGated  bool
 	newAttemptNeeded   bool
 	newAttemptReason   string
+	concernNotice      string
 }
 
 // isCleanIntegrationApproval reports whether an approval would close the
@@ -151,6 +152,7 @@ func (a *verdictAttempt) apply(state *models.State) error {
 	if task == nil {
 		return &errors.NotFoundError{Entity: notFoundEntityTask, ID: a.taskID}
 	}
+	a.effects.concernNotice = concernWorkNotice(state, task, a.pipe.resolver)
 	if err := a.revalidate(state, task); err != nil {
 		return err
 	}

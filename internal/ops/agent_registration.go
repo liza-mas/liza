@@ -263,7 +263,8 @@ func OwnedPendingMergeFingerprint(state *models.State, agentID string, pr models
 	for i := range state.Tasks {
 		task := &state.Tasks[i]
 		if ApprovedMergePending(task, state, agentID, pr) {
-			owned = append(owned, task.ID+"@"+models.TaskTransitionID(task))
+			released := models.ConcernReleaseIdentity(state.Tasks, task, pr, models.ConcernMerge)
+			owned = append(owned, task.ID+"@"+models.TaskTransitionID(task)+released)
 		}
 	}
 	sort.Strings(owned)
@@ -273,6 +274,20 @@ func OwnedPendingMergeFingerprint(state *models.State, agentID string, pr models
 // ApprovedMergePending reports whether task is an approved merge still
 // outstanding that agentID owns.
 func ApprovedMergePending(task *models.Task, state *models.State, agentID string, pr models.PipelineResolver) bool {
-	return models.ApprovedMergeOutstanding(task, pr) &&
+	return ApprovedMergeRunnable(state, task, pr) &&
 		models.ApprovedMergeOwner(state, task, pr, time.Now().UTC()) == agentID
+}
+
+// ApprovedMergeRunnable parks intentionally held approvals without parking
+// an interrupted publication. A prepared retry is admitted to recovery; the
+// CAS guard still refuses any fresh ref update.
+func ApprovedMergeRunnable(state *models.State, task *models.Task, pr models.PipelineResolver) bool {
+	if !models.ApprovedMergeOutstanding(task, pr) {
+		return false
+	}
+	if task.Lifecycle != nil && task.Lifecycle.Preparation != nil &&
+		task.Lifecycle.Preparation.Operation == integrationOperationWTMerge {
+		return true
+	}
+	return models.ConcernHold(state.Tasks, task, pr, models.ConcernMerge) == ""
 }

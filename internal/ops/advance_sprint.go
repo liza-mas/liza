@@ -373,7 +373,8 @@ type advanceDetectionContext struct {
 // and wake detection. A cohort is complete when all siblings (same parent, same
 // role_pair) are MERGED with no transitions_executed for the transition name.
 func IsManyToOneReady(task *models.Task, state *models.State, m2oTransitions []ManyToOneTransitionInfo) bool {
-	if task == nil || task.Status != models.TaskStatusMerged || task.PlanGenerationFenced() {
+	if task == nil || task.Status != models.TaskStatusMerged || task.PlanGenerationFenced() ||
+		models.ConcernHold(state.Tasks, task, nil, models.ConcernHandoff) != "" {
 		return false
 	}
 	sharedParentID := task.CohortParentID()
@@ -396,7 +397,8 @@ func IsManyToOneReady(task *models.Task, state *models.State, m2oTransitions []M
 		}
 		allReady := true
 		for _, sibling := range siblings {
-			if sibling.Status != models.TaskStatusMerged || sibling.PlanGenerationFenced() {
+			if sibling.Status != models.TaskStatusMerged || sibling.PlanGenerationFenced() ||
+				models.ConcernHold(state.Tasks, sibling, nil, models.ConcernHandoff) != "" {
 				allReady = false
 				break
 			}

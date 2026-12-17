@@ -90,6 +90,7 @@ claimable(task, role) =
     AND status in claimable_statuses_for(role)
     AND (depends_on is empty OR all depends_on are MERGED)
     AND (provider_dependencies is empty OR all selected provider outputs are ready)
+    AND the requested claim has no open decomposition concern restriction
 ```
 
 Agent cannot claim if already assigned to another executing task.
@@ -463,7 +464,7 @@ What these invariants collectively protect against:
 | Invalid plan correction authority | Atomic amendment fences (§5, §12), immutable attribution and historical/current evidence separation (§6) |
 | Scope creep | Hard scope boundary, discovery protocol (§8) |
 | Infinite loops | Iteration limits, hypothesis exhaustion, circuit breaker (§6, §8, §12), pre-claim reviewer breaker (§14) |
-| Race conditions | CAS merge, 3-phase claim, atomic modifications, single replacement transaction, single-transaction runtime-input consumption (§5) |
+| Race conditions | CAS merge, 3-phase claim, atomic modifications, single replacement transaction, single-transaction runtime-input consumption (§5), shared concern-report and merge-publication ordering ([ADR-0256](specs/architecture/ADR/0256-downstream-decomposition-concerns.md)) |
 | Duplicate or stale integration analysis | Deterministic analysis identities, idempotent reconciliation, immutable coverage and generation evidence (§5, §7) |
 | Premature or stale integration completion | Fail-closed coverage/repair barriers, independent seam and HEAD-suite review (delta-scoped after an accepted generation, ADR-0162), clean-current-HEAD linearization, mutation-side invalidation (§6, §7) |
 | Silent failures | Anomaly logging, blocking protocol (§14) |

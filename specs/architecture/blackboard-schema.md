@@ -64,6 +64,14 @@ conflicting observations remain explicit. See [Usage Attribution](../protocols/u
 
 ## state.yaml Schema
 
+Planning tasks may carry `decomposition_concerns`, grouped by effective
+review `revision`. Each group has `reports` and an optional `correction`
+(`route`, `task_id`). A report stores the immutable `input`, reporter and
+report time, the affected work seen at publication, and timestamped
+`decisions`. A `seen_signal` acknowledges one material observation for
+orchestrator wake routing. The latest decision determines whether the report
+continues to restrict work. See [ADR-0256](ADR/0256-downstream-decomposition-concerns.md).
+
 ```yaml
 # .liza/state.yaml
 

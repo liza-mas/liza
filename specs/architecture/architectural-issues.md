@@ -825,7 +825,10 @@ Unacknowledged forces or gaps the system doesn't model.
 
 **Implication:** Decomposition quality is a learned skill that cannot improve within the system because the feedback loop is severed at the pair boundary — the entity that could learn (the upstream pair) never sees the signal.
 
-**Current mitigation:** Human checkpoint review provides periodic observation of decomposition quality. Retrospective protocol identifies patterns but actions are human-directed, not agent-routed.
+**Current mitigation:** [ADR-0256](ADR/0256-downstream-decomposition-concerns.md)
+adds a durable report on the inherited parent revision and routes the existing
+planning pair's corrections through orchestrator disposition. Human checkpoint
+review and retrospectives still cover recurring decomposition quality patterns.
 
 **Future options:**
 - Add structured reverse-channel entries on child tasks (e.g., `parent_feedback: {quality: good|poor, reason: ...}`) populated by downstream doer on completion or blocking

@@ -299,6 +299,16 @@
       ]
     },
     {
+      "variant": "orchestrator (wake DECOMPOSITION_CONCERN)",
+      "role": "orchestrator",
+      "rendered_bytes": 10021,
+      "base_prompt_bytes": 9072,
+      "mandatory_read_bytes": 9260,
+      "reads": [
+        "skills/systemic-thinking/SKILL.md"
+      ]
+    },
+    {
       "variant": "us-reviewer",
       "role": "us-reviewer",
       "rendered_bytes": 22865,

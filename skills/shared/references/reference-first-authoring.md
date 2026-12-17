@@ -66,8 +66,8 @@ ownership, dependencies, interfaces, and existing behavior in their assigned
 scope. For a cross-scope guarantee, trace when evidence is captured and used,
 what can change between, and whether the proposed test exposes a violation.
 Check both sides of any transition that removes or replaces evidence. Cite
-contradicting evidence and the consequence for the goal; route an inherited
-change to its owner or block the affected work.
+contradicting evidence and the consequence for the goal. Route it to the owner
+via `report-decomposition-concern`, or block affected work.
 
 **Bounds, not benchmarks.** A source bounds the solution; it need not specify
 it. Refining inside a clear bound belongs to later stages; moving or tightening

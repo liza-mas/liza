@@ -71,6 +71,9 @@ func (d PlanHandoffDomain) undecidedFingerprint(state *models.State, task *model
 		"plan_check": task.PlanCheck, "output": task.Output, "depends_on": deps,
 		"history": history, "notes": notes,
 	}
+	if released := models.ConcernReleaseIdentity(state.Tasks, task, d.resolver, models.ConcernHandoff); released != "" {
+		inputs["decomposition_concern_release"] = released
+	}
 	if task.PlanAmendment != nil {
 		inputs["plan_amendment"] = task.PlanAmendment
 		inputs["pending_correction"] = d.ReadyPlanCorrection(state, task)

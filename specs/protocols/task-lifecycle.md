@@ -9,6 +9,42 @@ For duplicate/stale commands, explicit retry identity and safe next actions, see
 [Lifecycle Results](lifecycle-results.md). Await review only after the submission
 command completes with a result that permits continuing.
 
+## Decomposition concerns
+
+Use the branded project CLI for these commands.
+
+- `report-decomposition-concern --report-file <path>` accepts a JSON object with
+  `id`, `task_id`, `parent_id`, effective review `revision`, `evidence`,
+  `consequence` and `ask`. Use `work` to name affected child scope task IDs
+  and `handoffs` to name planning tasks whose downstream release should wait.
+  At least one scope is required. Retry with the original ID and payload.
+- `list-decomposition-concerns [--task <task-id>]` shows the report history,
+  correction, current affected task boundary tokens and a
+  `replacement_plan_id` for the report. Commission a structural corrective
+  plan with the first report's suggested task ID, the parent's role pair and
+  a `planning_change` of kind `correction` naming the parent as
+  `original_task_id`. Related reports share the active correction. A later
+  repair can commission a separate plan when the previous correction has
+  been reconciled or retired.
+- `decide-decomposition-concern <report-id> --decision-file <path>` accepts a
+  JSON object with `disposition`, `rationale` and `evidence`. Dispositions
+  are `acknowledged`, `clarification`, `correcting`, `review`, `escalated`,
+  `dismissed` and `reconciled`. Bind an existing correction with
+  `correction: {"route": "...", "task_id": "..."}` and `correcting`.
+  Routes are `amendment`, `replan`, `replacement` and `followup`.
+  For `review`, provide `review_task`, `review_sha` and its current token
+  in `boundaries`. For `reconciled`, copy every current boundary token and
+  provide a `compatibility` map of task IDs to supporting observations or
+  required rework. Use `followups` to name any reviewed merged repair per
+  affected merged task.
+
+Continue safe planning and review. Use the existing block and reject paths for
+work that cannot proceed or invalid submissions. For a clarification, submit
+new evidence citing the prior report ID, or use an operator note when the pair
+cannot answer. An escalation retains the hold while the operator rules.
+See [ADR-0256](../architecture/ADR/0256-downstream-decomposition-concerns.md)
+for correction eligibility and merge ordering.
+
 ## Task Type and Role Workflow
 
 > **Note:** The `task.type` field and static type registry described below reflect the current

@@ -117,6 +117,7 @@ func (d PlanHandoffDomain) PlanningCompleteEligible(state *models.State, task *m
 	}
 	if !(d.HasUnfailedHandoff(state, task) || d.needsStaleProviderReplan(state, task)) ||
 		task.PlanCheckVerdictOf() == models.PlanCheckHeld ||
+		models.ConcernHold(state.Tasks, task, d.Resolver(), models.ConcernHandoff) != "" ||
 		IsTransitionCycleBlocked(task) || HasCycleBlockedDependency(task, state) {
 		return false
 	}
@@ -188,6 +189,11 @@ func (d PlanHandoffDomain) Classify(state *models.State, task *models.Task) (mod
 	}
 	if !d.Pending(task) {
 		return models.PlanHandoffNotSource, ""
+	}
+	if task.PlanCheckVerdictOf() != models.PlanCheckHeld {
+		if id := models.ConcernHold(state.Tasks, task, d.Resolver(), models.ConcernHandoff); id != "" {
+			return models.PlanHandoffConcernHeld, id
+		}
 	}
 	if !d.InDomain(task) {
 		return models.PlanHandoffOutOfDomain, ""

@@ -228,6 +228,11 @@ func TestReviewerValidationPreflightBeforeAssignmentAndReclaim(t *testing.T) {
 			if task.Status != models.TaskStatusReadyForReview || task.ReviewingBy != nil || *task.ReviewCommit != *before.ReviewCommit {
 				t.Fatalf("failed review preflight changed reviewed work: %#v", task)
 			}
+			if path == "await-resubmission" {
+				release := installConcernHoldForTest(t, f.bb, models.ConcernInput{Work: []string{before.ID}})
+				testhelpers.RequireErrorContains(t, call(true), "test-decomposition-concern")
+				release()
+			}
 			if err := call(true); err != nil {
 				t.Fatalf("repaired reviewer rejected: %v", err)
 			}

@@ -262,6 +262,15 @@
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0
+    },
+    {
+      "role": "orchestrator",
+      "variant": "wake DECOMPOSITION_CONCERN",
+      "before_bytes": 17565,
+      "after_bytes": 17565,
+      "delta_bytes": 0,
+      "reference_before_bytes": 0,
+      "reference_after_bytes": 0
     }
   ]
 }

@@ -23,10 +23,20 @@ var artifactGuardPostUpdateTestHook func() error
 // replace it to observe or fail the guard's reads.
 var artifactGuardReadState = (*db.Blackboard).ReadSnapshot
 
-func buildArtifactGuardHook(bb *db.Blackboard, projectRoot string, gitWrapper *git.Git, taskID string) func(candidateTreeish string) error {
-	readState := func() (*models.State, error) { return artifactGuardReadState(bb) }
+func buildArtifactGuardHook(bb *db.Blackboard, projectRoot string, gitWrapper *git.Git, taskID string, pr models.PipelineResolver) func(candidateTreeish string) error {
+	readState := func() (*models.State, error) {
+		state, err := artifactGuardReadState(bb)
+		if err != nil {
+			return nil, err
+		}
+		return state, requireConcernClear(state, state.FindTask(taskID), pr, models.ConcernMerge)
+	}
 	return func(candidateTreeish string) error {
 		err := validateCandidateArtifactRefsWithFreshState(readState, projectRoot, gitWrapper, candidateTreeish, taskID)
+		var held *concernHoldError
+		if errors.As(err, &held) {
+			return held
+		}
 		var unavailable *candidateArtifactGuardUnavailableError
 		if err == nil || errors.As(err, &unavailable) {
 			return err

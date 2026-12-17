@@ -249,8 +249,9 @@ func (m *mergeInvocation) recordHeadMismatch(wtHEAD string) error {
 // boundary, hence requery; only lock contention is RETRYABLE.
 func (m *mergeInvocation) classifyPublicationFailure(err error) error {
 	var unavailable *candidateArtifactGuardUnavailableError
+	var held *concernHoldError
 	lockTimeout := filelock.IsLockErrorType(err, filelock.LockErrorTimeout)
-	if errors.As(err, &unavailable) || (!m.casStarted && lockTimeout) {
+	if errors.As(err, &unavailable) || errors.As(err, &held) || (!m.casStarted && lockTimeout) {
 		m.forwardUnpublished = true
 		m.effects = LifecycleEffectsNone
 		result := models.LifecycleStateChanged

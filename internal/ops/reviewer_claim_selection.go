@@ -166,6 +166,9 @@ func (c *reviewerClaim) namedCandidate(state *models.State) (*models.Task, error
 		}
 		return nil, errLifecycleReplay
 	}
+	if err := requireConcernClear(state, task, c.pb.pr, models.ConcernReviewerClaim); err != nil {
+		return nil, err
+	}
 	if !task.IsClaimable(c.role, state.Tasks, c.pb.pr) {
 		return nil, &PreconditionError{
 			Reason: fmt.Sprintf("task %s is not reviewable by %s (current status: %s)", c.input.TaskID, c.role, task.Status),

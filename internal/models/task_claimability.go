@@ -38,6 +38,13 @@ func (t *Task) IsClaimable(role string, allTasks []Task, pr PipelineResolver) bo
 	if !t.isClaimablePipeline(role, pr) {
 		return false
 	}
+	boundary := ConcernDoerClaim
+	if reviewer, _ := pr.ReviewerRole(t.RolePair); reviewer == role {
+		boundary = ConcernReviewerClaim
+	}
+	if ConcernHold(allTasks, t, pr, boundary) != "" {
+		return false
+	}
 	return checkDependencies(t, allTasks, pr)
 }
 

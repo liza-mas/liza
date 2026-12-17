@@ -16,6 +16,7 @@ type WakeTrigger string
 // wake and the two values no template renders (UNKNOWN, NONE).
 const (
 	WakeInitialPlanning        WakeTrigger = "INITIAL_PLANNING"
+	WakeDecompositionConcern   WakeTrigger = "DECOMPOSITION_CONCERN"
 	WakeBlockedTasks           WakeTrigger = "BLOCKED_TASKS"
 	WakeHypothesisExhausted    WakeTrigger = "HYPOTHESIS_EXHAUSTED"
 	WakeImmediateDiscovery     WakeTrigger = "IMMEDIATE_DISCOVERY"
@@ -149,6 +150,8 @@ type OrchestratorDashboardInput struct {
 	// The displayed Hypothesis exhausted count stays raw.
 	ActionableHypothesisExhausted int
 	UnseenNotes                   []models.HumanNote
+	OpenConcernCount              int
+	ConcernReportIDs              []string
 	// TestFilePatterns is the submission test-file matcher display text.
 	TestFilePatterns string
 	Routes           WakeRoutes
@@ -166,12 +169,15 @@ type OrchestratorWakeDecision struct {
 // the sprint open, and blocked tasks waiting only for a planning hand-off take
 // BLOCKED_TASKS' rank for PLANNING_COMPLETE.
 func SelectOrchestratorWake(in *OrchestratorDashboardInput) WakeTrigger {
+	if len(in.ConcernReportIDs) > 0 {
+		return WakeDecompositionConcern
+	}
 	state := in.State
 	var trigger WakeTrigger
 	if len(in.PlanningTasks) > 0 && in.BlockedAwaitPlanningHandoff {
 		trigger = WakePlanningComplete
 	} else {
-		sprintComplete := state.AllPlannedTasksTerminalWith(in.SprintTerminals) && in.WakeOpen && !in.HeldPlan
+		sprintComplete := state.AllPlannedTasksTerminalWith(in.SprintTerminals) && in.WakeOpen && !in.HeldPlan && in.OpenConcernCount == 0
 		codingComplete := state.Goal.BaseCommit != nil && !hasIntegrationTaskInSprint(state)
 		blocked := len(in.ActionableBlockedIDs)
 		if blocked > 0 && len(in.IdleRecheckIDs) == blocked && (len(in.PlanningTasks) > 0 || in.ReadyManyToOne > 0) {
@@ -196,6 +202,7 @@ func (in *OrchestratorDashboardInput) wakeTemplateData(integration EffectiveInte
 		EntryPoints:      in.Routes.EntryPoints,
 		Integration:      integration,
 		TestFilePatterns: in.TestFilePatterns,
+		ConcernReportIDs: in.ConcernReportIDs,
 	}
 	if ep := in.Routes.Resolved; ep != nil {
 		data.ResolvedEntryPoint = *ep

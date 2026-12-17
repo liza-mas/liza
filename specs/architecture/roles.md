@@ -92,6 +92,12 @@ All roles must:
 
 ## Code Planning Responsibilities
 
+A currently assigned child planning doer or reviewer may report an
+evidence-backed decomposition concern on its inherited reviewed parent.
+The orchestrator decides each report and verifies reconciliation before
+releasing affected scopes. Operators supply rulings through human notes and
+retain authority over operator holds. See the [concern lifecycle](../protocols/task-lifecycle.md#decomposition-concerns).
+
 A code planner turns an approved source into a code plan and executable `output[]` entries. It owns change units, file ownership, ordering, tests and requirement allocation. Where it starts decides who owns structure:
 
 | Starting point | Structural authority | The planner decides |

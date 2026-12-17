@@ -254,6 +254,11 @@ func proceedManyToOneInner(s *models.State, taskID, transitionName string, tDef 
 	if err != nil {
 		return fmt.Errorf("many-to-one cohort detection failed: %w", err)
 	}
+	for _, member := range cohort {
+		if err := requireConcernClear(s, member, resolver, models.ConcernHandoff); err != nil {
+			return err
+		}
+	}
 	if err := requireCohortReady(cohort, tDef.requiredStatus); err != nil {
 		return err
 	}
@@ -342,6 +347,9 @@ func admitTransitionSource(s *models.State, taskID, transitionName string, tDef 
 	task := s.FindTask(taskID)
 	if task == nil {
 		return nil
+	}
+	if err := requireConcernClear(s, task, resolver, models.ConcernHandoff); err != nil {
+		return err
 	}
 	if task.PlanCheck != nil && selectsValidationNotes(resolver, task, transitionName) {
 		if err := models.ValidatePlanValidationNotes(task.PlanCheck.Notes, len(task.Output)); err != nil {
@@ -438,7 +446,7 @@ func admitsHandoff(domain PlanHandoffDomain, s *models.State, task *models.Task,
 	if admission == AdmitReviewed {
 		return class == models.PlanHandoffPassed
 	}
-	return class != models.PlanHandoffHeld
+	return class != models.PlanHandoffHeld && class != models.PlanHandoffConcernHeld
 }
 
 // TransitionAdmission selects who authorizes the reviewed plan hand-off

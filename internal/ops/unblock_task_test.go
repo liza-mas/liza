@@ -127,6 +127,11 @@ func TestUnblockTask_AllowsAssignToWithoutLiveProcess(t *testing.T) {
 		t.Fatalf("Failed to corrupt agent PID: %v", err)
 	}
 
+	release := installConcernHoldForTest(t, bb, models.ConcernInput{Work: []string{task.ID}})
+	_, err := UnblockTask(tmpDir, "task-1", "code-planner-1", "repair verified", "orchestrator-1")
+	testhelpers.RequireErrorContains(t, err, "test-decomposition-concern")
+	release()
+
 	result, err := UnblockTask(tmpDir, "task-1", "code-planner-1", "repair verified", "orchestrator-1")
 	if err != nil {
 		t.Fatalf("UnblockTask() error: %v", err)

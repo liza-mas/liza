@@ -28,6 +28,7 @@ clear-agent-degraded Clear degraded health for an agent
 clear-stale-review-claims Clear expired review leases
 completion Generate the autocompletion script for the specified shell
 config Read and update supported runtime configuration
+decide-decomposition-concern Record the orchestrator's evidence-backed disposition of a decomposition concern
 defer-provider-dependency Move an unstarted plan's writer-order wait to the outputs it generates
 deferred-validation Operate the deferred-validation batch and its operator rulings
 delete Delete agents or tasks from the state database
@@ -39,6 +40,7 @@ help Help about any command
 init Initialize a new Liza workspace or enable pairing
 integration-impact Record the current reviewer's independent no-impact integration assessment
 launch Launch grouped Liza workflows
+list-decomposition-concerns List decomposition concerns, their disposition and affected task boundaries
 mark-agent-degraded Mark an agent as degraded for role-capacity health
 mark-blocked Mark a task as BLOCKED due to unresolvable blocker
 migrate Normalize legacy state.yaml fields
@@ -64,6 +66,7 @@ repair-arch-ref Set the empty arch_ref of a task nobody has started
 repair-superseded-dependencies Repair illegal dependencies on one superseded task
 replace-task Atomically replace a task and retarget its consumers
 replan Re-invoke planner after amending a plan file
+report-decomposition-concern Report an inherited planning decision that puts downstream work at risk
 reserve-provider Hold an unstarted writer until every child a provider generates merges
 resume Resume the Liza system or acknowledge an active HALT response
 resume-rejection-rca Close a recorded rejection-RCA gate with an authorized recovery disposition

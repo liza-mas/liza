@@ -23,7 +23,7 @@ func (s *submissionRun) finalize() (*SubmitForReviewResult, error) {
 		return nil, err
 	}
 	receipt := s.receipt
-	outcome, err := s.publish(receipt)
+	outcome, notice, err := s.publish(receipt)
 	if err != nil {
 		return nil, err
 	}
@@ -35,6 +35,9 @@ func (s *submissionRun) finalize() (*SubmitForReviewResult, error) {
 	}
 	if receipt != nil {
 		result.DeferredCommands = receipt.Deferred
+	}
+	if notice != "" {
+		result.Warnings = append(result.Warnings, notice)
 	}
 	return result, nil
 }
@@ -98,8 +101,9 @@ func (s *submissionRun) executeAcceptance() (*models.AcceptanceReceipt, error) {
 }
 
 // publish is phase 3: one atomic update with the new commit SHA.
-func (s *submissionRun) publish(receipt *models.AcceptanceReceipt) (models.LifecycleOutcome, error) {
+func (s *submissionRun) publish(receipt *models.AcceptanceReceipt) (models.LifecycleOutcome, string, error) {
 	var outcome models.LifecycleOutcome
+	var notice string
 	now := time.Now().UTC()
 	if submitReviewBeforeModifyTestHook != nil {
 		submitReviewBeforeModifyTestHook()
@@ -108,10 +112,13 @@ func (s *submissionRun) publish(receipt *models.AcceptanceReceipt) (models.Lifec
 	err := modifyLifecycleState(s.bb, s.authority, func(current *models.State) error {
 		var commitErr error
 		outcome, commitErr = s.commitSubmission(current, receipt, now)
+		if commitErr == nil {
+			notice = concernWorkNotice(current, current.FindTask(s.taskID), s.resolver)
+		}
 		return commitErr
 	})
 	if err != nil {
-		return outcome, &OperationalError{
+		return outcome, "", &OperationalError{
 			Code:    operationalCodeStateWrite,
 			Phase:   "write-state",
 			Message: "failed to submit task for review",
@@ -132,7 +139,7 @@ func (s *submissionRun) publish(receipt *models.AcceptanceReceipt) (models.Lifec
 			Err: err,
 		}
 	}
-	return outcome, nil
+	return outcome, notice, nil
 }
 
 // commitSubmission is the body of the final transaction. It receives the state
