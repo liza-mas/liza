@@ -41,6 +41,9 @@ type RuntimeCommandPlan struct {
 	Dir        string
 	OutputPath string
 	Root       string
+	// TypeScriptSourceRoots bounds freshness and fallback indexing for a
+	// grouped command. Its cwd can also contain unrelated projects.
+	TypeScriptSourceRoots []string
 }
 
 // RuntimeRunner executes one runtime scip-search command plan.
@@ -318,6 +321,10 @@ func dedupeIndexPlans(plans []RuntimeCommandPlan) []RuntimeCommandPlan {
 	out := make([]RuntimeCommandPlan, 0, len(plans))
 	for _, plan := range plans {
 		key := string(plan.Language) + "\x00" + plan.Root
+		// Independent groups can use the same common ancestor as their cwd.
+		if len(plan.TypeScriptSourceRoots) > 0 {
+			key += "\x00" + strings.Join(plan.Args, "\x00")
+		}
 		if seen[key] {
 			continue
 		}

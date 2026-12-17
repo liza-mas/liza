@@ -17,6 +17,13 @@ repository-relative index per language. Pairing hooks and worktree refreshes
 consume the aggregate paths. Write aggregate temporary files beside their final
 paths so replacement remains atomic.
 
+TypeScript projects with overlapping declared source roots share one indexer
+invocation. Separate inputs for those projects would give the aggregate
+competing ownership claims for the same document. A shared invocation retains
+each project's configuration and lets the aggregator merge repeated documents
+within that input. Freshness checks and fallback indexing use the source roots
+of the group.
+
 ## Consequences
 
 - Multi-root repositories receive repository navigation support instead of

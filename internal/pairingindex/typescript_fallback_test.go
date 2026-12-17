@@ -1,14 +1,65 @@
 package pairingindex
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/liza-mas/liza/internal/scipsearch"
 )
+
+func TestTypeScriptFallbackUsesGroupedSourceRoots(t *testing.T) {
+	repo := initGitRepo(t)
+	hooks, panel := filepath.Join(repo, "hooks"), filepath.Join(repo, "panel")
+	fixtures := filepath.Join(hooks, "fixtures")
+	for _, root := range []string{fixtures, panel} {
+		if err := os.MkdirAll(root, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(hooks, "mod.ts"), "export const mod = 1\n", 0644)
+	writeFile(t, filepath.Join(fixtures, "shared.ts"), "export const shared = 1\n", 0644)
+	writeFile(t, filepath.Join(panel, "panel.ts"), "export const panel = 1\n", 0644)
+	outputPath := filepath.Join(repo, "typescript.scip")
+	plan := typescriptAggregatePlan(repo, outputPath, repo, hooks)
+	plan.IndexPlans[0].Args = append(plan.IndexPlans[0].Args, panel)
+	plan.IndexPlans[0].TypeScriptSourceRoots = []string{hooks, fixtures, panel}
+	result, err := InstallIndexScript(InstallIndexScriptOptions{
+		RepoRoot: repo, DisableStacklit: true,
+		ScipPlans: []scipsearch.LanguageAggregatePlan{plan},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	configCopy := filepath.Join(t.TempDir(), "tsconfig.json")
+	runIndexScriptWithPath(t, result.Path, writeFakeScipTypeScript(t),
+		"LIZA_TEST_SCIP_LOG="+filepath.Join(t.TempDir(), "scip.log"),
+		"LIZA_TEST_SCIP_TYPESCRIPT_FAIL_ROOT="+panel,
+		"LIZA_TEST_SCIP_TYPESCRIPT_TSCONFIG_COPY="+configCopy,
+	)
+	var config struct {
+		Include []string `json:"include"`
+		Exclude []string `json:"exclude"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, configCopy)), &config); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := config.Include, []string{
+		filepath.ToSlash(hooks) + "/**/*", filepath.ToSlash(fixtures) + "/**/*", filepath.ToSlash(panel) + "/**/*",
+	}; !slices.Equal(got, want) {
+		t.Fatalf("fallback includes = %v, want %v", got, want)
+	}
+	if got, want := config.Exclude, []string{
+		filepath.ToSlash(hooks) + "/**/node_modules", filepath.ToSlash(fixtures) + "/**/node_modules", filepath.ToSlash(panel) + "/**/node_modules",
+	}; !slices.Equal(got, want) {
+		t.Fatalf("fallback exclusions = %v, want %v", got, want)
+	}
+}
 
 // Exercise the real aggregate-index duplicate-document boundary; a successful
 // aggregation stub cannot detect a fallback swallowing an independent project.

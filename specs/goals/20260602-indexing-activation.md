@@ -170,6 +170,11 @@ Runtime coupling:
 - FR-002-3a: Pairing SCIP autodetection must plan concrete indexer commands,
   including language-specific roots such as Go `--module-root`, TypeScript
   `--cwd` plus project path, and Python `--cwd`.
+- FR-002-3a1: TypeScript projects whose declared source roots overlap must
+  share one indexer invocation, including projects connected by another
+  overlapping project. The command uses a common working directory and
+  supplies each project path to the indexer. Freshness checks and fallback
+  indexing use the grouped source roots.
 - FR-002-3b: Repeated `--scip-search <language>` flags may restrict which
   languages pairing init considers, but they must not be treated as sufficient
   root/cwd selection for monorepos.

@@ -573,6 +573,40 @@ func TestPairingCommandPlanningCollapsesTypeScriptLeafCwdsPerProject(t *testing.
 	}
 }
 
+func TestPairingCommandPlanningGroupsOverlappingTypeScriptProjects(t *testing.T) {
+	target := t.TempDir()
+	writeTestFile(t, target, "apps/tools/hooks/tsconfig.json", `{"include":["src","tests"]}`)
+	writeTestFile(t, target, "apps/tools/hooks/tests/fixtures.ts", "export const fixture = 1\n")
+	writeTestFile(t, target, "apps/tools/panel/tsconfig.json", `{"include":["*.ts","../hooks/tests/fixtures.ts"]}`)
+	writeTestFile(t, target, "apps/web/tsconfig.json", `{"include":["src"]}`)
+
+	result, err := PlanPairingCommands(PairingPlanOptions{
+		ProjectRoot:       target,
+		ExplicitLanguages: []string{"typescript"},
+		GitFiles: func(string) ([]string, error) {
+			return []string{
+				"apps/web/tsconfig.json", "apps/tools/panel/tsconfig.json", "apps/tools/hooks/tsconfig.json",
+				"apps/tools/hooks/tests/fixtures.ts",
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans := result.Plans[0].IndexPlans
+	if got, want := planRoots(plans), []string{"apps/tools", "apps/web/src"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("aggregate roots = %v, want %v", got, want)
+	}
+	tools := filepath.Join(target, "apps", "tools")
+	hooks, panel := filepath.Join(tools, "hooks"), filepath.Join(tools, "panel")
+	if got, want := plans[0].Args, []string{"index", "--cwd", tools, "--output", outputPathPlaceholder, hooks, panel}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("grouped indexer args = %v, want %v", got, want)
+	}
+	if got, want := plans[0].TypeScriptSourceRoots, []string{filepath.Join(hooks, "src"), filepath.Join(hooks, "tests"), panel}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("grouped source roots = %v, want %v", got, want)
+	}
+}
+
 func TestTypeScriptInputPreferenceUsesSrcBeforeDepthFallback(t *testing.T) {
 	target := t.TempDir()
 	projectRoot := filepath.Join(target, "apps", "web")

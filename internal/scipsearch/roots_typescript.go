@@ -11,22 +11,91 @@ import (
 )
 
 func typeScriptIndexPlans(targetRoot string, inputs []typeScriptCommandInputs) []RuntimeCommandPlan {
-	plans := make([]RuntimeCommandPlan, 0, len(inputs))
-	for _, input := range inputs {
-		aggregateRoot, ok := aggregateRootFor(targetRoot, input.Cwd)
+	groups := groupTypeScriptInputs(inputs)
+	plans := make([]RuntimeCommandPlan, 0, len(groups))
+	for _, group := range groups {
+		cwd := group.projects[0].Cwd
+		var sourceRoots []string
+		if len(group.projects) > 1 {
+			sourceRoots = dedupePaths(group.sourceRoots)
+			sort.Strings(sourceRoots)
+			for _, root := range sourceRoots {
+				for !pathWithin(cwd, root) {
+					cwd = filepath.Dir(cwd)
+				}
+			}
+		}
+		args := []string{"index", "--cwd", cwd, "--output", outputPathPlaceholder}
+		for _, project := range group.projects {
+			args = append(args, project.ProjectRoot)
+		}
+		aggregateRoot, ok := aggregateRootFor(targetRoot, cwd)
 		if !ok {
 			continue
 		}
 		plans = append(plans, RuntimeCommandPlan{
-			Language:   LanguageTypeScript,
-			Name:       languageIndexers[LanguageTypeScript],
-			Args:       []string{"index", "--cwd", input.Cwd, "--output", outputPathPlaceholder, input.ProjectRoot},
-			Dir:        targetRoot,
-			OutputPath: outputPathPlaceholder,
-			Root:       aggregateRoot,
+			Language:              LanguageTypeScript,
+			Name:                  languageIndexers[LanguageTypeScript],
+			Args:                  args,
+			Dir:                   targetRoot,
+			OutputPath:            outputPathPlaceholder,
+			Root:                  aggregateRoot,
+			TypeScriptSourceRoots: sourceRoots,
 		})
 	}
 	return plans
+}
+
+type typeScriptIndexGroup struct {
+	projects    []typeScriptCommandInputs
+	sourceRoots []string
+}
+
+// groupTypeScriptInputs retains all declared roots for overlap detection,
+// even though each project has a single preferred cwd for standalone indexing.
+func groupTypeScriptInputs(inputs []typeScriptCommandInputs) []typeScriptIndexGroup {
+	rootsByProject := make(map[string][]string)
+	for _, input := range inputs {
+		rootsByProject[input.ProjectRoot] = append(rootsByProject[input.ProjectRoot], input.Cwd)
+	}
+
+	var groups []typeScriptIndexGroup
+	for _, project := range dedupeTypeScriptInputs(inputs) {
+		group := typeScriptIndexGroup{
+			projects:    []typeScriptCommandInputs{project},
+			sourceRoots: rootsByProject[project.ProjectRoot],
+		}
+		// Existing groups are disjoint. A project can join more than one
+		// existing group when its sources bridge them.
+		disjoint := groups[:0]
+		for _, existing := range groups {
+			if typeScriptSourceRootsOverlap(group.sourceRoots, existing.sourceRoots) {
+				group.projects = append(group.projects, existing.projects...)
+				group.sourceRoots = append(group.sourceRoots, existing.sourceRoots...)
+			} else {
+				disjoint = append(disjoint, existing)
+			}
+		}
+		sort.Slice(group.projects, func(i, j int) bool {
+			return group.projects[i].ProjectRoot < group.projects[j].ProjectRoot
+		})
+		groups = append(disjoint, group)
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		return groups[i].projects[0].ProjectRoot < groups[j].projects[0].ProjectRoot
+	})
+	return groups
+}
+
+func typeScriptSourceRootsOverlap(first, second []string) bool {
+	for _, a := range first {
+		for _, b := range second {
+			if pathWithin(a, b) || pathWithin(b, a) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func pairingTypeScriptCommandInputs(targetRoot string, files []string) []typeScriptCommandInputs {
@@ -55,7 +124,7 @@ func pairingTypeScriptCommandInputs(targetRoot string, files []string) []typeScr
 			candidates = append(candidates, typeScriptCommandInputs{Cwd: candidate.sourceRoot, ProjectRoot: candidate.projectRoot})
 		}
 	}
-	return dedupeTypeScriptInputs(candidates)
+	return candidates
 }
 
 type typeScriptCommandInputs struct {

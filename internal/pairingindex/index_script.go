@@ -171,11 +171,12 @@ if [ ! -f %s ]; then
 		if sourceExpr == "" {
 			sourceExpr = "-type f"
 		}
-		sourceRoot := scipSourceRoot(indexPlan)
-		exclusions := scipFindExclusions(indexPlan.Language, sourceRoot)
-		fmt.Fprintf(&freshness, `elif find %s %s %s -newer %s -print -quit | grep -q .; then
+		for _, sourceRoot := range scipSourceRoots(indexPlan) {
+			exclusions := scipFindExclusions(indexPlan.Language, sourceRoot)
+			fmt.Fprintf(&freshness, `elif find %s %s %s -newer %s -print -quit | grep -q .; then
 	%s=1
 `, shellQuote(sourceRoot), sourceExpr, exclusions, shellQuote(plan.OutputPath), needsVar)
+		}
 	}
 	freshness.WriteString("fi\n")
 
@@ -210,7 +211,7 @@ fi
 		commands.WriteString(aggregateRoot)
 		if indexPlan.Language == scipsearch.LanguageTypeScript {
 			fallbackDir := fmt.Sprintf("\"$%s/%s-%d-fallback\"", tmpVar, plan.Language, i)
-			fmt.Fprintf(&commands, "\t\t\telif %s%s; then\n", typeScriptFallbackCommand(indexPlan, plan.IndexPlans, fallbackDir, outputExpr), closeLockFD)
+			fmt.Fprintf(&commands, "\t\t\telif %s%s; then\n", typeScriptFallbackCommand(i, plan.IndexPlans, fallbackDir, outputExpr), closeLockFD)
 			fmt.Fprintf(&commands, "\t\t\t\techo \"%s: indexed %s SCIP root \"%s\" with a fallback tsconfig: its own could not be used\" >&2\n", scriptName(), plan.Language, shellWord(indexPlan.Root))
 			commands.WriteString(aggregateRoot)
 		}
@@ -238,20 +239,32 @@ fi
 // scip-typescript could not use, for example one that extends a file a tool
 // generates outside the repository. It writes a tsconfig with no extends and
 // neutral compiler options into the run's staging directory, never into the
-// checkout, and indexes sources under the root's --cwd with it, excluding
-// independently planned descendant roots so their documents are not duplicated
-// in the aggregate. Cross-file
+// checkout, and indexes the planned source roots with it, excluding independent
+// descendant roots so their documents are not duplicated in the aggregate. Cross-file
 // resolution can be weaker than with the project's own options (path aliases,
 // JSX), and files the project's config excludes are indexed too: the script
 // says the root used the fallback.
-func typeScriptFallbackCommand(plan scipsearch.RuntimeCommandPlan, plans []scipsearch.RuntimeCommandPlan, dirExpr, outputExpr string) string {
-	sourceRoot := filepath.ToSlash(scipSourceRoot(plan))
-	exclude := []string{sourceRoot + "/**/node_modules"}
-	for _, other := range plans {
-		otherRoot := scipSourceRoot(other)
-		relative, err := filepath.Rel(scipSourceRoot(plan), otherRoot)
-		if err == nil && relative != "." && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && !filepath.IsAbs(relative) {
-			exclude = append(exclude, filepath.ToSlash(otherRoot)+"/**/*")
+func typeScriptFallbackCommand(planIndex int, plans []scipsearch.RuntimeCommandPlan, dirExpr, outputExpr string) string {
+	plan := plans[planIndex]
+	sourceRoots := scipSourceRoots(plan)
+	include := make([]string, 0, len(sourceRoots))
+	exclude := make([]string, 0, len(sourceRoots))
+	for _, root := range sourceRoots {
+		include = append(include, filepath.ToSlash(root)+"/**/*")
+		exclude = append(exclude, filepath.ToSlash(root)+"/**/node_modules")
+	}
+	for i, other := range plans {
+		if i == planIndex {
+			continue
+		}
+		for _, otherRoot := range scipSourceRoots(other) {
+			for _, sourceRoot := range sourceRoots {
+				relative, err := filepath.Rel(sourceRoot, otherRoot)
+				if err == nil && relative != "." && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && !filepath.IsAbs(relative) {
+					exclude = append(exclude, filepath.ToSlash(otherRoot)+"/**/*")
+					break
+				}
+			}
 		}
 	}
 	config, err := json.Marshal(struct {
@@ -269,7 +282,7 @@ func typeScriptFallbackCommand(plan scipsearch.RuntimeCommandPlan, plans []scips
 			"skipLibCheck":               true,
 			"target":                     "esnext",
 		},
-		Include: []string{sourceRoot + "/**/*"},
+		Include: include,
 		Exclude: exclude,
 	})
 	if err != nil {
@@ -376,6 +389,13 @@ func scipSourceRoot(plan scipsearch.RuntimeCommandPlan) string {
 		}
 	}
 	return plan.Dir
+}
+
+func scipSourceRoots(plan scipsearch.RuntimeCommandPlan) []string {
+	if len(plan.TypeScriptSourceRoots) > 0 {
+		return plan.TypeScriptSourceRoots
+	}
+	return []string{scipSourceRoot(plan)}
 }
 
 func argValueAfter(args []string, flag string) (string, bool) {
