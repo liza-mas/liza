@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/liza-mas/liza/internal/gitbash"
 )
 
 // firstWrite closes ready on the command's first output.
@@ -26,10 +28,26 @@ func (w *firstWrite) Write(p []byte) (int, error) {
 // A grandchild that holds the output pipe would keep Wait blocked until
 // WaitDelay: cancellation must kill it through the job, without taskkill.
 func TestStartCancellationTerminatesTheGrandchildThroughTheJob(t *testing.T) {
+	// cmd.exe prints, then waits for ping.exe, its child, for ~30s.
+	testCancellationTerminatesTheGrandchild(t, "cmd.exe", "/c", "echo ready& ping -n 30 127.0.0.1")
+}
+
+// Git Bash asks for its children to break away from a job that allows it, so
+// such a child would outlive the cancellation that kills bash.
+func TestStartCancellationTerminatesTheGrandchildOfGitBash(t *testing.T) {
+	bash, err := gitbash.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The child prints, not bash: it has then started, in the job or out of it.
+	testCancellationTerminatesTheGrandchild(t, bash, "-c", "sh -c 'echo ready; sleep 30' & wait")
+}
+
+func testCancellationTerminatesTheGrandchild(t *testing.T, name string, args ...string) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	// cmd.exe prints, then waits for ping.exe, its child, for ~30s.
-	cmd := exec.CommandContext(ctx, "cmd.exe", "/c", "echo ready& ping -n 30 127.0.0.1")
+	cmd := exec.CommandContext(ctx, name, args...)
 	ConfigureCancellation(cmd)
 	cmd.Cancel = func() error {
 		t.Error("cancellation fell back to taskkill: the job did not terminate the tree")
@@ -44,7 +62,7 @@ func TestStartCancellationTerminatesTheGrandchildThroughTheJob(t *testing.T) {
 	select {
 	case <-out.ready:
 	case <-time.After(10 * time.Second):
-		t.Fatal("cmd.exe printed nothing within 10s")
+		t.Fatalf("%s printed nothing within 10s", name)
 	}
 	cancel()
 	start := time.Now()

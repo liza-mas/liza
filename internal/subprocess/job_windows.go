@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"runtime"
 	"sync/atomic"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -53,18 +52,14 @@ type processJob struct {
 	assigned atomic.Bool
 }
 
+// newProcessJob creates a job without JOB_OBJECT_LIMIT_BREAKAWAY_OK. Git Bash
+// starts its children outside a job that has that limit, so they would survive
+// the cancellation of their parent. A program that requests
+// CREATE_BREAKAWAY_FROM_JOB without checking for the limit fails to start its
+// child, as in any other job that withholds it.
 func newProcessJob() (*processJob, error) {
 	handle, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
-		return nil, err
-	}
-	// A descendant that asks to break away (CREATE_BREAKAWAY_FROM_JOB) must
-	// still start, as it would outside the job.
-	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK
-	if _, err := windows.SetInformationJobObject(handle, windows.JobObjectExtendedLimitInformation,
-		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
-		_ = windows.CloseHandle(handle)
 		return nil, err
 	}
 	return &processJob{handle: handle}, nil
