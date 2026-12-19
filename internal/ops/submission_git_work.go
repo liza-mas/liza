@@ -110,9 +110,13 @@ func (s *submissionRun) resolveCommitRef() (*preparedSubmission, error) {
 	return nil, nil
 }
 
-// checkPlanningOutputAcceptance is entry planning_output_acceptance: the
-// candidate's planning output declares parseable child Acceptance Contracts.
+// checkPlanningOutputAcceptance is entry planning_output_acceptance: the task
+// holds the output its transition needs, and the candidate's planning output
+// declares parseable child Acceptance Contracts.
 func (s *submissionRun) checkPlanningOutputAcceptance() error {
+	if err := requireRegisteredOutput(s.resolver, s.task); err != nil {
+		return err
+	}
 	return validatePlanningOutputAcceptance(s.projectRoot, s.task, s.preRebaseCommit)
 }
 

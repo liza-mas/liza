@@ -7,9 +7,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
+	"github.com/liza-mas/liza/internal/pipeline"
 	"github.com/liza-mas/liza/internal/referencecontract"
 )
 
@@ -111,6 +113,31 @@ func ResolveRefFragmentAt(g *git.Git, commit, ref string) error {
 		return err
 	}
 	return referencecontract.ResolveScalarFragment(content, fragment)
+}
+
+// requireRegisteredOutput refuses a task whose role pair feeds a per-subtask
+// transition when it holds no output entry: that transition would fail after the
+// merge, when the doer can no longer register one. A pair that declares a clean
+// state reports "nothing found" with empty output. The rule reads the configured
+// transitions, not whether config.no_follow_up currently lets them run: the
+// entries are the reviewed plan either way.
+func requireRegisteredOutput(resolver *pipeline.Resolver, task *models.Task) error {
+	if len(task.Output) > 0 {
+		return nil
+	}
+	consumers, err := resolver.OutputConsumerRolePairs(task.RolePair)
+	if err != nil {
+		return err
+	}
+	if len(consumers) == 0 {
+		return nil
+	}
+	if _, err := resolver.CleanStatus(task.RolePair); err == nil {
+		return nil
+	}
+	return &PreconditionError{Reason: fmt.Sprintf(
+		"task %s: output[] is empty, so its merge would create no child task. Register the plan's entries with %s, then resubmit; validate-payload only checks the file and registers nothing. If the plan needs no child task, run %s instead",
+		task.ID, brand.Command("set-task-output", task.ID, "--output", "<file>"), brand.Command("mark-blocked", task.ID))}
 }
 
 // validatePlanningOutputAcceptance checks future coding declarations in the

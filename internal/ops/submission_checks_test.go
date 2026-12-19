@@ -31,7 +31,7 @@ var entryCoverageTable = map[string]entryCoverage{
 	checkPipeline:                       {rows: []string{rowE02NoRolePair}},
 	checkOwnership:                      {rows: []string{rowE03aNotAssigned, rowE03bNoCheckpoint}},
 	checkWorktreeBranchName:             {rows: []string{rowE04OtherBranch}},
-	checkPlanningOutputAcceptanceName:   {rows: []string{rowE05UnparsableChildContract}},
+	checkPlanningOutputAcceptanceName:   {rows: []string{rowE05UnparsableChildContract, rowE05bEmptyPlanningOutput}},
 	checkPlanningOutputRuntimeInputName: {rows: []string{rowE06RuntimeInputWithoutRecipe}},
 	checkOutputRefFragmentsName:         {rows: []string{rowE07SlugFragment}},
 	checkTDD:                            {rows: []string{rowE08NoTestFile}},

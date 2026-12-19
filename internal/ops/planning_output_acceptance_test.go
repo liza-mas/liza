@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/models"
+	"github.com/liza-mas/liza/internal/paths"
+	"github.com/liza-mas/liza/internal/pipeline"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
@@ -58,6 +61,164 @@ func setupPlanningAcceptanceSubmission(t *testing.T, suffix string, legacy bool)
 		t.Fatal(err)
 	}
 	return root, taskID, commit, agentID, bb
+}
+
+// A plan whose output was never registered would merge without creating its
+// children, so submission refuses it and names the command that registers it.
+func TestSubmitForReview_PlanningTaskWithoutOutput(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		// empty leaves the task without output entries.
+		empty func(t *testing.T, root, taskID, agentID string, bb *db.Blackboard)
+	}{
+		{name: "never registered", empty: func(t *testing.T, _, taskID, _ string, bb *db.Blackboard) {
+			if err := bb.Modify(func(state *models.State) error {
+				state.FindTask(taskID).Output = nil
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "registered empty", empty: func(t *testing.T, root, taskID, agentID string, _ *db.Blackboard) {
+			if err := SetTaskOutput(root, &SetTaskOutputInput{TaskID: taskID, AgentID: agentID, Output: []models.OutputEntry{}}); err != nil {
+				t.Fatalf("SetTaskOutput(empty) error = %v", err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// GIVEN a committed plan whose task holds no output entry
+			root, taskID, commit, agentID, bb := setupPlanningAcceptanceSubmission(t, "", true)
+			state, err := bb.Read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			entries := state.FindTask(taskID).Output
+			tc.empty(t, root, taskID, agentID, bb)
+			statePath := paths.New(root).StatePath()
+			before, err := os.ReadFile(statePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// WHEN the planner submits it
+			_, err = SubmitForReview(root, taskID, commit, agentID)
+
+			// THEN the refusal is correctable, names the command and changes nothing
+			requireEmptyOutputRefusal(t, err, taskID)
+			after, err := os.ReadFile(statePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before, after) {
+				t.Fatal("the refused submission changed the state")
+			}
+
+			// AND registering the output makes the same commit submittable
+			if err := SetTaskOutput(root, &SetTaskOutputInput{TaskID: taskID, AgentID: agentID, Output: entries}); err != nil {
+				t.Fatalf("SetTaskOutput() error = %v", err)
+			}
+			if _, err := SubmitForReview(root, taskID, commit, agentID); err != nil {
+				t.Fatalf("SubmitForReview() after registration error = %v", err)
+			}
+		})
+	}
+}
+
+func requireEmptyOutputRefusal(t *testing.T, err error, taskID string) {
+	t.Helper()
+	var refusal *LifecycleError
+	if !errors.As(err, &refusal) {
+		t.Fatalf("SubmitForReview() error = %v, want a lifecycle refusal", err)
+	}
+	if refusal.Outcome.Outcome != models.LifecycleInvalidInput || refusal.Outcome.SafeAction != string(LifecycleSafeActionCorrectInput) || refusal.Outcome.Effects != string(LifecycleEffectsNone) {
+		t.Fatalf("refusal = %+v, want INVALID_INPUT, correct_input and no effects", refusal.Outcome)
+	}
+	if !strings.Contains(err.Error(), "output[]") || !strings.Contains(err.Error(), "set-task-output "+taskID) {
+		t.Fatalf("refusal %q does not name the empty output[] and the set-task-output command", err)
+	}
+}
+
+// Empty output is refused by what the role pair feeds, not by its task type or
+// by whether the follow-up may currently run.
+func TestSubmitForReview_EmptyOutputByRolePair(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, rolePair, status, agentID string
+		taskType                        models.TaskType
+		noFollowUp, refused             bool
+	}{
+		{name: "many-to-one source", rolePair: "us-writing-pair", status: "WRITING_US", agentID: "us-writer-1", taskType: models.TaskTypePlanning},
+		{name: "pair with a clean state", rolePair: "integration-pair", status: "ANALYZING_INTEGRATION", agentID: "integration-analyst-1", taskType: models.TaskTypePlanning},
+		{name: "architecture whose follow-up is suppressed", rolePair: "architecture-pair", status: "ARCHITECTING", agentID: "architect-1", taskType: models.TaskTypeArchitecture, noFollowUp: true, refused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, taskID, commit, plannerID, bb := setupPlanningAcceptanceSubmission(t, "", true)
+			if err := bb.Modify(func(state *models.State) error {
+				state.Config.NoFollowUp = tc.noFollowUp
+				task := state.FindTask(taskID)
+				task.Type, task.RolePair, task.Status, task.Output = tc.taskType, tc.rolePair, models.TaskStatus(tc.status), nil
+				task.AssignedTo, task.History[0].Agent = &tc.agentID, &tc.agentID
+				state.Agents[tc.agentID] = state.Agents[plannerID]
+				delete(state.Agents, plannerID)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			_, err := SubmitForReview(root, taskID, commit, tc.agentID)
+			if tc.refused {
+				requireEmptyOutputRefusal(t, err, taskID)
+			} else if err != nil {
+				t.Fatalf("SubmitForReview() error = %v, want empty output admitted", err)
+			}
+		})
+	}
+}
+
+func TestRequireRegisteredOutput_ShippedRolePairs(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	testhelpers.SetupPipelineConfig(t, root)
+	resolver, config, err := loadResolver(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refuses := map[string]bool{
+		"epic-planning-main-pair": true, "epic-planning-pair": true,
+		"code-planning-main-pair": true, "code-planning-pair": true,
+		"architecture-main-pair": true, "architecture-pair": true,
+		"us-writing-pair": false, "coding-pair": false,
+		"slice-integration-pair": false, "integration-pair": false, "deep-review-pair": false,
+	}
+	if len(refuses) != len(config.Pipeline.RolePairs) {
+		t.Fatalf("the table names %d role pairs, the shipped pipeline has %d", len(refuses), len(config.Pipeline.RolePairs))
+	}
+	for rolePair, want := range refuses {
+		err := requireRegisteredOutput(resolver, &models.Task{ID: "task-1", RolePair: rolePair})
+		var refusal *PreconditionError
+		if got := errors.As(err, &refusal); got != want || (err != nil) != want {
+			t.Errorf("%s with empty output: error = %v, want refused = %t", rolePair, err, want)
+		}
+		if err := requireRegisteredOutput(resolver, &models.Task{ID: "task-1", RolePair: rolePair, Output: []models.OutputEntry{{}}}); err != nil {
+			t.Errorf("%s with one entry: error = %v, want admitted", rolePair, err)
+		}
+	}
+}
+
+func TestRequireRegisteredOutput_PairWithoutTransitions(t *testing.T) {
+	t.Parallel()
+	// GIVEN a custom pipeline that ends at architecture
+	root := t.TempDir()
+	testhelpers.SetupPipelineConfig(t, root)
+	_, config, err := loadResolver(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.Pipeline.PipelineTransitions = nil
+	// WHEN an architecture task holds no output THEN nothing consumes it
+	if err := requireRegisteredOutput(pipeline.NewResolver(config), &models.Task{ID: "task-1", RolePair: "architecture-pair"}); err != nil {
+		t.Fatalf("error = %v, want admitted", err)
+	}
 }
 
 func TestSubmitForReview_PlanningOutputAcceptance(t *testing.T) {

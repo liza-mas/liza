@@ -189,6 +189,12 @@ func parityRefusalCases() []parityCase {
 			root, taskID, commit, agentID, bb := setupPlanningAcceptanceSubmission(t, "\nRun from the child worktree root.\n", false)
 			return &checkFixture{root: root, taskID: taskID, agentID: agentID, commit: commit, bb: bb, probe: t.TempDir()}
 		}, parityWant{verdict: SubmissionVerdictRefused, at: checkPlanningOutputAcceptanceName}},
+		{rowE05bEmptyPlanningOutput, func(t *testing.T) *checkFixture {
+			root, taskID, commit, agentID, bb := setupPlanningAcceptanceSubmission(t, "", false)
+			f := &checkFixture{root: root, taskID: taskID, agentID: agentID, commit: commit, bb: bb, probe: t.TempDir()}
+			modifyTask(t, f, func(task *models.Task) { task.Output = nil })
+			return f
+		}, parityWant{verdict: SubmissionVerdictRefused, at: checkPlanningOutputAcceptanceName}},
 		{rowE06RuntimeInputWithoutRecipe, func(t *testing.T) *checkFixture {
 			root, taskID, commit, agentID, bb := setupPlanningAcceptanceSubmission(t, "", false)
 			f := &checkFixture{root: root, taskID: taskID, agentID: agentID, commit: commit, bb: bb, probe: t.TempDir()}
@@ -309,6 +315,7 @@ const (
 	rowE03bNoCheckpoint                    = "E03b_no_checkpoint"
 	rowE04OtherBranch                      = "E04_other_branch"
 	rowE05UnparsableChildContract          = "E05_unparsable_child_contract"
+	rowE05bEmptyPlanningOutput             = "E05b_empty_planning_output"
 	rowE06RuntimeInputWithoutRecipe        = "E06_runtime_input_without_recipe"
 	rowE07SlugFragment                     = "E07_slug_fragment"
 	rowE08NoTestFile                       = "E08_no_test_file"

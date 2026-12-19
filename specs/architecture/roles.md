@@ -246,6 +246,11 @@ rejected commit as a reading start; complete rejection obligations remain author
 - Waiver: code tasks with no behavior change (cosmetic fixes, comment edits) can declare `tdd_not_required` with justification in the checkpoint; Code Reviewer verifies
 - Rationale: Coder can't validate their work without tests; separate test tasks break TDD flow
 
+**Registered output (doers whose role-pair feeds a `per-subtask` transition):**
+- `submit-for-review` refuses the task while `output[]` is empty: its merge would create no child task. The refusal is a correctable precondition (`invalid_input`, `correct_input`, no state change) that names `set-task-output`; a `validate-payload` preflight registers nothing.
+- The configured transitions decide, not the role or task type, and `no_follow_up` does not lift the requirement. Empty output stays valid where nothing consumes it per entry (no such transition, or only `many-to-one`/`one-to-one`) and for a role-pair that declares a `clean` state, where it means no findings ([ADR-0055](ADR/0055-integration-sub-pipeline.md)).
+- A plan that needs no child task is marked blocked, not submitted empty.
+
 **Prevention record (every doer submission):**
 - `submit-for-review` reads the commits the submission will publish: those on the task branch not on the integration branch and not already applied there, merges excluded. Every one is treated as the agent's.
 - A commit whose subject has Conventional Commit type `fix` must carry a prevention record in its final trailer block, in the format of the installed `prevention-record.md` reference (Scope 0, ADR-0250). The check reads the block's raw lines; git alone decides where the block is.

@@ -36,6 +36,7 @@ type recordScenarioOptions struct {
 	waiveTDD                    bool
 	integrationConfig           string
 	cases                       []string
+	output                      []models.OutputEntry
 }
 
 func (o recordScenarioOptions) withDefaults() recordScenarioOptions {
@@ -93,7 +94,7 @@ func newRecordScenario(t *testing.T, fixtureDir string, opts recordScenarioOptio
 		Config: models.Config{IntegrationBranch: opts.integrationConfig, LeaseDuration: 1800},
 		Tasks: []models.Task{{
 			ID: taskID, Type: opts.taskType, Description: "prevention record gate", Status: models.TaskStatus(opts.status),
-			RolePair: opts.rolePair, AssignedTo: &agentID, LeaseExpires: &lease, Worktree: &worktree, BaseCommit: &base,
+			RolePair: opts.rolePair, Output: opts.output, AssignedTo: &agentID, LeaseExpires: &lease, Worktree: &worktree, BaseCommit: &base,
 			Iteration: 1, Created: time.Now().UTC(),
 			History: []models.TaskHistoryEntry{{Time: time.Now().UTC(), Event: models.TaskEventPreExecutionCheckpoint, Agent: &agentID, Extra: extra}},
 		}},
@@ -163,6 +164,8 @@ func TestSubmitForReview_PreventionRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build the fixture: %v", err)
 	}
+	// planned is the output a planning doer registers before submitting.
+	planned := []models.OutputEntry{{Desc: "write stories", DoneWhen: "stories reviewed", Scope: "stories", SpecRef: "README.md", EpicRef: "README.md"}}
 	coding := func(cases ...string) recordScenarioOptions {
 		return recordScenarioOptions{waiveTDD: true, cases: cases}
 	}
@@ -313,7 +316,7 @@ func TestSubmitForReview_PreventionRecord(t *testing.T) {
 	t.Run("E8_every_doer_and_after_the_test_file_check", func(t *testing.T) {
 		t.Parallel()
 		planning := newRecordScenario(t, fixture.Dir, recordScenarioOptions{
-			rolePair: "epic-planning-pair", status: "EPIC_PLANNING", agentRole: "epic-planner", taskType: models.TaskTypePlanning, cases: []string{"c09"},
+			rolePair: "epic-planning-pair", status: "EPIC_PLANNING", agentRole: "epic-planner", taskType: models.TaskTypePlanning, cases: []string{"c09"}, output: planned,
 		})
 		_, err := planning.submit()
 		if err == nil || !strings.Contains(asRecordRefusal(t, err).Reason, "record_missing") {
@@ -386,7 +389,7 @@ func TestSubmitForReview_PreventionRecord(t *testing.T) {
 	t.Run("E11_an_unreadable_range_keeps_its_own_message", func(t *testing.T) {
 		t.Parallel()
 		s := newRecordScenario(t, fixture.Dir, recordScenarioOptions{
-			rolePair: "epic-planning-pair", status: "EPIC_PLANNING", agentRole: "epic-planner", taskType: models.TaskTypePlanning, cases: []string{"c14"},
+			rolePair: "epic-planning-pair", status: "EPIC_PLANNING", agentRole: "epic-planner", taskType: models.TaskTypePlanning, cases: []string{"c14"}, output: planned,
 		})
 		missing := strings.Repeat("ab", 20)
 		testhelpers.AssertNoError(t, s.bb.Modify(func(state *models.State) error {

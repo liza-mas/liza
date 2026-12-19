@@ -683,6 +683,9 @@ func newGateLoopFixture(t *testing.T, role gateVerdictRole, mutate func(*models.
 		ID: taskID, Type: role.taskType, RolePair: role.rolePair, Description: "Gate loop task",
 		Status: initial, Priority: 1, Created: now, SpecRef: "README.md", DoneWhen: "Task is complete", Scope: "Test scope",
 	}
+	if role.taskType == models.TaskTypePlanning {
+		task.Output = []models.OutputEntry{{Desc: "Planned work", DoneWhen: "Work is complete", Scope: "Test scope", SpecRef: "README.md", PlanRef: "README.md"}}
+	}
 	if mutate != nil {
 		mutate(&task)
 	}

@@ -1293,6 +1293,11 @@ func prepareApprovedMutation(t *testing.T, fixture *slicedLifecycleFixture, task
 	}); err != nil {
 		t.Fatalf("WriteCheckpoint(%s): %v", taskID, err)
 	}
+	if err := ops.SetTaskOutput(fixture.root, &ops.SetTaskOutputInput{TaskID: taskID, AgentID: architectID, Output: []models.OutputEntry{
+		{Desc: "plan the mutation", DoneWhen: "mutation planned", Scope: fileName, SpecRef: "README.md", ArchRef: "README.md#Test"},
+	}}); err != nil {
+		t.Fatalf("SetTaskOutput(%s): %v", taskID, err)
+	}
 	reviewCommit := testhelpers.MustGit(t, worktree, "rev-parse", "HEAD")
 	if _, err := ops.SubmitForReview(fixture.root, taskID, reviewCommit, architectID); err != nil {
 		t.Fatalf("SubmitForReview(%s): %v", taskID, err)
@@ -1305,6 +1310,12 @@ func prepareApprovedMutation(t *testing.T, fixture *slicedLifecycleFixture, task
 	if _, err := ops.SubmitVerdict(fixture.root, taskID, "APPROVED", "", reviewerID, ""); err != nil {
 		t.Fatalf("SubmitVerdict(%s): %v", taskID, err)
 	}
+	// Only the mutation matters here, so the hand-off is retired and opens no
+	// child work. plan-check --retire needs a MERGED task, but callers race the
+	// merge itself and need the hand-off settled when it lands.
+	fixture.modify(t, func(state *models.State) {
+		state.FindTask(taskID).PlanCheck = &models.PlanCheck{Verdict: models.PlanCheckRetired, Ruling: "mutation fixture", By: "operator", At: time.Now().UTC()}
+	})
 	return taskID, reviewerID
 }
 
