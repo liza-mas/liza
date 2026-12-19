@@ -124,8 +124,9 @@ func roleWaitingSince(state *models.State, taskIDs []string, now time.Time) time
 }
 
 // taskReadySince approximates when task became actionable: its last history
-// entry, or a dependency's last history entry when later (the dependency's
-// merge is what made the task ready, and is recorded on the dependency only).
+// entry other than an orchestrator assessment, or a dependency's when later (the
+// dependency's merge is what made the task ready, and is recorded on the
+// dependency only).
 func taskReadySince(state *models.State, task *models.Task) time.Time {
 	ready := lastHistoryTime(task)
 	for _, dependencyID := range task.DependsOn {
@@ -139,8 +140,8 @@ func taskReadySince(state *models.State, task *models.Task) time.Time {
 }
 
 func lastHistoryTime(task *models.Task) time.Time {
-	if len(task.History) == 0 {
-		return time.Time{}
+	if last := models.LastNonAssessmentEntry(task); last != nil {
+		return last.Time
 	}
-	return task.History[len(task.History)-1].Time
+	return time.Time{}
 }

@@ -25,6 +25,12 @@ func TestInVerdictHandoffBoundaries(t *testing.T) {
 		{"verdict G+1ns ago", withLast(TaskEventRejected, now.Add(-VerdictHandoffGrace-time.Nanosecond)), false},
 		{"verdict 1s in the future", withLast(TaskEventRejected, now.Add(time.Second)), false},
 		{"zero verdict time", withLast(TaskEventRejected, time.Time{}), false},
+		{"verdict then assessment", func() *Task {
+			task := withLast(TaskEventRejected, now.Add(-time.Minute))
+			task.History = append(task.History, TaskHistoryEntry{Time: now, Event: TaskEventOrchestratorAssessment})
+			return task
+		}(), true},
+		{"assessment without a verdict", withLast(TaskEventOrchestratorAssessment, now), false},
 		{"last entry is not a verdict", withLast(TaskEventBlocked, now), false},
 		{"no history", &Task{}, false},
 	}

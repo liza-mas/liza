@@ -416,9 +416,9 @@ without that marker must enforce the same effective cap as a fresh claim.
 Continuation exempts only the iteration charge; exhausted review budgets still
 escalate unless an authorized recovery explicitly resets that budget.
 
-**Orthogonal to hypothesis exhaustion:** `failed_by` tracks integration failures
-(two different coders BLOCKED on the same task). Cap-triggered attempt transitions
-do not write to `failed_by`.
+**Orthogonal to hypothesis exhaustion:** `failed_by` tracks agents whose
+integrated change failed (see [Hypothesis Exhaustion Rule](#hypothesis-exhaustion-rule)).
+Cap-triggered attempt transitions do not write to `failed_by`.
 
 **Orthogonal to phase-consistency blocking:** Multi-phase planning allows later
 planning phases to BLOCK immediately via PHASE CONSISTENCY RULE. That path is a
@@ -429,7 +429,7 @@ increment `attempt` or trigger attempt transitions.
 
 ## Hypothesis Exhaustion Rule
 
-If same task is BLOCKED by two different coders:
+If two different agents are recorded in a task's `failed_by`:
 
 1. Task framing presumed wrong
 2. Task cannot be reassigned unchanged
@@ -438,7 +438,16 @@ If same task is BLOCKED by two different coders:
 
 This prevents infinite polite failure.
 
-**Note:** Hypothesis exhaustion tracks integration failures via `failed_by`, orthogonal to cap-triggered attempt transitions. Cap-triggered paths (iteration or review cycle limits) do not write to `failed_by`.
+**What counts:** a merge that fails because of the change itself — integration tests failed, post-merge state validation failed, or the worktree HEAD is not the approved commit — adds the merging agent to `failed_by`. The second distinct agent blocks the task in the same transaction.
+
+**What does not:** a rebase or merge conflict (the integration branch moved), a broken review boundary (the reviewer only found it), and cap-triggered paths (iteration or review cycle limits). They neither write to `failed_by` nor block the task as exhausted, so a conflict on approved work always goes to `INTEGRATION_FAILED` for repair.
+
+**After an unblock:** `failed_by` is kept, so the task wakes the orchestrator as `HYPOTHESIS_EXHAUSTED` until the orchestrator assesses it. `assess-hypothesis-exhausted` records the decision and changes neither status nor owner. The task then stays quiet until it is rejected or unblocked again, its dependencies change or become satisfied, or a human note targets it. Claims, checkpoints, submissions, approvals and conflicts do not wake the orchestrator.
+
+If the task becomes BLOCKED during the turn, leave its disposition to
+`assess-blocked`. A hypothesis assessment cannot replace an existing blocked
+assessment or human request. A new attempt that clears exhaustion also
+resolves the wake for that task.
 
 Tracked via:
 ```yaml
@@ -480,7 +489,7 @@ retargets the original's consumers in one transaction. See
 | Integration failed | Task reclaimable with integration-fix scope |
 | Review boundary metadata stale | Operator/supervisor runs `liza update-review-commit <task-id>`; task remains submitted/reviewable |
 | Review base orphaned (no longer on the integration branch) | Reviewer supervisor heals it in place, or routes it to `INTEGRATION_FAILED` with the `rebase --onto` repair (ADR-0200) |
-| Two coders failed same task | Hypothesis exhaustion → mandatory rescope |
+| Two agents recorded in `failed_by` | Hypothesis exhaustion → mandatory rescope |
 
 ### Review Budget Exhaustion Protocol
 

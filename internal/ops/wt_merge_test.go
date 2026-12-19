@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -2510,8 +2511,8 @@ func TestMergeWorktree_MergeConflict(t *testing.T) {
 	if task.Status != models.TaskStatusIntegrationFailed {
 		t.Errorf("Task status = %v, want INTEGRATION_FAILED", task.Status)
 	}
-	if len(task.FailedBy) == 0 || task.FailedBy[0] != agentID {
-		t.Errorf("FailedBy = %v, want [%s]", task.FailedBy, agentID)
+	if len(task.FailedBy) != 0 {
+		t.Errorf("FailedBy = %v after a merge conflict, want empty", task.FailedBy)
 	}
 	if !hasHandoffTriggerForTest(task.HandoffEvents, models.HandoffTriggerSubmission) {
 		t.Fatalf("INTEGRATION_FAILED task missing submission handoff event; handoff_events = %+v", task.HandoffEvents)
@@ -2528,66 +2529,57 @@ func TestMergeWorktree_MergeConflict(t *testing.T) {
 	}
 }
 
-func TestMergeWorktree_MergeConflict_SecondFailureBlocksTask(t *testing.T) {
+// Issue 234: only a failure of the integrated change counts against its agents.
+// A conflict adds no name and never blocks, even on a task that already has two
+// (unblocked, or from an older state); a counted second failure still blocks.
+func TestMarkIntegrationFailed_CountsOnlyFailuresOfTheChange(t *testing.T) {
 	t.Parallel()
-	taskID := "merge-conflict-second-failure"
-	agentID := "coder-1"
-	tmpDir, stateFile := setupMergeTestRepo(t, taskID, agentID)
+	const taskID, coderID, reviewerID = "task-count", "coder-1", "code-reviewer-1"
+	for _, tt := range []struct {
+		name        string
+		reason      IntegrationReason
+		prior       []string
+		wantStatus  models.TaskStatus
+		wantFailed  []string
+		wantBlocked bool
+	}{
+		{"conflict, one prior", IntegrationReasonMergeConflict, []string{"coder-2"}, models.TaskStatusIntegrationFailed, []string{"coder-2"}, false},
+		{"conflict, two prior", IntegrationReasonMergeConflict, []string{"coder-2", "coder-3"}, models.TaskStatusIntegrationFailed, []string{"coder-2", "coder-3"}, false},
+		{"tests failed, none prior", IntegrationReasonTestsFailed, nil, models.TaskStatusIntegrationFailed, []string{reviewerID}, false},
+		{"tests failed, one prior", IntegrationReasonTestsFailed, []string{"coder-2"}, models.TaskStatusBlocked, []string{"coder-2", reviewerID}, true},
+		{"HEAD mismatch, one prior", IntegrationReasonHEADMismatch, []string{"coder-2"}, models.TaskStatusBlocked, []string{"coder-2", reviewerID}, true},
+		{"state invalid, one prior", IntegrationReasonStateInvalid, []string{"coder-2"}, models.TaskStatusBlocked, []string{"coder-2", reviewerID}, true},
+		{"tests failed, same agent", IntegrationReasonTestsFailed, []string{reviewerID}, models.TaskStatusIntegrationFailed, []string{reviewerID}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			tmpDir, stateFile := setupPipelineTest(t)
+			now := time.Now().UTC()
+			expired := now.Add(-10 * time.Minute)
+			task := testhelpers.BuildTaskByStatus(taskID, models.TaskStatusApproved, now)
+			task.AssignedTo, task.LeaseExpires = testhelpers.StringPtr(coderID), &expired
+			task.FailedBy = slices.Clone(tt.prior)
+			state := testhelpers.CreateValidState()
+			state.Tasks = []models.Task{task}
+			testhelpers.WriteInitialState(t, stateFile, state)
+			pb, err := loadPipelineBundle(tmpDir)
+			testhelpers.AssertNoError(t, err)
 
-	bb := db.New(stateFile)
-	err := bb.Modify(func(state *models.State) error {
-		task := state.FindTask(taskID)
-		task.FailedBy = []string{"coder-2"}
-		return nil
-	})
-	testhelpers.AssertNoError(t, err)
+			testhelpers.AssertNoError(t, markIntegrationFailed(db.New(stateFile), taskID, reviewerID, tt.reason, "", pb))
 
-	cmd := exec.Command("git", "-C", tmpDir, "checkout", "integration")
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("Failed to checkout integration: %v", err)
-	}
-
-	conflictFile := filepath.Join(tmpDir, "test-"+taskID+".txt")
-	if err := os.WriteFile(conflictFile, []byte("conflicting content"), 0644); err != nil {
-		t.Fatalf("Failed to write conflict file: %v", err)
-	}
-
-	cmd = exec.Command("git", "-C", tmpDir, "add", ".")
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("Failed to git add: %v", err)
-	}
-
-	cmd = exec.Command("git", "-C", tmpDir, "commit", "-m", "Conflicting commit")
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("Failed to commit: %v", err)
-	}
-
-	_, err = MergeWorktree(tmpDir, taskID, agentID)
-	if err == nil {
-		t.Fatal("Expected error for merge conflict, got nil")
-	}
-
-	var intErr *IntegrationFailedError
-	if !errors.As(err, &intErr) {
-		t.Fatalf("Expected *IntegrationFailedError, got %T: %v", err, err)
-	}
-
-	state := readStateForTest(t, stateFile)
-	task := state.FindTask(taskID)
-	if task == nil {
-		t.Fatal("Task not found in state")
-	}
-	if task.Status != models.TaskStatusBlocked {
-		t.Fatalf("Task status = %v, want %v", task.Status, models.TaskStatusBlocked)
-	}
-	if task.BlockedReason == nil || !strings.Contains(*task.BlockedReason, "hypothesis_exhaustion") {
-		t.Fatalf("BlockedReason = %v, want hypothesis_exhaustion", task.BlockedReason)
-	}
-	if task.AssignedTo != nil || task.LeaseExpires != nil {
-		t.Fatalf("blocked exhausted task should be unassigned with no lease, assigned=%v lease=%v", task.AssignedTo, task.LeaseExpires)
-	}
-	if len(task.FailedBy) != 2 || task.FailedBy[0] != "coder-2" || task.FailedBy[1] != agentID {
-		t.Fatalf("FailedBy = %v, want [coder-2 %s]", task.FailedBy, agentID)
+			got := readStateForTest(t, stateFile).FindTask(taskID)
+			if got.Status != tt.wantStatus || !slices.Equal(got.FailedBy, tt.wantFailed) {
+				t.Errorf("status %s, failed_by %v; want %s, %v", got.Status, got.FailedBy, tt.wantStatus, tt.wantFailed)
+			}
+			if (got.BlockedReason != nil) != tt.wantBlocked {
+				t.Errorf("BlockedReason = %q, want blocked %v", optionalValue(got.BlockedReason), tt.wantBlocked)
+			}
+			// An unblocked failure leaves the doer its task, under a fresh lease.
+			kept := got.AssignedTo != nil && *got.AssignedTo == coderID && got.LeaseExpires != nil && got.LeaseExpires.After(now)
+			if kept == tt.wantBlocked {
+				t.Errorf("doer kept its task = %v, want %v", kept, !tt.wantBlocked)
+			}
+		})
 	}
 }
 

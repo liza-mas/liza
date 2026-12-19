@@ -26,8 +26,10 @@ func (r *AssessHypothesisExhaustedResult) GetWarnings() []string {
 }
 
 // AssessHypothesisExhausted records that the orchestrator has assessed a hypothesis-exhausted task.
-// If the exhausted task is not already BLOCKED, it transitions the task to BLOCKED
-// so the task cannot be reassigned unchanged.
+// It is a record only: the task keeps its status, owner and leases. Whoever counts the
+// failure that exhausts a task blocks it in the same transaction, so an exhausted task
+// that is not BLOCKED was unblocked on purpose (or comes from a state written before that
+// rule), and the assessment must not undo the unblock.
 func AssessHypothesisExhausted(projectRoot, taskID, note, agentID string) (*AssessHypothesisExhaustedResult, error) {
 	return assessHypothesisExhaustedWithOptionalAuthority(projectRoot, taskID, note, agentID, nil)
 }
@@ -57,7 +59,6 @@ type assessHypothesisExhaustedCall struct {
 	authority             *models.AgentAuthority
 	opts                  LifecycleRequestOptions
 	now                   time.Time
-	transitions           map[models.TaskStatus][]models.TaskStatus
 
 	result   *AssessHypothesisExhaustedResult
 	observed *models.Task
@@ -87,13 +88,8 @@ func assessHypothesisExhaustedWithOptionalAuthority(projectRoot, taskID, note, a
 	lp := paths.New(projectRoot)
 	bb := RequestBlackboard(lp.StatePath(), authority, call.opts)
 	call.now = time.Now().UTC()
-	resolver, _, err := loadResolver(projectRoot)
-	if err != nil {
-		return nil, WrapLifecycleError(assessHypothesisExhaustedOperation, nil, fmt.Errorf("failed to load pipeline config: %w", err), models.LifecycleStateChanged, LifecycleSafeActionRequery, LifecycleEffectsNone)
-	}
-	call.transitions = BuildPipelineTransitions(resolver)
 
-	err = lifecycleMutation(bb, authority)(call.mutate)
+	err := lifecycleMutation(bb, authority)(call.mutate)
 	if isLifecycleReplay(err) {
 		return call.result, nil
 	}
@@ -124,9 +120,8 @@ func (c *assessHypothesisExhaustedCall) validateCaller() error {
 	return nil
 }
 
-// mutate is the assessment transaction body: it resolves the request identity,
-// blocks the exhausted task when it is not already BLOCKED and records the
-// assessment.
+// mutate is the assessment transaction body: it resolves the request identity
+// and records the assessment.
 func (c *assessHypothesisExhaustedCall) mutate(state *models.State) (callbackErr error) {
 	defer func() {
 		callbackErr = WrapLifecycleError(assessHypothesisExhaustedOperation, c.observed, callbackErr, models.LifecycleInvalidInput, LifecycleSafeActionCorrectInput, LifecycleEffectsNone)
@@ -157,8 +152,14 @@ func (c *assessHypothesisExhaustedCall) mutate(state *models.State) (callbackErr
 		return WrapLifecycleError(assessHypothesisExhaustedOperation, task, &PreconditionError{Reason: fmt.Sprintf("task must not be in terminal status, current status: %s", task.Status)}, models.LifecycleAlreadyTransitioned, LifecycleSafeActionStop, LifecycleEffectsNone)
 	}
 
-	if _, err := blockTaskForHypothesisExhaustion(state, task, c.agentID, c.transitions, c.now); err != nil {
-		return err
+	// Legacy callers may record exhaustion on an unassessed block. Once
+	// it has a disposition, only assess-blocked may replace that decision.
+	if task.Status == models.TaskStatusBlocked {
+		_, human := models.CurrentAwaitingHuman(task)
+		if human || lastOrchestratorAssessment(task) != nil {
+			return lifecycleRequestError(task, request, models.LifecycleStateChanged, LifecycleSafeActionRequery, LifecycleEffectsNone,
+				"task has a blocked disposition; inspect it before using assess-blocked")
+		}
 	}
 
 	entry := models.TaskHistoryEntry{

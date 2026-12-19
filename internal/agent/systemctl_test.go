@@ -749,6 +749,62 @@ func TestVerifyOrchestratorStateChanges_HypothesisExhaustedNotResolved(t *testin
 	}
 }
 
+// Issue 234: an assessment keeps the status, so it must itself satisfy the turn,
+// and only for a task that was waiting on the orchestrator.
+func TestVerifyOrchestratorStateChanges_HypothesisExhaustedAssessed(t *testing.T) {
+	now := time.Now().UTC()
+	assessment := func(at time.Time) models.TaskHistoryEntry {
+		return models.TaskHistoryEntry{Time: at, Event: models.TaskEventOrchestratorAssessment}
+	}
+	for _, tt := range []struct {
+		name    string
+		assess  string
+		wantErr bool
+	}{
+		{"waiting task assessed", "waiting", false},
+		{"only the quiet task assessed", "quiet", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
+			testhelpers.SetupPipelineConfig(t, tmpDir)
+			build := func() *models.State {
+				state := testhelpers.CreateValidState()
+				for _, id := range []string{"waiting", "quiet"} {
+					task := testhelpers.BuildTaskByStatus(id, models.TaskStatusReady, now.Add(-time.Hour))
+					task.FailedBy = []string{"coder-1", "coder-2"}
+					if id == "quiet" {
+						task.History = append(task.History, assessment(now.Add(-time.Minute)))
+					}
+					state.Tasks = append(state.Tasks, task)
+				}
+				return state
+			}
+			before, after := build(), build()
+			assessed := after.FindTask(tt.assess)
+			assessed.History = append(assessed.History, assessment(now))
+			testhelpers.WriteInitialState(t, statePath, after)
+
+			err := verifyOrchestratorStateChanges(db.New(statePath), before, nil, nil, nil)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("verification error = %v, want error %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestVerifyOrchestratorStateChanges_HypothesisExhaustedNewAttempt(t *testing.T) {
+	task := testhelpers.BuildTaskByStatus("waiting", models.TaskStatusReady, time.Now().UTC())
+	task.FailedBy = []string{"coder-1", "coder-2"}
+	before := &models.State{Tasks: []models.Task{task}}
+	task.Attempt = task.EffectiveAttempt() + 1
+	task.FailedBy = nil
+	turn := orchestratorTurnView{before: before, after: &models.State{Tasks: []models.Task{task}}}
+	if err := turn.verifyHypothesisExhausted(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestVerifyOrchestratorStateChanges_HypothesisExhaustedBlocked(t *testing.T) {
 	tmpDir := t.TempDir()
 	statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)

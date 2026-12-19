@@ -287,7 +287,7 @@ rejected commit as a reading start; complete rejection obligations remain author
 | Trigger | Condition | Action |
 |---------|-----------|--------|
 | Blocked task | Task status = BLOCKED | Evaluate rescope options |
-| Hypothesis exhaustion | Task has `failed_by` with ≥2 coders | Reassign or rescope |
+| Hypothesis exhaustion | Task not BLOCKED, `failed_by` with ≥2 agents, no assessment since the last new information ([rule](../protocols/task-lifecycle.md#hypothesis-exhaustion-rule)) | Rescope, or record an assessment; never reassign unchanged after a new failure |
 | Immediate discovery | Discovery with `urgency: immediate` not yet converted | Evaluate conversion to task |
 | Systemic finding | Discovery with `source: systemic-thinking` not yet converted | Evaluate: create task, defer to ISSUES_FILE, or dismiss |
 

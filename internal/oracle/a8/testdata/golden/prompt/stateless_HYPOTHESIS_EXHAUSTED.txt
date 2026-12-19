@@ -23,10 +23,9 @@ REPLACEMENT LINEAGE POLICY:
 3. Execute changes: update task and reassign, or supersede with new approach
 4. If breaking into smaller tasks — create them all in this session
 5. After analyzing each hypothesis-exhausted task:
-   - If you resolved it (superseded, updated guidance, fixed spec): no further action needed for that task
-   - If you CANNOT resolve it now: run liza assess-hypothesis-exhausted to record your assessment
-     Run: liza assess-hypothesis-exhausted <task-id> --note "<why it cannot be resolved now>" --agent-id orchestrator-1 --json
-     This transitions unresolved exhausted work to BLOCKED so it cannot be reassigned unchanged, and prevents re-waking until new information arrives (new failures, human notes).
+   - Re-read the task. Skip terminal, BLOCKED or no longer exhausted tasks.
+   - Otherwise run liza assess-hypothesis-exhausted <task-id> --request-id <id> --expected-transition <transition_id> --note "<change or obstacle>" --agent-id orchestrator-1 --json
+     Status and owner stay. Rejection, unblock, dependency changes or human notes can wake it again.
 6. All state modifications must be executed before you exit.
 
-Do NOT call liza sprint-checkpoint. You must either supersede the task, update its guidance, or assess it. Do NOT defer.
+Do NOT call liza sprint-checkpoint. Supersede or assess each remaining task now.

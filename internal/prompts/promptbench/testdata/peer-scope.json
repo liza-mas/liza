@@ -221,8 +221,8 @@
     {
       "role": "orchestrator",
       "variant": "wake HYPOTHESIS_EXHAUSTED",
-      "before_bytes": 20736,
-      "after_bytes": 20736,
+      "before_bytes": 20543,
+      "after_bytes": 20543,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0

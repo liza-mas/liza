@@ -209,8 +209,6 @@ tasks:
       spec_ref: ""
       done_when: ""
       scope: ""
-      failed_by:
-        - coder-1
       integration_failure:
         operation: submit-for-review
         reason: merge conflict

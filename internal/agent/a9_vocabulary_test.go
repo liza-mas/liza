@@ -51,7 +51,6 @@ func TestA9NamedVocabularyKeepsNumericValues(t *testing.T) {
 		"supervisorRunIDBytes":                {supervisorRunIDBytes, 16},
 		"entryPointValueParts":                {entryPointValueParts, 2},
 		"minOrderableCandidates":              {minOrderableCandidates, 2},
-		"hypothesisExhaustionMinFailures":     {hypothesisExhaustionMinFailures, 2},
 		"claudeToolResultMinMajor":            {claudeToolResultMinMajor, 2},
 		"claudeToolResultMinMinor":            {claudeToolResultMinMinor, 1},
 		"claudeToolResultMinPatch":            {claudeToolResultMinPatch, 267},

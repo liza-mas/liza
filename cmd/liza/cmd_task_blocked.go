@@ -495,8 +495,9 @@ var assessHypothesisExhaustedCmd = &cobra.Command{
 This prevents the orchestrator re-wake loop where hypothesis-exhausted tasks
 that have already been triaged continue to trigger new orchestrator sessions.
 
-After assessing, the task keeps its current status but won't trigger further
-wakes unless new activity occurs (new failures, human notes, etc.).
+After assessing, the task keeps its current status and owner. While it is not
+BLOCKED, it won't trigger further wakes until it is rejected or unblocked, its
+dependencies change or become satisfied, or a human note targets it.
 
 Requirements:
   - Agent ID must be provided (via --agent-id flag)

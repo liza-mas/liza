@@ -207,3 +207,79 @@ func TestActionableBlockedHypothesisPredicateUnchanged(t *testing.T) {
 		t.Fatal("new rejection must still wake hypothesis exhaustion")
 	}
 }
+
+// Issue 234: after an assessment only new information wakes the exhaustion
+// trigger. Progress on the task does not, and neither does a name this build
+// does not know.
+func TestHypothesisExhaustionWakeAfterAssessmentByEvent(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	for event, want := range map[models.TaskEventName]int{
+		models.TaskEventRejected:                 1,
+		models.TaskEventDependenciesRewritten:    1,
+		models.TaskEventDependencyRepairApplied:  1,
+		models.TaskEventUnblocked:                1,
+		models.TaskEventIntegrationFailed:        0,
+		models.TaskEventClaimed:                  0,
+		models.TaskEventClaimedForIntegrationFix: 0,
+		models.TaskEventReclaimedAfterRejection:  0,
+		models.TaskEventPreExecutionCheckpoint:   0,
+		models.TaskEventOutputSet:                0,
+		models.TaskEventSubmittedForReview:       0,
+		models.TaskEventApproved:                 0,
+		models.TaskEventClaimReleased:            0,
+		models.TaskEventHandoffInitiated:         0,
+		"event_from_another_build":               0,
+	} {
+		t.Run(string(event), func(t *testing.T) {
+			t.Parallel()
+			state := testhelpers.CreateValidState()
+			task := testhelpers.BuildTaskByStatus("target", models.TaskStatusReady, at)
+			task.FailedBy = []string{"coder-1", "coder-2"}
+			task.History = append(task.History,
+				models.TaskHistoryEntry{Time: at, Event: models.TaskEventOrchestratorAssessment},
+				models.TaskHistoryEntry{Time: at.Add(time.Second), Event: event})
+			state.Tasks = []models.Task{task}
+			if got := CountActionableHypothesisExhaustedTasks(state); got != want {
+				t.Errorf("actionable = %d after %s, want %d", got, event, want)
+			}
+		})
+	}
+}
+
+// An assessment made while BLOCKED judged a blocker the unblock removed, so the
+// live task wakes once more; the next assessment ends the wake through a claim.
+func TestHypothesisExhaustionWakesOncePerUnblock(t *testing.T) {
+	t.Parallel()
+	f := newOrchestratorLifecycleFixture(t, false, models.TaskStatusBlocked)
+	phaseRewriteState(t, f, func(state *models.State) {
+		task := state.FindTask("task-1")
+		task.FailedBy = []string{"coder-1", "coder-2"}
+		task.Worktree = nil
+	})
+	wakes := func(step string, want int) {
+		t.Helper()
+		if got := CountActionableHypothesisExhaustedTasks(readStateForTest(t, f.statePath)); got != want {
+			t.Errorf("exhaustion wakes after %s = %d, want %d", step, got, want)
+		}
+	}
+	if _, err := AssessBlocked(f.projectRoot, "task-1", "held", "orchestrator-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UnblockTask(f.projectRoot, "task-1", "", "resume the approved work", "orchestrator-1"); err != nil {
+		t.Fatal(err)
+	}
+	wakes("unblock", 1)
+	if _, err := AssessHypothesisExhausted(f.projectRoot, "task-1", "resumed on purpose", "orchestrator-1"); err != nil {
+		t.Fatal(err)
+	}
+	if status := readStateForTest(t, f.statePath).FindTask("task-1").Status; status == models.TaskStatusBlocked {
+		t.Error("assessment blocked the unblocked task again")
+	}
+	wakes("assessment", 0)
+	phaseRewriteState(t, f, func(state *models.State) {
+		task := state.FindTask("task-1")
+		task.History = append(task.History, models.TaskHistoryEntry{Time: time.Now().UTC().Add(time.Second), Event: models.TaskEventClaimed})
+	})
+	wakes("claim", 0)
+}

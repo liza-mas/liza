@@ -94,11 +94,22 @@ func (turn orchestratorTurnView) reportBlockedResolution() {
 		"hint", "Blocks may require human intervention")
 }
 
-// verifyHypothesisExhausted expects exhausted tasks to be blocked, superseded,
-// or otherwise made non-claimable.
+// verifyHypothesisExhausted expects at least one of the tasks that were waiting
+// on the orchestrator to be assessed or no longer actionable during the turn.
+// Tasks are followed by ID: assessing one that was already quiet resolves nothing.
 func (turn orchestratorTurnView) verifyHypothesisExhausted() error {
-	exhaustedBefore := countUnresolvedHypothesisExhausted(turn.before)
-	exhaustedAfter := countUnresolvedHypothesisExhausted(turn.after)
+	waiting := ops.ActionableHypothesisExhaustedTaskIDs(turn.before)
+	assessed := ops.TasksAssessedBetween(turn.before, turn.after)
+	stillWaiting := make(map[string]bool)
+	for _, id := range ops.ActionableHypothesisExhaustedTaskIDs(turn.after) {
+		stillWaiting[id] = true
+	}
+	exhaustedBefore, exhaustedAfter := len(waiting), 0
+	for _, id := range waiting {
+		if stillWaiting[id] && !assessed[id] {
+			exhaustedAfter++
+		}
+	}
 	if exhaustedAfter >= exhaustedBefore {
 		return fmt.Errorf("orchestrator completed with HYPOTHESIS_EXHAUSTED trigger but unresolved exhausted count didn't decrease (before: %d, after: %d)", exhaustedBefore, exhaustedAfter)
 	}
@@ -261,19 +272,4 @@ func verifiedSkipProjection(lifecycle *models.IntegrationLifecycle, assessment i
 	return skip.Assessment == assessment && skip.Rejection == "" && skip.SourceCommit == closure.SourceCommit &&
 		skip.MutationCount == len(lifecycle.MutationReceipts) &&
 		(result == nil || result.SkippedCommit == "" || result.SkippedCommit == closure.SourceCommit)
-}
-
-// hypothesisExhaustionMinFailures is the number of failed attempts at which a
-// task counts as hypothesis-exhausted. It mirrors the operations' own threshold,
-// which is unexported there.
-const hypothesisExhaustionMinFailures = 2
-
-func countUnresolvedHypothesisExhausted(state *models.State) int {
-	count := 0
-	for _, task := range state.Tasks {
-		if len(task.FailedBy) >= hypothesisExhaustionMinFailures && task.Status != models.TaskStatusBlocked && !task.Status.IsTerminal() {
-			count++
-		}
-	}
-	return count
 }

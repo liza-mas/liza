@@ -134,8 +134,6 @@ tasks:
       spec_ref: README.md
       done_when: Approved change merged
       scope: A6 merge fixture
-      failed_by:
-        - code-reviewer-1
       integration_failure:
         operation: wt-merge
         reason: merge conflict

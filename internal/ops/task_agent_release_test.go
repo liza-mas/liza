@@ -107,30 +107,6 @@ func TestReconcileMerged_ReleasesAssignedAgent(t *testing.T) {
 	assertAgentReleasedFromTask(t, stateFile, agentID)
 }
 
-func TestAssessHypothesisExhausted_ReleasesAssignedAgent(t *testing.T) {
-	t.Parallel()
-
-	tmpDir := t.TempDir()
-	stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
-
-	taskID := "task-1"
-	agentID := "coder-1"
-	now := time.Now().UTC()
-	state := testhelpers.CreateValidState()
-	task := testhelpers.BuildTaskByStatus(taskID, models.TaskStatusReady, now)
-	task.FailedBy = []string{"coder-1", "coder-2"}
-	state.Tasks = []models.Task{task}
-	state.Agents[agentID] = workingAgentForTask(taskID, now)
-	testhelpers.WriteInitialState(t, stateFile, state)
-
-	_, err := AssessHypothesisExhausted(tmpDir, taskID, "Needs spec revision", "orchestrator-1")
-	if err != nil {
-		t.Fatalf("AssessHypothesisExhausted() error = %v", err)
-	}
-
-	assertAgentReleasedFromTask(t, stateFile, agentID)
-}
-
 func workingAgentForTask(taskID string, now time.Time) models.Agent {
 	return models.Agent{
 		Role:         "coder",

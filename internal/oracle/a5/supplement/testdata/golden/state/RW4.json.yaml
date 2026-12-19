@@ -234,8 +234,6 @@ tasks:
       done_when: ""
       scope: ""
       rejection_reason: A5 defect
-      failed_by:
-        - code-reviewer-1
       integration_failure:
         detail: |
             failed to resolve effective review base: merge-base failed: git [merge-base <ID> integration] failed: exit status 128

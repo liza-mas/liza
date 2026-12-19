@@ -131,11 +131,27 @@ func runIdle(state *models.State, pr models.PipelineResolver) bool {
 	return true
 }
 
+// exhaustionWakeEvents are the task-history events that carry new information
+// about an assessed hypothesis-exhausted task that is not BLOCKED. Everything
+// else, names this build does not know included, is progress or bookkeeping: an
+// unblocked task must not wake the orchestrator at every claim and submission.
+//   - A rejection is the only new failure such a task can show: a counted
+//     integration failure blocks it, and integration_failed alone is a conflict
+//     or a broken review boundary.
+//   - An assessment recorded while BLOCKED judged a blocker that unblocking
+//     removed, so it does not cover the live task.
+var exhaustionWakeEvents = map[models.TaskEventName]struct{}{
+	models.TaskEventRejected:                {},
+	models.TaskEventDependenciesRewritten:   {},
+	models.TaskEventDependencyRepairApplied: {},
+	models.TaskEventUnblocked:               {},
+}
+
 // isTaskActionableSinceAssessment determines whether a task should trigger an
 // orchestrator wake. BLOCKED tasks compare the writer's content fingerprint.
 // For other tasks, returns true if:
 //   - No orchestrator_assessment history entry exists (never triaged)
-//   - The task itself has a non-assessment history entry after the last assessment
+//   - The task itself has an exhaustionWakeEvents entry after the last assessment
 //   - Any dependency became satisfied after the last assessment
 //   - A human note targets this task (by ID or "all") after the last assessment
 //
@@ -162,9 +178,9 @@ func isTaskActionableSinceAssessment(task *models.Task, state *models.State) boo
 		return BuildAssessmentFingerprint(state, task, candidate) != recorded
 	}
 
-	// Check own history for non-assessment activity after last assessment.
+	// Check own history for new information after last assessment.
 	for i := range task.History {
-		if task.History[i].Event != models.TaskEventOrchestratorAssessment &&
+		if _, wakes := exhaustionWakeEvents[task.History[i].Event]; wakes &&
 			task.History[i].Time.After(lastAssessment.Time) {
 			return true
 		}
@@ -370,16 +386,22 @@ func dependencySatisfactionChangedAfterAssessment(state *models.State, result mo
 // CountActionableHypothesisExhaustedTasks counts nonterminal, nonblocked tasks
 // with repeated coder failures and new information since their last assessment.
 func CountActionableHypothesisExhaustedTasks(state *models.State) int {
-	count := 0
+	return len(ActionableHypothesisExhaustedTaskIDs(state))
+}
+
+// ActionableHypothesisExhaustedTaskIDs returns, in state order, the tasks
+// CountActionableHypothesisExhaustedTasks counts.
+func ActionableHypothesisExhaustedTaskIDs(state *models.State) []string {
+	var ids []string
 	for i := range state.Tasks {
 		if len(state.Tasks[i].FailedBy) >= hypothesisExhaustionFailures &&
 			state.Tasks[i].Status != models.TaskStatusBlocked &&
 			!state.Tasks[i].Status.IsTerminal() &&
 			isTaskActionableSinceAssessment(&state.Tasks[i], state) {
-			count++
+			ids = append(ids, state.Tasks[i].ID)
 		}
 	}
-	return count
+	return ids
 }
 
 // CountUnseenHumanNotes counts operator notes no completed orchestrator turn

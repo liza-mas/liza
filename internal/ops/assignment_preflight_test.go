@@ -387,8 +387,8 @@ func TestReviewerValidationPreflightPreservesEarlierBoundaryFailure(t *testing.T
 						marks++
 					}
 				}
-				if marks != 1 || len(broken.FailedBy) != 1 || broken.FailedBy[0] != authority.ID {
-					t.Fatalf("boundary failure must be recorded exactly once: marks=%d failed_by=%v", marks, broken.FailedBy)
+				if marks != 1 || len(broken.FailedBy) != 0 {
+					t.Fatalf("boundary failure must be recorded exactly once and count against no agent: marks=%d failed_by=%v", marks, broken.FailedBy)
 				}
 				if coder := state.Agents["coder-1"]; coder.CurrentTask != nil || coder.Status == models.AgentStatusWorking {
 					t.Fatalf("boundary-failed task kept its executable owner: %#v", coder)

@@ -44,10 +44,13 @@ func TestOracleWtMerge(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				for _, field := range []string{"INTEGRATION_FAILED", "integration_failed", "integration_failure:", "failed_by:", "lifecycle:", "handoff_events:"} {
+				for _, field := range []string{"INTEGRATION_FAILED", "integration_failed", "integration_failure:", "lifecycle:", "handoff_events:"} {
 					if !bytes.Contains(state, []byte(field)) {
 						t.Errorf("merge conflict did not persist %s", field)
 					}
+				}
+				if bytes.Contains(state, []byte("failed_by:")) {
+					t.Error("merge conflict counted against an agent")
 				}
 			},
 		})

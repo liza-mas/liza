@@ -832,6 +832,8 @@ carry `auth.go` inside a sample YAML scope value, not a repository citation.
   closures does not edit the calculation.
 - `agent` keeps a mirrored copy of one `ops` threshold
   (`hypothesisExhaustionMinFailures`) until `ops` exports an owner.
+  *2026-12-19 (issue 234): removed; turn verification follows
+  `ops.ActionableHypothesisExhaustedTaskIDs`.*
 
 ## Alternatives Considered
 

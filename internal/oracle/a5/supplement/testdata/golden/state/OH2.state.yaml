@@ -218,8 +218,6 @@ tasks:
       spec_ref: ""
       done_when: ""
       scope: ""
-      failed_by:
-        - code-reviewer-1
       integration_failure:
         detail: "base_commit <commit:orphan> is no longer on integration branch integration and the task was not healed (rebase onto integration conflicts: rebase conflict: <git-rebase-transcript>); repair: git -C .worktrees/task-1 rebase --onto integration <commit:orphan>, then run liza update-review-commit task-1"
         operation: review-assignment

@@ -561,8 +561,10 @@ func truncateForDiagnostics(s string, limit int) string {
 // state) to INTEGRATION_FAILED when a rebase conflict is detected during submission.
 // Releases the agent so the orchestrator can re-assign a coder for conflict resolution.
 //
-// Sibling: markIntegrationFailed in wt_merge.go handles the post-review merge path.
-// Both share the pattern: transition → append FailedBy → write history entry.
+// A conflict says that the integration branch moved, not that the agent failed,
+// so it neither adds to FailedBy nor blocks the task as hypothesis-exhausted.
+//
+// Sibling: markIntegrationFailed in merge_failure.go handles the post-review merge path.
 // They differ in pre-conditions (approved vs implementing) and post-actions (agent release).
 func markSubmitRebaseConflict(bb *db.Blackboard, taskID, agentID string, authority *models.AgentAuthority, pipelineTransitions map[models.TaskStatus][]models.TaskStatus, request LifecycleRequest) error {
 	reason := string(IntegrationReasonMergeConflict)
@@ -577,7 +579,6 @@ func markSubmitRebaseConflict(bb *db.Blackboard, taskID, agentID string, authori
 		if err := t.TransitionWith(models.TaskStatusIntegrationFailed, pipelineTransitions); err != nil {
 			return err
 		}
-		t.FailedBy = appendUniqueAgentID(t.FailedBy, agentID)
 		t.IntegrationFix = false
 		t.AssignedTo = nil
 		t.LeaseExpires = nil
@@ -600,9 +601,6 @@ func markSubmitRebaseConflict(bb *db.Blackboard, taskID, agentID string, authori
 		}
 		t.IntegrationFailure = cloneMapForTaskDiagnostic(diagnostic)
 		t.History = append(t.History, entry)
-		if _, err := blockTaskForHypothesisExhaustion(s, t, agentID, pipelineTransitions, now); err != nil {
-			return err
-		}
 		t.HandoffEvents = append(t.HandoffEvents, models.HandoffEvent{
 			Timestamp: now,
 			Agent:     agentID,

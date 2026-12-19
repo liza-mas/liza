@@ -329,7 +329,7 @@ applicable.
 |-----------|------------------|----------|
 | Work only on claimed task; no modifications outside task scope; no "while I'm here" fixes. A coding task's scope grows only by a recorded scope exception (`unblock-task --scope-exception-file`): listed files, stated change, nothing else ([ADR-0206](specs/architecture/ADR/0206-in-task-scope-exceptions.md)) | Scope creep, unplanned rework | spec (`task-lifecycle.md`), contract (Rule 6), code (`scope_exception.go`) |
 | Adjacent problems discovered → logged to blackboard, not fixed; planner decides | Lost discoveries, unauthorized fixes | spec |
-| Hypothesis exhaustion: task BLOCKED by 2+ different coders → framing presumed wrong, must rescope/split/abandon | Infinite reassignment loops | spec (`task-lifecycle.md`), code (`assess_blocked.go`) |
+| Hypothesis exhaustion: 2+ different agents in `failed_by` → BLOCKED in the transaction that counts the failure; framing presumed wrong, must rescope/split/abandon. Conflicts and broken review boundaries are not counted | Infinite reassignment loops | spec (`task-lifecycle.md`), code (`merge_failure.go`, `hypothesis_exhaustion.go`) |
 | Spec is law (MAM): no improvements beyond spec, no refactoring outside scope, `done_when` is contract | Feature creep, moving goalpost | contract (MULTI_AGENT_MODE.md) |
 | Atomic intent: each task has exactly one intent; multi-intent → propose breakdown | Tangled concerns, approval confusion | contract (Rule 2) |
 

@@ -16,11 +16,10 @@ Multiple coders failed on same task. Re-evaluate and act NOW:
 3. Execute changes: update task and reassign, or supersede with new approach
 4. If breaking into smaller tasks — create them all in this session
 5. After analyzing each hypothesis-exhausted task:
-   - If you resolved it (superseded, updated guidance, fixed spec): no further action needed for that task
-   - If you CANNOT resolve it now: run {{binaryName}} assess-hypothesis-exhausted to record your assessment
-     Run: {{binaryName}} assess-hypothesis-exhausted <task-id> --note "<why it cannot be resolved now>" --agent-id {{.AgentID}} --json
-     This transitions unresolved exhausted work to BLOCKED so it cannot be reassigned unchanged, and prevents re-waking until new information arrives (new failures, human notes).
+   - Re-read the task. Skip terminal, BLOCKED or no longer exhausted tasks.
+   - Otherwise run {{binaryName}} assess-hypothesis-exhausted <task-id> --request-id <id> --expected-transition <transition_id> --note "<change or obstacle>" --agent-id {{.AgentID}} --json
+     Status and owner stay. Rejection, unblock, dependency changes or human notes can wake it again.
 6. All state modifications must be executed before you exit.
 
-Do NOT call {{binaryName}} sprint-checkpoint. You must either supersede the task, update its guidance, or assess it. Do NOT defer.
+Do NOT call {{binaryName}} sprint-checkpoint. Supersede or assess each remaining task now.
 {{- end -}}

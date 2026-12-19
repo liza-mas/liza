@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -119,58 +120,85 @@ func TestAssessHypothesisExhausted_TerminalStatus(t *testing.T) {
 	}
 }
 
-func TestAssessHypothesisExhausted_Success(t *testing.T) {
+// Issue 234: the assessment is a record. It must not undo an unblock or take a
+// live task from its doer.
+func TestAssessHypothesisExhausted_KeepsStatusAndOwnership(t *testing.T) {
 	t.Parallel()
+	for _, status := range []models.TaskStatus{models.TaskStatusReady, models.TaskStatusImplementing, models.TaskStatusBlocked} {
+		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
+			tmpDir := t.TempDir()
+			stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
+			now := time.Now().UTC()
+			state := testhelpers.CreateValidState()
+			task := testhelpers.BuildTaskByStatus("task-1", status, now)
+			task.FailedBy = []string{"coder-1", "coder-2"}
+			state.Tasks = []models.Task{task}
+			if task.AssignedTo != nil {
+				state.Agents[*task.AssignedTo] = workingAgentForTask("task-1", now)
+			}
+			testhelpers.WriteInitialState(t, stateFile, state)
+			before := readStateForTest(t, stateFile)
 
-	tmpDir := t.TempDir()
-	stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
+			result, err := AssessHypothesisExhausted(tmpDir, "task-1", "Needs spec revision", "orchestrator-1")
+			if err != nil {
+				t.Fatalf("AssessHypothesisExhausted() error: %v", err)
+			}
+			if result.TaskID != "task-1" {
+				t.Errorf("TaskID = %q, want %q", result.TaskID, "task-1")
+			}
 
-	now := time.Now().UTC()
-	state := testhelpers.CreateValidState()
-	task := testhelpers.BuildTaskByStatus("task-1", models.TaskStatusReady, now)
-	task.FailedBy = []string{"coder-1", "coder-2"}
-	state.Tasks = []models.Task{task}
-	testhelpers.WriteInitialState(t, stateFile, state)
+			after := readStateForTest(t, stateFile)
+			want, got := before.FindTask("task-1"), after.FindTask("task-1")
+			if got.Status != want.Status {
+				t.Errorf("assessment moved the task from %s to %s", want.Status, got.Status)
+			}
+			if len(got.History) != len(want.History)+1 {
+				t.Fatalf("history grew by %d entries, want 1", len(got.History)-len(want.History))
+			}
+			entry := got.History[len(got.History)-1]
+			if entry.Event != models.TaskEventOrchestratorAssessment || entry.Agent == nil || *entry.Agent != "orchestrator-1" ||
+				entry.Note == nil || *entry.Note != "Needs spec revision" {
+				t.Errorf("recorded entry = %+v, want the orchestrator's assessment with its note", entry)
+			}
+			// Apart from the record and its lifecycle receipt, nothing moved.
+			unrecorded := *got
+			unrecorded.History, unrecorded.Lifecycle = want.History, want.Lifecycle
+			if !reflect.DeepEqual(&unrecorded, want) {
+				t.Errorf("assessment changed the task: status %s -> %s, assigned_to %v -> %v", want.Status, got.Status, want.AssignedTo, got.AssignedTo)
+			}
+			if !reflect.DeepEqual(after.Agents, before.Agents) {
+				t.Error("assessment changed an agent row")
+			}
+		})
+	}
+}
 
-	result, err := AssessHypothesisExhausted(tmpDir, "task-1", "Needs spec revision", "orchestrator-1")
-	if err != nil {
-		t.Fatalf("AssessHypothesisExhausted() error: %v", err)
-	}
-
-	if result.TaskID != "task-1" {
-		t.Errorf("TaskID = %q, want %q", result.TaskID, "task-1")
-	}
-
-	// Verify history entry
-	bb := db.New(stateFile)
-	readState, err := bb.Read()
-	if err != nil {
-		t.Fatalf("Failed to read state: %v", err)
-	}
-
-	readTask := readState.FindTask("task-1")
-	if readTask == nil {
-		t.Fatal("Task not found")
-	}
-	if readTask.Status != models.TaskStatusBlocked {
-		t.Errorf("Status = %v, want %v", readTask.Status, models.TaskStatusBlocked)
-	}
-	if readTask.BlockedReason == nil || !strings.Contains(*readTask.BlockedReason, "hypothesis_exhaustion") {
-		t.Errorf("BlockedReason = %v, want hypothesis_exhaustion", readTask.BlockedReason)
-	}
-	if len(readTask.BlockedQuestions) == 0 {
-		t.Fatal("BlockedQuestions is empty")
-	}
-
-	lastHistory := readTask.History[len(readTask.History)-1]
-	if lastHistory.Event != models.TaskEventOrchestratorAssessment {
-		t.Errorf("History event = %q, want %q", lastHistory.Event, models.TaskEventOrchestratorAssessment)
-	}
-	if lastHistory.Agent == nil || *lastHistory.Agent != "orchestrator-1" {
-		t.Errorf("Expected agent orchestrator-1 in history, got %v", lastHistory.Agent)
-	}
-	if lastHistory.Note == nil || *lastHistory.Note != "Needs spec revision" {
-		t.Errorf("Expected note in history, got %v", lastHistory.Note)
+func TestAssessHypothesisExhausted_PreservesBlockedDisposition(t *testing.T) {
+	for _, key := range []string{models.AwaitingHumanExtraKey, AwaitedTasksExtraKey} {
+		t.Run(key, func(t *testing.T) {
+			root := t.TempDir()
+			file, _ := testhelpers.SetupLizaDir(t, root)
+			state := testhelpers.CreateValidState()
+			now := time.Now().UTC()
+			task := testhelpers.BuildTaskByStatus("task-1", models.TaskStatusBlocked, now)
+			task.FailedBy = []string{"coder-1", "coder-2"}
+			entry := models.TaskHistoryEntry{Time: now, Event: models.TaskEventBlocked,
+				Extra: map[string]any{models.AwaitingHumanExtraKey: "confirm scope"}}
+			if key == AwaitedTasksExtraKey {
+				entry.Event = models.TaskEventOrchestratorAssessment
+				entry.Extra = map[string]any{AwaitedTasksExtraKey: []string{"other"}, AssessmentFingerprintExtraKey: strings.Repeat("a", 64)}
+			}
+			task.History = append(task.History, entry)
+			state.Tasks = []models.Task{task}
+			testhelpers.WriteInitialState(t, file, state)
+			before := readStateForTest(t, file)
+			_, err := AssessHypothesisExhausted(root, task.ID, "stale guidance", "orchestrator-1")
+			testhelpers.RequireErrorContains(t, err, "blocked disposition")
+			if !reflect.DeepEqual(before.FindTask(task.ID), readStateForTest(t, file).FindTask(task.ID)) {
+				t.Fatal("stale assessment changed the blocked task")
+			}
+		})
 	}
 }
 

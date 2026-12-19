@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -311,9 +312,9 @@ func TestSubmitForReview_RebaseConflict_TransitionsToIntegrationFailed(t *testin
 		t.Errorf("expected agent CurrentTask nil, got %v", *agent.CurrentTask)
 	}
 
-	// FailedBy should include the agent
-	if len(task.FailedBy) == 0 || task.FailedBy[0] != agentID {
-		t.Errorf("expected FailedBy to include %s, got %v", agentID, task.FailedBy)
+	// A conflict says the integration branch moved, not that the agent failed.
+	if len(task.FailedBy) != 0 {
+		t.Errorf("FailedBy = %v after a rebase conflict, want empty", task.FailedBy)
 	}
 
 	// History should have integration_failed entry
@@ -345,41 +346,38 @@ func TestSubmitForReview_RebaseConflict_TransitionsToIntegrationFailed(t *testin
 	}
 }
 
-func TestSubmitForReview_RebaseConflict_SecondFailureBlocksTask(t *testing.T) {
+// Issue 234: conflicts never exhaust a hypothesis, whatever failed_by already
+// holds. Two prior names are an unblocked task, or one from an older state.
+func TestSubmitForReview_RebaseConflict_NeverBlocksAsHypothesisExhaustion(t *testing.T) {
 	t.Parallel()
-	tmpDir, taskID, wtCommit, agentID, bb := setupRebaseConflictScenario(t)
+	for _, prior := range [][]string{{"coder-2"}, {"coder-2", "code-reviewer-1"}} {
+		t.Run(strings.Join(prior, "+"), func(t *testing.T) {
+			t.Parallel()
+			tmpDir, taskID, wtCommit, agentID, bb := setupRebaseConflictScenario(t)
+			testhelpers.AssertNoError(t, bb.Modify(func(state *models.State) error {
+				state.FindTask(taskID).FailedBy = slices.Clone(prior)
+				return nil
+			}))
 
-	err := bb.Modify(func(state *models.State) error {
-		task := state.FindTask(taskID)
-		task.FailedBy = []string{"coder-2"}
-		return nil
-	})
-	testhelpers.AssertNoError(t, err)
+			_, err := SubmitForReview(tmpDir, taskID, wtCommit, agentID)
+			var ifErr *IntegrationFailedError
+			if !stderrors.As(err, &ifErr) || ifErr.Reason != IntegrationReasonMergeConflict {
+				t.Fatalf("error = %v, want a merge-conflict *IntegrationFailedError", err)
+			}
 
-	_, err = SubmitForReview(tmpDir, taskID, wtCommit, agentID)
-	if err == nil {
-		t.Fatal("expected error due to rebase conflict, got nil")
-	}
-
-	var ifErr *IntegrationFailedError
-	if !stderrors.As(err, &ifErr) {
-		t.Fatalf("expected *IntegrationFailedError, got %T: %v", err, err)
-	}
-
-	state, err := bb.Read()
-	testhelpers.AssertNoError(t, err)
-	task := state.FindTask(taskID)
-	if task.Status != models.TaskStatusBlocked {
-		t.Fatalf("task status = %s, want %s", task.Status, models.TaskStatusBlocked)
-	}
-	if task.BlockedReason == nil || !strings.Contains(*task.BlockedReason, "hypothesis_exhaustion") {
-		t.Fatalf("BlockedReason = %v, want hypothesis_exhaustion", task.BlockedReason)
-	}
-	if task.AssignedTo != nil || task.LeaseExpires != nil {
-		t.Fatalf("blocked exhausted task should be unassigned with no lease, assigned=%v lease=%v", task.AssignedTo, task.LeaseExpires)
-	}
-	if len(task.FailedBy) != 2 || task.FailedBy[0] != "coder-2" || task.FailedBy[1] != agentID {
-		t.Fatalf("FailedBy = %v, want [coder-2 %s]", task.FailedBy, agentID)
+			state, err := bb.Read()
+			testhelpers.AssertNoError(t, err)
+			task := state.FindTask(taskID)
+			if task.Status != models.TaskStatusIntegrationFailed {
+				t.Errorf("status = %s, want %s", task.Status, models.TaskStatusIntegrationFailed)
+			}
+			if task.BlockedReason != nil {
+				t.Errorf("BlockedReason = %q, want none", *task.BlockedReason)
+			}
+			if !slices.Equal(task.FailedBy, prior) {
+				t.Errorf("FailedBy = %v, want unchanged %v", task.FailedBy, prior)
+			}
+		})
 	}
 }
 

@@ -401,9 +401,9 @@ func TestWtMergeCommand(t *testing.T) {
 					t.Error("task.worktree should still be set for INTEGRATION_FAILED")
 				}
 
-				// Verify failed_by includes the agent
-				if len(task.FailedBy) == 0 {
-					t.Error("failed_by should include the agent")
+				// A conflict counts against no agent; any other failure does.
+				if counted := len(task.FailedBy) > 0; counted == tt.createConflict {
+					t.Errorf("failed_by = %v with conflict %v", task.FailedBy, tt.createConflict)
 				}
 			}
 		})
@@ -516,31 +516,19 @@ func TestWtMergeCommand_PreventsDuplicateFailedBy(t *testing.T) {
 		t.Fatalf("Failed to update review_commit: %v", err)
 	}
 
-	// Create a merge conflict
-	cmd = exec.Command("git", "-C", tmpDir, "checkout", "integration")
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("Failed to checkout integration: %v", err)
+	// Fail the integration tests, a failure that counts against the agent
+	scriptsDir := filepath.Join(tmpDir, "scripts")
+	if err := os.MkdirAll(scriptsDir, 0755); err != nil {
+		t.Fatalf("Failed to create scripts dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(scriptsDir, "integration-test.sh"), []byte("#!/bin/sh\nexit 1\n"), 0755); err != nil {
+		t.Fatalf("Failed to write test script: %v", err)
 	}
 
-	conflictFile := filepath.Join(tmpDir, "test.txt")
-	if err := os.WriteFile(conflictFile, []byte("conflicting content"), 0644); err != nil {
-		t.Fatalf("Failed to write conflict file: %v", err)
-	}
-
-	cmd = exec.Command("git", "-C", tmpDir, "add", ".")
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("Failed to git add conflict: %v", err)
-	}
-
-	cmd = exec.Command("git", "-C", tmpDir, "commit", "-m", "Conflicting commit")
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("Failed to commit conflict: %v", err)
-	}
-
-	// Run merge command (should fail due to conflict)
+	// Run merge command (should fail on the integration tests)
 	err = WtMergeCommand(tmpDir, taskID, agentID)
 	if err == nil {
-		t.Fatal("Expected merge to fail due to conflict")
+		t.Fatal("Expected merge to fail on the integration tests")
 	}
 
 	// Verify failed_by still contains only one agent-1

@@ -1676,3 +1676,18 @@ the Claude settings lookup and needs its own Windows validation.
 **Payback trigger:** The next change to the file, or a Windows test that reads a
 real profile through it: switch it to `paths.UserHomeDir` and remove it from
 `osHomeBaseline` (the guard then requires the removal).
+
+## Repeated integration conflicts have no cap
+
+**What:** a rebase or merge conflict sends a task to `INTEGRATION_FAILED` and
+counts against nobody, and an integration-fix claim does not enforce the
+iteration limit (`integrationFixClaimStrategy.enforceIterationLimit`). A task
+that conflicts every time is therefore repaired and resubmitted without end.
+
+**Why deferred:** the former cap was an accident of `failed_by`: it needed two
+distinct agents and blocked approved work (issue 234), while one doer conflicting
+repeatedly was never capped. A useful limit needs its own count and threshold. The
+`INTEGRATION FAILED` alert still reports the task.
+
+**Payback trigger:** a task with more than three conflict `integration_failed`
+entries in its history and no merge.

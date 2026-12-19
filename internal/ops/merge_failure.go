@@ -34,6 +34,8 @@ func pipelineTransition(t *models.Task, to models.TaskStatus, pb *pipelineBundle
 // markIntegrationFailed transitions a task to INTEGRATION_FAILED under lock.
 // Re-validates the task is still in an approved state to prevent concurrent transitions.
 // If mergeCommit is non-empty, it's recorded on both the task and the history entry.
+// Every reason but a merge conflict counts against the agent in FailedBy and
+// blocks the task once two distinct agents are counted.
 func markIntegrationFailed(bb *db.Blackboard, taskID, agentID string, reason IntegrationReason, mergeCommit string, pb *pipelineBundle) error {
 	return markIntegrationFailedWithDiagnostic(
 		bb,
@@ -102,7 +104,6 @@ func markIntegrationFailedWithDiagnosticAuthority(
 			return err
 		}
 		models.AdvanceLifecycle(t)
-		t.FailedBy = appendUniqueAgentID(t.FailedBy, agentID)
 		now := time.Now().UTC()
 		entry := models.TaskHistoryEntry{
 			Time:   now,
@@ -121,9 +122,13 @@ func markIntegrationFailedWithDiagnosticAuthority(
 			}
 		}
 		t.History = append(t.History, entry)
-		blocked, err := blockTaskForHypothesisExhaustion(s, t, agentID, pb.transitions, now)
-		if err != nil {
-			return err
+		blocked := false
+		if reason != IntegrationReasonMergeConflict {
+			t.FailedBy = appendUniqueAgentID(t.FailedBy, agentID)
+			var err error
+			if blocked, err = blockTaskForHypothesisExhaustion(s, t, agentID, pb.transitions, now); err != nil {
+				return err
+			}
 		}
 
 		if !blocked {

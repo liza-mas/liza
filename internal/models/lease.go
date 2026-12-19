@@ -14,13 +14,14 @@ const (
 
 // InVerdictHandoff reports whether the task's current boundary was set by a
 // verdict recorded within VerdictHandoffGrace before now: its last history
-// entry is an approval or rejection timestamped in [now-G, now]. A missing,
-// zero, older or future timestamp, or any later history entry, grants nothing.
+// entry, orchestrator assessments aside, is an approval or rejection timestamped
+// in [now-G, now]. A missing, zero, older or future timestamp, or any other later
+// history entry, grants nothing.
 func InVerdictHandoff(task *Task, now time.Time) bool {
-	if len(task.History) == 0 {
+	last := LastNonAssessmentEntry(task)
+	if last == nil {
 		return false
 	}
-	last := task.History[len(task.History)-1]
 	if last.Event != TaskEventApproved && last.Event != TaskEventRejected {
 		return false
 	}
@@ -28,6 +29,19 @@ func InVerdictHandoff(task *Task, now time.Time) bool {
 		return false
 	}
 	return now.Sub(last.Time) <= VerdictHandoffGrace
+}
+
+// LastNonAssessmentEntry returns the task's most recent history entry that is
+// not an orchestrator assessment, or nil when there is none. An assessment is a
+// record about the task, not something that happened to it, and it can follow any
+// event of a live task.
+func LastNonAssessmentEntry(task *Task) *TaskHistoryEntry {
+	for i := len(task.History) - 1; i >= 0; i-- {
+		if task.History[i].Event != TaskEventOrchestratorAssessment {
+			return &task.History[i]
+		}
+	}
+	return nil
 }
 
 // LatestHistoryTime returns the time of the task's most recent history entry

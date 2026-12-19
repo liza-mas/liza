@@ -167,6 +167,9 @@ func validateReviewBoundaryCommit(projectRoot string, task *models.Task, reviewC
 	return nil
 }
 
+// markReviewBoundaryIntegrationFailed routes a task whose review boundary is
+// broken to INTEGRATION_FAILED. The reviewer who found it did not fail the task,
+// so FailedBy is left alone.
 func markReviewBoundaryIntegrationFailed(state *models.State, task *models.Task, agentID string, transitions map[models.TaskStatus][]models.TaskStatus, cause error) error {
 	reason := string(IntegrationReasonReviewBoundaryMismatch)
 	if err := task.TransitionWith(models.TaskStatusIntegrationFailed, transitions); err != nil {
@@ -183,7 +186,6 @@ func markReviewBoundaryIntegrationFailed(state *models.State, task *models.Task,
 		}
 	}
 
-	task.FailedBy = appendUniqueAgentID(task.FailedBy, agentID)
 	task.IntegrationFix = false
 	task.AssignedTo = nil
 	task.LeaseExpires = nil
