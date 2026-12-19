@@ -54,6 +54,17 @@ func (r RepairRequest) HasStructuredFailureEvidence() bool {
 	return false
 }
 
+// DoerClaimRefusal counts the identical refusals of a task's doer claim, so that
+// merges, supervisor restarts and other doers share one count (ADR-0259). A
+// refusal with another digest or boundary starts a new count.
+type DoerClaimRefusal struct {
+	ErrorDigest string    `yaml:"error_digest" json:"error_digest"` // refusal text without commit IDs
+	Boundary    string    `yaml:"boundary" json:"boundary"`         // status, commits, worktree and history length
+	Count       int       `yaml:"count" json:"count"`
+	FirstAt     time.Time `yaml:"first_at" json:"first_at"`
+	LastAt      time.Time `yaml:"last_at" json:"last_at"`
+}
+
 // Task represents a single task in the Liza system
 type Task struct {
 	ID                      string                   `yaml:"id"`
@@ -67,6 +78,7 @@ type Task struct {
 	BaseCommit              *string                  `yaml:"base_commit,omitempty"`
 	Iteration               int                      `yaml:"iteration,omitempty"`
 	Continuation            bool                     `yaml:"continuation,omitempty"` // next claim resumes the current iteration; set by unblock-task
+	ClaimRefusal            *DoerClaimRefusal        `yaml:"claim_refusal,omitempty" json:"claim_refusal,omitempty"`
 	Output                  []OutputEntry            `yaml:"output,omitempty"`
 	Decomposition           *DecompositionManifest   `yaml:"decomposition,omitempty" json:"decomposition,omitempty"`
 	ParentTask              *string                  `yaml:"parent_task,omitempty"`

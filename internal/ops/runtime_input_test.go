@@ -708,6 +708,29 @@ func TestRuntimeInputClaimRefusalIsNotEscalatedAfterProvisioning(t *testing.T) {
 	})
 }
 
+// An integration fix needs its runtime inputs as well.
+func TestRuntimeInputClaimRefusalOfIntegrationFixBlocks(t *testing.T) {
+	f, _ := claimRefusedForMissingInputs(t)
+	if err := f.bb.Modify(func(state *models.State) error {
+		task := state.FindTask(f.taskID)
+		task.Status = models.TaskStatusIntegrationFailed
+		task.History = append(task.History, models.TaskHistoryEntry{Time: time.Now().UTC(), Event: models.TaskEventIntegrationFailed})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ClaimTask(f.root, f.taskID, f.agentID)
+	refusal := requireRuntimeInputRefusal(t, err, "runtime_input_missing:w03")
+
+	blocked, err := BlockAcceptanceRefusedTask(f.root, acceptanceCoderAuthority(f.agentID), refusal)
+	if err != nil || !blocked {
+		t.Fatalf("BlockAcceptanceRefusedTask() = %v, %v; want blocked", blocked, err)
+	}
+	if task := f.state(t).FindTask(f.taskID); task.Status != models.TaskStatusBlocked || !task.IntegrationFix {
+		t.Fatalf("task = %s integration_fix=%v, want a BLOCKED integration fix", task.Status, task.IntegrationFix)
+	}
+}
+
 // A changed older artifact is invalidated, and the gate uses the next
 // available instance instead of refusing.
 func TestRuntimeInputGateFallsThroughToTheNextAvailableInstance(t *testing.T) {

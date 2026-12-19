@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"strings"
 
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/errors"
@@ -78,7 +77,7 @@ func (op *claimOperation) prepareWorktree() (claimPreparedWorktree, error) {
 	}
 	state, task, err := readTaskState(op.bb, op.taskID)
 	if err != nil {
-		return prepared, err
+		return prepared, claimNotTaskFault(err)
 	}
 	if err := checkAgentRuntimeInputReadiness(op.projectRoot, op.bb, state, task, op.agentID); err != nil {
 		return prepared, err
@@ -94,10 +93,11 @@ func (op *claimOperation) prepareWorktree() (claimPreparedWorktree, error) {
 		return observeErr
 	})
 	if err != nil {
-		return prepared, err
+		return prepared, claimNotTaskFault(err)
 	}
+	// A failed preflight is the claimant's launch environment; another doer may pass.
 	prepared.preflight, err = observation.record(op.bb, op.projectRoot, op.agentID)
-	return prepared, err
+	return prepared, claimNotTaskFault(err)
 }
 
 // runPostWorktreeCmd runs after worktree provisioning on fresh claims, rejection
@@ -153,8 +153,8 @@ func handleReadyClaimWorktree(
 		return nil
 	} else if stderrors.Is(err, ErrSystemHalted) {
 		return err
-	} else if !isCreateWorktreeConflict(err) {
-		return fmt.Errorf("failed to create worktree: %w", err)
+	} else if !stderrors.Is(err, git.ErrWorktreeConflict) {
+		return claimNotTaskFault(fmt.Errorf("failed to create worktree: %w", err))
 	}
 	if !cleanupAllowed {
 		return fmt.Errorf("race condition: concurrent claim already provisioned worktree for READY task")
@@ -200,20 +200,24 @@ func replaceStaleReadyClaimWorktree(gitWrapper *git.Git, taskID, capturedBaseCom
 	}
 
 	if _, err := gitWrapper.CreateWorktree(taskID, capturedBaseCommit); err != nil {
-		if isCreateWorktreeConflict(err) {
+		if stderrors.Is(err, git.ErrWorktreeConflict) {
 			return fmt.Errorf("race condition: concurrent claim won after stale cleanup")
 		}
-		return fmt.Errorf("failed to create worktree after stale cleanup: %w", err)
+		return claimNotTaskFault(fmt.Errorf("failed to create worktree after stale cleanup: %w", err))
 	}
 
 	return nil
 }
 
-func isCreateWorktreeConflict(err error) bool {
-	errMsg := err.Error()
-	return strings.Contains(errMsg, "worktree already exists") ||
-		strings.Contains(errMsg, "already exists") ||
-		strings.Contains(errMsg, "already checked out")
+// worktreeCreationFault keeps a failed worktree creation from counting against
+// the task, unless it conflicts with the task's own worktree or branch. Git runs
+// the repository's checkout filters and hooks there, so one unreachable filter
+// server refuses every task alike.
+func worktreeCreationFault(err error) error {
+	if stderrors.Is(err, git.ErrWorktreeConflict) {
+		return err
+	}
+	return claimNotTaskFault(err)
 }
 
 func readyClaimHasStaleResources(gitWrapper *git.Git, taskID, worktreeDir string) (bool, error) {
@@ -269,7 +273,7 @@ func ensureRejectedWorktreeExists(
 				return fmt.Errorf("failed to clear stale worktree registration for %s: %w", ctx.worktreeRel, err)
 			}
 			if err := gitWrapper.AttachWorktree(ctx.taskID, branchName); err != nil {
-				return fmt.Errorf("failed to reattach rejected task branch %s: %w", branchName, err)
+				return worktreeCreationFault(fmt.Errorf("failed to reattach rejected task branch %s: %w", branchName, err))
 			}
 			return nil
 		}); err != nil {
@@ -291,7 +295,7 @@ func ensureRejectedWorktreeExists(
 		return result, err
 	}
 	if err != nil {
-		return result, fmt.Errorf("failed to recreate worktree for REJECTED task from integration branch: %w", err)
+		return result, worktreeCreationFault(fmt.Errorf("failed to recreate worktree for REJECTED task from integration branch: %w", err))
 	}
 	ctx.baseCommit = createdBase
 	result.created = true

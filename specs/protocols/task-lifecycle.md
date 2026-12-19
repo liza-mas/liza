@@ -316,7 +316,8 @@ unborn output demand. This is a dependency-demand heuristic, not a duration-base
 critical path. A halt, a degraded agent or a lost registration ends the pass;
 any other failure moves on to the next candidate. Rejected work uses the normal reclaim transaction and iteration rules;
 ranking never bypasses ownership, prerequisite, validation or pause checks.
-See [ADR-0182](../architecture/ADR/0182-doer-rework-and-dependency-impact-priority.md).
+See [ADR-0182](../architecture/ADR/0182-doer-rework-and-dependency-impact-priority.md)
+and [ADR-0259](../architecture/ADR/0259-count-doer-claim-refusals-on-the-task.md).
 
 ### Ralph-Style Loop
 

@@ -122,3 +122,16 @@ failures, so a plan pinning an oversized README looped silently on every claim
 (D-170). They are now content faults, and a pinned-reference refusal carries
 the reader's reason after the reference ID. Unclassified now means a failed Git
 read only.
+
+## Amendment (2026-12-19)
+
+[ADR-0259](0259-count-doer-claim-refusals-on-the-task.md) replaces the
+in-memory count. Allocation refusals are counted on the task and no longer
+restart on a moved integration commit, a supervisor restart or another claim
+failure; the block's own integration and digest checks are unchanged.
+Unclassified refusals are no longer exempt: they are counted like every other
+doer claim refusal. This closes residual paths 1 and 2.
+
+The guarded block also accepts `INTEGRATION_FAILED`, from which an integration
+fix is claimed and refused on the same evidence. It was a no-op there, so such a
+task was retried forever.

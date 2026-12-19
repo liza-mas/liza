@@ -19,12 +19,6 @@ import (
 	"github.com/liza-mas/liza/internal/pipeline"
 )
 
-// AcceptanceAllocationRefusalThreshold is how many consecutive identical
-// allocation refusals a doer supervisor observes before escalating. It matches
-// the reviewer claim breaker (ADR-0140) and, like it, describes the supervisor
-// loop rather than the user's stack, so it is a constant.
-const AcceptanceAllocationRefusalThreshold = 3
-
 // acceptanceBlockedReasonLimit bounds the refusal text a blocked reason carries.
 const acceptanceBlockedReasonLimit = 2000
 
@@ -68,14 +62,18 @@ func observeAcceptanceClaimRefusal(err error, state *models.State, task *models.
 // AcceptanceObservation digests every state input acceptance validation reads
 // for task: the whole task record, the whole record of each effective parent
 // (a missing parent is recorded as such), the proof reaffirmations recorded
-// against those parents and the runtime-input instances bound to task. Whole
-// records rather than a field list keep it
-// conservative: any change to them, including a repair, yields a different
-// digest. It returns "" when the records cannot be encoded, which never matches.
+// against those parents and the runtime-input instances bound to task. The
+// refusal count is not an input and is left out: counting a refusal must not
+// invalidate the observation it carries. Whole records rather than a field list
+// keep it conservative: any change to them, including a repair, yields a
+// different digest. It returns "" when the records cannot be encoded, which
+// never matches.
 func AcceptanceObservation(state *models.State, task *models.Task) string {
 	if state == nil || task == nil {
 		return ""
 	}
+	observed := *task
+	observed.ClaimRefusal = nil
 	parentIDs := task.EffectiveParentTasks()
 	parents := planEvidenceRecords(state, parentIDs)
 	var reaffirmations []models.ProofReaffirmation
@@ -100,7 +98,7 @@ func AcceptanceObservation(state *models.State, task *models.Task) string {
 		Parents        []*models.Task
 		Reaffirmations []models.ProofReaffirmation
 		RuntimeInputs  map[string]models.RuntimeInputInstance `json:",omitempty"`
-	}{task, parents, reaffirmations, instances})
+	}{&observed, parents, reaffirmations, instances})
 	if err != nil {
 		return ""
 	}
@@ -158,21 +156,12 @@ func BlockAcceptanceRefusedTask(projectRoot string, authority models.AgentAuthor
 			// Reset per attempt: a re-run transaction reports its own outcome.
 			blocked = false
 			task := state.FindTask(taskID)
-			if task == nil || !acceptanceRefusalBlockableStatus(task, resolver) {
+			if task == nil || !doerClaimStartStatus(task, resolver) {
 				return nil
 			}
 			if AcceptanceObservation(state, task) != refusal.Claim.Digest {
 				return nil
 			}
-			if err := task.TransitionWith(models.TaskStatusBlocked, pipelineTransitions); err != nil {
-				return err
-			}
-			task.BlockedReason = &reason
-			task.BlockedQuestions = []string{question}
-			task.AssignedTo = nil
-			task.LeaseExpires = nil
-			models.AdvanceLifecycle(task)
-			releaseAgentsForTask(state, taskID)
 			extra := map[string]any{
 				claimRefusalExtraKey:      claimRefusalAcceptanceValue,
 				faultClassExtraKey:        string(refusal.Class),
@@ -183,13 +172,14 @@ func BlockAcceptanceRefusedTask(projectRoot string, authority models.AgentAuthor
 			if refusal.Class == AcceptanceFaultRuntimeInput {
 				extra[models.AwaitingHumanExtraKey] = runtimeInputHumanAsk(refusal)
 			}
-			task.History = append(task.History, models.TaskHistoryEntry{
+			if err := blockRefusedClaim(state, task, pipelineTransitions, models.TaskHistoryEntry{
 				Time:   time.Now().UTC(),
-				Event:  models.TaskEventBlocked,
 				Agent:  &authority.ID,
 				Reason: &reason,
 				Extra:  extra,
-			})
+			}, question); err != nil {
+				return err
+			}
 			blocked = true
 			return nil
 		})
@@ -216,7 +206,7 @@ func acceptanceRefusalBlockText(refusal *AcceptanceEvidenceError) (string, strin
 		reason, question = runtimeInputBlockText(refusal)
 		return truncateForDiagnostics(reason, acceptanceBlockedReasonLimit), question, true
 	case AcceptanceFaultAllocation:
-		reason = fmt.Sprintf("%s: %d identical refusals at %s: %s — may be an invalid allocation or a persistent repository read failure", acceptanceReasonAllocationRepeated, AcceptanceAllocationRefusalThreshold, refusal.Claim.IntegrationCommit, fault)
+		reason = fmt.Sprintf("%s: %d identical refusals, the last at %s: %s — may be an invalid allocation or a persistent repository read failure", acceptanceReasonAllocationRepeated, DoerClaimRefusalThreshold, refusal.Claim.IntegrationCommit, fault)
 		question = fmt.Sprintf("Check the allocation (parent tasks and their approval and output, plan_ref, validation, proof reaffirmations) and repository health; replace this task with %s, or repair the cause and, keeping this task, run %s to restore it for a new claim.", brand.Command("replace-task"), unblock)
 	default:
 		return "", "", false
@@ -225,9 +215,13 @@ func acceptanceRefusalBlockText(refusal *AcceptanceEvidenceError) (string, strin
 	return reason, question, true
 }
 
-// acceptanceRefusalBlockableStatus reports whether task is where a doer claim
-// finds it: its role-pair initial status, or rejected awaiting a reclaim.
-func acceptanceRefusalBlockableStatus(task *models.Task, resolver *pipeline.Resolver) bool {
+// doerClaimStartStatus reports whether task is where a fresh doer claim finds
+// it: its role-pair initial status, rejected awaiting a reclaim, or failed
+// integration awaiting its fix. Both claim-refusal blocks start from here.
+func doerClaimStartStatus(task *models.Task, resolver *pipeline.Resolver) bool {
+	if task.Status == models.TaskStatusIntegrationFailed {
+		return true
+	}
 	if task.RolePair == "" {
 		return task.Status == models.TaskStatusReady || task.Status == models.TaskStatusRejected
 	}

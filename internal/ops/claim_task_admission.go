@@ -66,18 +66,18 @@ func admitClaimTask(projectRoot, taskID, agentID string, authority *models.Agent
 	}
 	runtimeRole, err := identity.ExtractRole(agentID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("invalid agent ID %s: %w", agentID, err)
+		return nil, nil, claimNotTaskFault(fmt.Errorf("invalid agent ID %s: %w", agentID, err))
 	}
 	resolver, _, err := loadResolver(projectRoot)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to load pipeline config: %w", err)
+		return nil, nil, claimNotTaskFault(fmt.Errorf("failed to load pipeline config: %w", err))
 	}
 	statuses, err := resolveClaimStatuses(resolver, task, runtimeRole)
 	if err != nil {
 		return nil, nil, err
 	}
 	if _, err := requireRegisteredClaimAgent(state, agentID, runtimeRole, authority); err != nil {
-		return nil, nil, err
+		return nil, nil, claimNotTaskFault(err)
 	}
 	state, task, replay, err := establishClaimRequest(bb, lp.StatePath(), state, task, agentID, runtimeRole, resolver, authority, invocation)
 	if err != nil || replay != nil {
@@ -133,7 +133,7 @@ func admitClaimTask(projectRoot, taskID, agentID string, authority *models.Agent
 func readClaimAdmissionState(bb *db.Blackboard, taskID string, authority *models.AgentAuthority, invocation *ownershipInvocation) (*models.State, *models.Task, error) {
 	state, task, err := readTaskState(bb, taskID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, claimNotTaskFault(err)
 	}
 	if authority != nil {
 		if err := RequireAgentAuthority(state, *authority); err != nil {
@@ -316,7 +316,7 @@ func (op *claimOperation) enforceLimits(state *models.State, task *models.Task) 
 func (op *claimOperation) replayUnderTaskLock() (*ClaimResult, error) {
 	state, current, err := readTaskState(op.bb, op.taskID)
 	if err != nil {
-		return nil, err
+		return nil, claimNotTaskFault(err)
 	}
 	if op.authority != nil {
 		if err := RequireAgentAuthority(state, *op.authority); err != nil {
@@ -357,13 +357,13 @@ func (op *claimOperation) captureEvidence(lockedTask *models.Task) (*acceptanceI
 		op.ctx.integrationBranch = baseCommit
 	}
 	if err != nil {
-		return nil, fmt.Errorf(failure, err)
+		return nil, claimNotTaskFault(fmt.Errorf(failure, err))
 	}
 	op.ctx.baseCommit = baseCommit
 	op.ctx.integrationCommit = baseCommit
 	acceptanceState, err := op.bb.Read()
 	if err != nil {
-		return nil, err
+		return nil, claimNotTaskFault(err)
 	}
 	acceptance, err := loadAcceptanceInput(op.projectRoot, acceptanceState, lockedTask, baseCommit)
 	if err != nil {
@@ -397,7 +397,7 @@ func (op *claimOperation) persistPreparation() (models.LifecyclePreparation, err
 			return fmt.Errorf("task changed before claim preparation")
 		}
 		if _, err := requireRegisteredClaimAgent(state, op.agentID, op.runtimeRole, op.authority); err != nil {
-			return err
+			return claimNotTaskFault(err)
 		}
 		if reason := models.DoerClaimBlockedReason(state, task, op.runtimeRole, op.agentID, op.ctx.resolver, time.Now().UTC()); reason != "" {
 			return &PreconditionError{Reason: reason}

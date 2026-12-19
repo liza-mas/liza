@@ -130,6 +130,7 @@ tasks:
     worktree: .worktrees/task-2
     iteration: 3  # Current iteration within this task (Ralph loop count)
     continuation: false  # Set by unblock-task; the next preserved-worktree claim resumes iteration 3
+    # claim_refusal: present only while doer claims are being refused; see the field table
     exit42_restart_count: 0   # Consecutive exit-42 restarts without progress (reset on state change)
     review_cycles_current: 2  # Reset to 0 on new attempt
     review_cycles_total: 2    # Never reset (audit trail)
@@ -403,6 +404,7 @@ Pipeline topology itself is frozen in `.liza/pipeline.yaml` at `liza init`. Role
 | `max_outputs` | `int` | Task author / `reserve-provider --provider-max-outputs` / replan, `replace-task`, unique plan replacement | Output-entry cap enforced by `set-task-output` and state validation; 0 is unbounded. A placed writer's index selections must cover exactly the cap. Missing-child recovery restores the inherited cap without resetting surviving children ([ADR-0195](ADR/0195-provider-reservations-for-inserted-writers.md), [ADR-0196](ADR/0196-plan-replacement-reservation-placement.md)) |
 | `arch_ref` | `string` | `liza proceed`, `repair-arch-ref` | Path to architecture document (repo-relative). Set on child tasks during transition: first hop copies from parent's `output[]` entry, second hop inherits from parent task field. Validated via `checkSpecFileExists` (same pattern as `plan_ref`). An operator may fill an empty one on an unstarted task with `repair-arch-ref`, which requires an exact heading on the integration branch. |
 | `rca_required` | `bool` | Orchestrator (`add-tasks`) / `liza proceed` | Specialized objective requires defect diagnosis. Defaults to false. For per-subtask children, an explicit `output[].rca_required` overrides this parent default; omission inherits it. One-to-one children inherit it, many-to-one children OR parent values, and `liza replan` preserves it. When true, the specialized code-planner produces a `## Root Cause Analysis` section and the code-plan-reviewer gates on it. Not the same strength as the `adversarial-pairing` field, which gates a separate analysis phase. |
+| `claim_refusal` | `*DoerClaimRefusal` | Doer supervisor | Identical refusals of the task's doer claim: `error_digest`, `boundary`, `count`, `first_at`, `last_at`. Three over at least a minute block the task. Cleared by a successful claim or the block; a changed boundary or error starts a new count ([ADR-0259](ADR/0259-count-doer-claim-refusals-on-the-task.md)) |
 | `parent_task` | `*string` | `liza proceed` / orchestrator | Back-reference from child to parent task (deprecated: use `parent_tasks`) |
 | `parent_tasks` | `[]string` | `liza proceed` / orchestrator | Multi-parent back-references (used by many-to-one transitions; supersedes `parent_task`) |
 | `transitions_executed` | `map[string]bool` | `liza proceed` / orchestrator | Idempotency — prevents duplicate transitions. For `many-to-one` transitions, set on **all** cohort members (not just the trigger task) to prevent re-firing from any member |

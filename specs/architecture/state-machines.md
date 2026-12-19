@@ -619,7 +619,9 @@ Before claiming fresh work, doer supervisors also look for executing tasks alrea
 
 Resume then validates the task's worktree metadata and on-disk health. Healthy worktrees are resumed with an `owned_task_resumed` history event and a renewed lease. Missing or unhealthy worktrees transition the task to `BLOCKED` with a diagnostic instead of spawning a child process that would fail immediately.
 
-A fresh claim refused for its acceptance allocation is escalated the same way (ADR-0160): the doer supervisor moves the task from its role-pair initial or rejected status to `BLOCKED` — on the first content refusal, or the third identical allocation refusal — only while the integration commit and the task, parent and reaffirmation records it validated against are unchanged. The record keeps `acceptance_source`, worktree and base commit; `unblock-task` restores it after the orchestrator's repair.
+A fresh claim refused for its acceptance allocation is escalated the same way (ADR-0160): the doer supervisor moves the task from its role-pair initial or rejected status, or `INTEGRATION_FAILED`, to `BLOCKED` — on the first content refusal, or the third identical allocation refusal — only while the integration commit and the task, parent and reaffirmation records it validated against are unchanged. The record keeps `acceptance_source`, worktree and base commit; `unblock-task` restores it after the orchestrator's repair.
+
+Any other refusal of a doer claim that can be the task's fault moves the task to `BLOCKED` after three identical refusals lasting at least a minute, from the same statuses (ADR-0259). The worktree and base commit are kept. In both cases a task blocked from `INTEGRATION_FAILED` stays an integration fix when `unblock-task` restores it.
 
 `liza validate --repair` may clear invalid or dead doer ownership back to the
 role-pair initial status when process checks are available and the assigned PID

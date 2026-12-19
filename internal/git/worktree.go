@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -23,6 +24,10 @@ var clearSembleOrphans = func() { _ = semble.StartClearOrphans(nil) }
 const maxProgressSignatureFileBytes = 1 << 20
 const worktreeMutationLockTimeout = 30 * time.Minute
 
+// ErrWorktreeConflict identifies resources present before checkout. Git's
+// combined output can include arbitrary hook and filter diagnostics.
+var ErrWorktreeConflict = errors.New("worktree conflict")
+
 func (g *Git) withWorktreeMutationLock(operation string, fn func() error) error {
 	lockPath := filepath.Join(g.projectRoot, paths.GitDirName, "worktree-mutation")
 	return filelock.New(lockPath).
@@ -42,7 +47,7 @@ func (g *Git) CreateWorktree(taskID, fromBranch string) (string, error) {
 
 	// Check if worktree already exists
 	if _, err := os.Stat(worktreePath); err == nil {
-		return "", fmt.Errorf("worktree already exists: %s", worktreePath)
+		return "", fmt.Errorf("%w: worktree already exists: %s", ErrWorktreeConflict, worktreePath)
 	}
 
 	// Ensure .worktrees directory exists
@@ -60,6 +65,11 @@ func (g *Git) CreateWorktree(taskID, fromBranch string) (string, error) {
 	// Use the captured immutable commit: the branch can move while waiting for
 	// the worktree lock, but the returned base must describe the created tree.
 	err = g.withWorktreeMutationLock("worktree-add", func() error {
+		if exists, err := g.BranchExists(branchName); err != nil {
+			return err
+		} else if exists {
+			return fmt.Errorf("%w: branch %s already exists", ErrWorktreeConflict, branchName)
+		}
 		if _, execErr := g.exec("worktree", "add", worktreePath, baseCommit, "-b", branchName); execErr != nil {
 			return execErr
 		}
@@ -83,7 +93,7 @@ func (g *Git) AttachWorktree(taskID, existingBranch string) error {
 	worktreePath := filepath.Join(g.projectRoot, paths.WorktreesDirName, taskID)
 
 	if _, err := os.Stat(worktreePath); err == nil {
-		return fmt.Errorf("worktree already exists: %s", worktreePath)
+		return fmt.Errorf("%w: worktree already exists: %s", ErrWorktreeConflict, worktreePath)
 	}
 
 	worktreesDir := filepath.Join(g.projectRoot, paths.WorktreesDirName)
@@ -92,6 +102,15 @@ func (g *Git) AttachWorktree(taskID, existingBranch string) error {
 	}
 
 	err := g.withWorktreeMutationLock("worktree-attach", func() error {
+		worktrees, err := g.ListWorktrees()
+		if err != nil {
+			return err
+		}
+		for _, wt := range worktrees {
+			if wt.Branch == existingBranch {
+				return fmt.Errorf("%w: branch %s already checked out at %s", ErrWorktreeConflict, existingBranch, wt.Path)
+			}
+		}
 		_, execErr := g.exec("worktree", "add", worktreePath, existingBranch)
 		return execErr
 	})

@@ -75,3 +75,9 @@ rejection and a ready provider. Rank/graph coverage checks numeric priority,
 rework classes, replacement lineage, all selected provider children, active-only
 demand, diamond deduplication, cycles and preserved candidate membership. Existing
 claim tests retain lease, role, dependency, recovery and fallback boundaries.
+
+## Amendment (2026-12-19)
+
+When every candidate of the top tier fails, the claim pass now continues with
+the next tier ([ADR-0259](0259-count-doer-claim-refusals-on-the-task.md)).
+Ordering between and within tiers is unchanged.

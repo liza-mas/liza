@@ -240,7 +240,7 @@ func recheckClaimTaskBeforeWorktree(
 ) (*models.Task, error) {
 	state, task, err := readTaskState(bb, taskID)
 	if err != nil {
-		return nil, err
+		return nil, claimNotTaskFault(err)
 	}
 	if task.Status != expectedStatus {
 		return nil, fmt.Errorf("race condition: task status changed from %s to %s", expectedStatus, task.Status)
@@ -255,10 +255,10 @@ func recheckClaimTaskBeforeWorktree(
 	}
 	agent, err := requireRegisteredClaimAgent(state, agentID, runtimeRole, authority)
 	if err != nil {
-		return nil, err
+		return nil, claimNotTaskFault(err)
 	}
 	if agent.CurrentTask != nil && *agent.CurrentTask != "" && *agent.CurrentTask != taskID {
-		return nil, fmt.Errorf("race condition: agent %s became busy with %s", agentID, *agent.CurrentTask)
+		return nil, claimNotTaskFault(fmt.Errorf("race condition: agent %s became busy with %s", agentID, *agent.CurrentTask))
 	}
 	return task, nil
 }

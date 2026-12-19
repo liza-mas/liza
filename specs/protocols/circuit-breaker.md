@@ -128,13 +128,16 @@ re-attempts up to the threshold before re-quarantining, and adds no anomaly.
 Quarantine is supervisor-local — it bounds one claim loop and does not by itself
 feed the pattern detection or responses below.
 
-Doer claims have no quarantine. A doer claim refused for its acceptance
-allocation is escalated instead (ADR-0160): a content fault on the first refusal
-and an allocation refusal on the third identical one move the task to `BLOCKED`,
-which wakes the orchestrator. Unclassified refusals (a failed Git read of the
-carrier or a pinned reference) keep the fixed retry; the allocation escalation
-may still catch a repeated read failure that its helpers report as "not
-allocated".
+Doer claims have no quarantine: a refused one is escalated to `BLOCKED`, which
+wakes the orchestrator. An acceptance content fault escalates on the first
+refusal and an allocation fault on the third identical one (ADR-0160). Every
+other refusal escalates after three identical ones lasting at least a minute,
+unless its type, a marker at the refusing site or current state shows it is not
+the task's fault: halts, locks, setup and preflight failures, project or claimant
+faults, a worktree that could not be created, or a concurrent claim (ADR-0259).
+The count is kept on the task as `claim_refusal`, so merges, restarts and other
+doers do not reset it. The error text identifies a repeat and is never parsed to
+classify.
 
 ---
 

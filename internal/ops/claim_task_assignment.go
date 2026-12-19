@@ -63,21 +63,21 @@ func (a *claimAssignment) verifyPreservedBoundary() error {
 		currentIntegrationCommit, resolveErr = op.git.GetCommitSHA(op.ctx.integrationBranch)
 		return resolveErr
 	}); lockErr != nil {
-		return fmt.Errorf("verify preserved claim integration ref: %w", lockErr)
+		return claimNotTaskFault(fmt.Errorf("verify preserved claim integration ref: %w", lockErr))
 	}
 	if currentIntegrationCommit != op.ctx.baseCommit {
-		return fmt.Errorf(
+		return claimNotTaskFault(fmt.Errorf(
 			"integration ref changed before preserved claim assignment: got %s, want %s",
 			currentIntegrationCommit,
 			op.ctx.baseCommit,
-		)
+		))
 	}
 	currentHead, headErr := op.git.GetWorktreeHEAD(op.taskID)
 	if headErr != nil {
 		return fmt.Errorf("read preserved worktree HEAD before assignment: %w", headErr)
 	}
 	if currentHead != op.ctx.worktreeHead {
-		return fmt.Errorf("preserved worktree HEAD changed before assignment: got %s, want %s", currentHead, op.ctx.worktreeHead)
+		return claimNotTaskFault(fmt.Errorf("preserved worktree HEAD changed before assignment: got %s, want %s", currentHead, op.ctx.worktreeHead))
 	}
 	ancestor, ancestorErr := op.git.IsAncestor(op.ctx.baseCommit, currentHead)
 	if ancestorErr != nil {
@@ -115,7 +115,7 @@ func (a *claimAssignment) recheckCurrent(state *models.State) (*models.Task, mod
 		return nil, models.Agent{}, &PreconditionError{Reason: reason}
 	}
 	if err := ValidateLifecyclePreparation(task, op.invocation.request); err != nil {
-		return nil, models.Agent{}, err
+		return nil, models.Agent{}, claimNotTaskFault(err)
 	}
 	// Verify worktree health before committing state (unconditional —
 	// concurrent RemoveWorktree can corrupt even pre-existing worktrees).
@@ -131,10 +131,10 @@ func (a *claimAssignment) recheckCurrent(state *models.State) (*models.Task, mod
 	// Re-check agent availability
 	agent, err := requireRegisteredClaimAgent(state, op.agentID, op.runtimeRole, op.authority)
 	if err != nil {
-		return nil, models.Agent{}, err
+		return nil, models.Agent{}, claimNotTaskFault(err)
 	}
 	if agent.CurrentTask != nil && *agent.CurrentTask != "" && *agent.CurrentTask != op.taskID {
-		return nil, models.Agent{}, fmt.Errorf("race condition: agent %s became busy with %s", op.agentID, *agent.CurrentTask)
+		return nil, models.Agent{}, claimNotTaskFault(fmt.Errorf("race condition: agent %s became busy with %s", op.agentID, *agent.CurrentTask))
 	}
 	return task, agent, nil
 }
@@ -160,6 +160,7 @@ func (a *claimAssignment) apply(state *models.State) error {
 	}
 	task.AssignedTo = &agentID
 	task.LeaseExpires = &leaseExpires
+	task.ClaimRefusal = nil
 
 	// A continuation resumes the preserved work of the current iteration;
 	// every other claim starts one (0 -> 1 on first claim, then 2, 3, etc.).
@@ -185,7 +186,7 @@ func (a *claimAssignment) apply(state *models.State) error {
 	_, rejected := op.strategy.(rejectedClaimStrategy)
 	if rejected || assignmentsReleased {
 		if err := statevalidate.ValidateCandidate(state, op.bb.ReadSnapshot, op.projectRoot, true, os.Stderr); err != nil {
-			return fmt.Errorf("claim produced invalid state: %w", err)
+			return claimNotTaskFault(fmt.Errorf("claim produced invalid state: %w", err))
 		}
 	}
 
@@ -209,7 +210,7 @@ func (a *claimAssignment) releaseRetainedAssignments(state *models.State) (bool,
 			continue
 		}
 		if models.IsExecutingStatus(previous, resolver) {
-			return false, &PreconditionError{Reason: fmt.Sprintf("agent %s is already assigned to executing task %s", agentID, previous.ID)}
+			return false, claimNotTaskFault(&PreconditionError{Reason: fmt.Sprintf("agent %s is already assigned to executing task %s", agentID, previous.ID)})
 		}
 		previous.AssignedTo = nil
 		previous.LeaseExpires = nil

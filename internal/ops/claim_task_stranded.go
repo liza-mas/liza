@@ -106,10 +106,10 @@ func takeOverStrandedDoerClaim(bb *db.Blackboard, statePath string, state *model
 func requireFreeClaimant(state *models.State, agentID, runtimeRole, taskID string, authority *models.AgentAuthority) error {
 	agent, err := requireRegisteredClaimAgent(state, agentID, runtimeRole, authority)
 	if err != nil {
-		return err
+		return claimNotTaskFault(err)
 	}
 	if agent.CurrentTask != nil && *agent.CurrentTask != "" && *agent.CurrentTask != taskID {
-		return &PreconditionError{Reason: fmt.Sprintf("agent %s is already working on task %s", agentID, *agent.CurrentTask)}
+		return claimNotTaskFault(&PreconditionError{Reason: fmt.Sprintf("agent %s is already working on task %s", agentID, *agent.CurrentTask)})
 	}
 	return nil
 }

@@ -22,20 +22,16 @@ import (
 var ErrAgentDegraded = ops.ErrAgentDegraded
 
 func claimDoerTask(projectRoot, agentID, role string, bb *db.Blackboard) (taskID, worktree string, err error) {
-	return claimDoerTaskWithOptionalAuthority(projectRoot, agentID, role, nil, nil, bb)
+	return claimDoerTaskWithOptionalAuthority(projectRoot, agentID, role, nil, bb)
 }
 
+// claimDoerTaskWithAuthority claims for a supervisor, which escalates refused
+// candidates instead of only retrying them.
 func claimDoerTaskWithAuthority(projectRoot string, authority models.AgentAuthority, role string, bb *db.Blackboard, sessions ...*ops.ValidationSession) (taskID, worktree string, err error) {
-	return claimDoerTaskWithOptionalAuthority(projectRoot, authority.ID, role, &authority, nil, bb, sessions...)
+	return claimDoerTaskWithOptionalAuthority(projectRoot, authority.ID, role, &authority, bb, sessions...)
 }
 
-// claimDoerTaskEscalating is claimDoerTaskWithAuthority for a supervisor that
-// escalates refused candidates through refusals instead of retrying them.
-func claimDoerTaskEscalating(projectRoot string, authority models.AgentAuthority, role string, bb *db.Blackboard, refusals *acceptanceRefusalTracker, sessions ...*ops.ValidationSession) (taskID, worktree string, err error) {
-	return claimDoerTaskWithOptionalAuthority(projectRoot, authority.ID, role, &authority, refusals, bb, sessions...)
-}
-
-func claimDoerTaskWithOptionalAuthority(projectRoot, agentID, role string, authority *models.AgentAuthority, refusals *acceptanceRefusalTracker, bb *db.Blackboard, sessions ...*ops.ValidationSession) (taskID, worktree string, err error) {
+func claimDoerTaskWithOptionalAuthority(projectRoot, agentID, role string, authority *models.AgentAuthority, bb *db.Blackboard, sessions ...*ops.ValidationSession) (taskID, worktree string, err error) {
 	var session *ops.ValidationSession
 	if len(sessions) > 0 {
 		session = sessions[0]
@@ -50,7 +46,7 @@ func claimDoerTaskWithOptionalAuthority(projectRoot, agentID, role string, autho
 	if err != nil {
 		return "", "", err
 	}
-	return claimFirstDoerCandidate(projectRoot, agentID, role, authority, refusals, session, candidates)
+	return claimFirstDoerCandidate(projectRoot, agentID, role, authority, session, candidates)
 }
 
 // resumeDoerTask resumes work the agent already holds: a handoff first, then an
@@ -155,13 +151,13 @@ func claimableDoerCandidates(projectRoot, agentID, role string, authority *model
 // succeeds, going down to the next priority tier only when every candidate of
 // the tier above failed. A halt, a degraded agent or an authority loss ends the
 // attempt; any other failure moves on to the next candidate.
-func claimFirstDoerCandidate(projectRoot, agentID, role string, authority *models.AgentAuthority, refusals *acceptanceRefusalTracker, session *ops.ValidationSession, candidates doerCandidates) (taskID, worktree string, err error) {
+func claimFirstDoerCandidate(projectRoot, agentID, role string, authority *models.AgentAuthority, session *ops.ValidationSession, candidates doerCandidates) (taskID, worktree string, err error) {
 	var lastErr error
 	total := len(candidates.tasks)
 	for tier := candidates.nextTier(agentID); len(tier) > 0; tier = candidates.nextTier(agentID) {
 		candidateIDs := taskIDsFromCandidates(tier)
 		for _, task := range tier {
-			result, claimErr, stopErr := claimDoerCandidate(projectRoot, agentID, role, authority, refusals, session, task, candidateIDs)
+			result, claimErr, stopErr := claimDoerCandidate(projectRoot, agentID, role, authority, session, task, candidateIDs)
 			if stopErr != nil {
 				return "", "", stopErr
 			}
@@ -178,8 +174,9 @@ func claimFirstDoerCandidate(projectRoot, agentID, role string, authority *model
 
 // claimDoerCandidate claims one candidate. claimErr is a failure the caller
 // survives by trying the next candidate; stopErr ends the whole attempt.
-func claimDoerCandidate(projectRoot, agentID, role string, authority *models.AgentAuthority, refusals *acceptanceRefusalTracker, session *ops.ValidationSession, task *models.Task, candidateIDs []string) (result *ops.ClaimResult, claimErr, stopErr error) {
+func claimDoerCandidate(projectRoot, agentID, role string, authority *models.AgentAuthority, session *ops.ValidationSession, task *models.Task, candidateIDs []string) (result *ops.ClaimResult, claimErr, stopErr error) {
 	logger := GetLogger()
+	boundary := ops.ReviewClaimBoundaryVersion(task)
 	if authority == nil {
 		result, claimErr = ops.ClaimTask(projectRoot, task.ID, agentID)
 	} else {
@@ -197,15 +194,12 @@ func claimDoerCandidate(projectRoot, agentID, role string, authority *models.Age
 		if classifyErr := markAgentDegradedForInfraClaim(projectRoot, agentID, role, task.ID, candidateIDs, claimErr, authority); classifyErr != nil {
 			return nil, nil, classifyErr
 		}
-		if refusals != nil && authority != nil {
-			if escalateErr := escalateAcceptanceRefusal(projectRoot, *authority, refusals, task.ID, claimErr); escalateErr != nil {
+		if authority != nil {
+			if escalateErr := escalateRefusedClaim(projectRoot, *authority, role, task.ID, boundary, claimErr); escalateErr != nil {
 				return nil, nil, escalateErr
 			}
 		}
 		return nil, claimErr, nil
-	}
-	if refusals != nil {
-		refusals.forget(result.TaskID)
 	}
 	if clearErr := clearDegradedAfterClaim(projectRoot, agentID, authority); clearErr != nil {
 		return nil, nil, clearErr
