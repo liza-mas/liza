@@ -215,7 +215,11 @@ type mergeInvocation struct {
 	mergeCommit      string
 	rollbackBaseline string
 	restoreRef       string
-	warnings         []string
+	// synced is what this invocation's forward sync did to the main checkout;
+	// nil when it published nothing itself, as on a resumed merge.
+	synced    *git.CheckoutSync
+	keptPaths []string
+	warnings  []string
 
 	tests               integrationScriptRun
 	setup               postMergeSetup

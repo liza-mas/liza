@@ -255,12 +255,15 @@ After APPROVED, **Code Reviewer** executes:
    - For fast-forward: validate candidate artifact refs against the task commit before `git update-ref`
    - For true merge: compute tree via `git merge-tree`, create commit via `git commit-tree`, validate candidate artifact refs against the merge tree or commit tree before `git update-ref`, then update the ref
    - Integration ref advancement and transient working-tree sync/restore run under a project-scoped file lock; files are restored if the checked-out branch differs from integration
+   - The sync replaces only committed content. A merged path where the main checkout holds uncommitted work (staged, unstaged, untracked or ignored) is left alone and reported as `MERGE KEPT LOCAL CHANGES`; the merge continues ([ADR-0258](../architecture/ADR/0258-merges-keep-uncommitted-work-in-the-main-checkout.md))
 4. If conflict: task → INTEGRATION_FAILED, Code Reviewer reports
 5. If candidate artifact validation fails: reject before integration ref advancement, task → INTEGRATION_FAILED
 6. Validate post-merge blackboard artifact references with merge-scoped artifact validation against the synced tree and integration branch. Retired task refs (`SUPERSEDED`, `ABANDONED`) are non-blocking; goal refs, task-level refs, the merging task's output refs, and already-MERGED tasks' output refs remain protected. Unrelated in-flight task output refs are ignored because their artifacts may still exist only in sibling worktrees.
 7. If post-merge artifact validation fails: rollback via `git update-ref` to pre-merge HEAD, task → INTEGRATION_FAILED
 8. If integration tests fail: rollback via `git update-ref` to pre-merge HEAD, task → INTEGRATION_FAILED
-9. On success: working tree restored to checked-out branch HEAD (unless on integration, where no restore needed), task → MERGED, worktree deleted
+9. On success: the paths the sync moved are restored to checked-out branch HEAD (unless on integration, where no restore needed), task → MERGED, worktree deleted
+
+A rollback (steps 7 and 8) rewinds the ref, then restores the same paths to HEAD on any checkout. A path edited since the sync keeps its file. When the script ran with paths left alone, the failure detail names them: the tests saw the operator's version there.
 
 Candidate artifact validation protects goal `spec_ref`; task `spec_ref`,
 `epic_ref`, `plan_ref`, and `arch_ref`; and merge-durable output refs. Output

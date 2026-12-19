@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/liza-mas/liza/internal/brand"
@@ -64,7 +65,7 @@ func (m *mergeInvocation) validateArtifacts() error {
 // invocation's merge commit. If someone else merged on top, rewinding would drop
 // their work.
 func (m *mergeInvocation) rollbackOwnMerge() (bool, error) {
-	return rollbackMergedCommitAndPersist(m.bb, m.projectRoot, m.git, m.integrationRef, m.rollbackBaseline, m.mergeCommit, m.restoreRef, m.taskID, m.authority)
+	return rollbackMergedCommitAndPersist(m.bb, m.projectRoot, m.git, m.integrationRef, m.rollbackBaseline, m.mergeCommit, m.restoreToHead(m.rollbackBaseline, m.mergeCommit), m.taskID, m.authority)
 }
 
 // runIntegrationTests runs the project's integration test script, when it has
@@ -76,8 +77,11 @@ func (m *mergeInvocation) runIntegrationTests() error {
 		return nil
 	}
 	rewound, rollbackErr := m.rollbackOwnMerge()
-	diagnostic := integrationFailureDiagnosticWithDetail(IntegrationReasonTestsFailed,
-		integrationRetentionDetail(rewound, rollbackErr, m.mergeCommit), m.mergeCommit, m.tests.output, rollbackErr)
+	detail := m.mixedTreeDetail()
+	if retained := integrationRetentionDetail(rewound, rollbackErr, m.mergeCommit); retained != "" {
+		detail = strings.TrimPrefix(detail+"; "+retained, "; ")
+	}
+	diagnostic := integrationFailureDiagnosticWithDetail(IntegrationReasonTestsFailed, detail, m.mergeCommit, m.tests.output, rollbackErr)
 	if updateErr := m.recordFailure(IntegrationReasonTestsFailed, m.mergeCommit, diagnostic, m.request); updateErr != nil {
 		return updateErr
 	}

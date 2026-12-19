@@ -44,9 +44,8 @@ func (m *mergeInvocation) restoreCheckout() {
 	if m.restoreRef == "" {
 		return
 	}
-	syncErr := withIntegrationMutationLock(m.projectRoot, integrationLockRestore+m.taskID, func() error {
-		return m.git.RestoreSyncedFiles(m.outcome.preMergeHEAD, m.mergeCommit, m.restoreRef)
-	})
+	syncErr := withIntegrationMutationLock(m.projectRoot, integrationLockRestore+m.taskID,
+		m.restoreToHead(m.rollbackBaseline, m.mergeCommit))
 	if syncErr != nil {
 		m.warnings = append(m.warnings, fmt.Sprintf("failed to restore working tree: %v", syncErr))
 	}

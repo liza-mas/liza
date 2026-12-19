@@ -105,7 +105,7 @@ func provenMergeEffect(state *models.State, gw *git.Git, integrationRef, taskID,
 	}, nil
 }
 
-func rollbackMergedCommit(projectRoot string, gitWrapper *git.Git, integrationRef, preMergeHEAD, mergeCommit, restoreRef, taskID string) (*integrationRefMutation, error) {
+func rollbackMergedCommit(projectRoot string, gitWrapper *git.Git, integrationRef, preMergeHEAD, mergeCommit string, restoreCheckout func() error, taskID string) (*integrationRefMutation, error) {
 	var mutation *integrationRefMutation
 	err := withIntegrationMutationLock(projectRoot, integrationLockRollback+taskID, func() error {
 		if err := gitWrapper.UpdateRef(integrationRef, preMergeHEAD, mergeCommit); err != nil {
@@ -118,15 +118,10 @@ func rollbackMergedCommit(projectRoot string, gitWrapper *git.Git, integrationRe
 		}
 		mutation = &integrationRefMutation{taskID: taskID, beforeCommit: mergeCommit, afterCommit: preMergeHEAD}
 
-		// Ref rolled back — sync working tree to match pre-merge state. This
-		// reverse sync undoes the forward SyncMergedFiles step.
-		if syncErr := gitWrapper.SyncMergedFiles(mergeCommit, preMergeHEAD); syncErr != nil {
-			log.Printf("wt-merge %s: WARNING — failed to sync working tree after rollback: %v", taskID, syncErr)
-		}
-		if restoreRef != "" {
-			if restoreErr := gitWrapper.RestoreSyncedFiles(preMergeHEAD, mergeCommit, restoreRef); restoreErr != nil {
-				return fmt.Errorf("failed to restore working tree after rollback: %w", restoreErr)
-			}
+		// The ref is rewound first, so HEAD is the state to restore whichever
+		// branch is checked out.
+		if restoreErr := restoreCheckout(); restoreErr != nil {
+			return fmt.Errorf("failed to restore working tree after rollback: %w", restoreErr)
 		}
 		return nil
 	})
@@ -138,13 +133,13 @@ func rollbackMergedCommit(projectRoot string, gitWrapper *git.Git, integrationRe
 // the baseline equals the merge commit — a resumed merge whose own pre-merge
 // HEAD is no longer known from this invocation. Callers must not describe those
 // outcomes as a rollback: the task's commit is still in the integration branch.
-func rollbackMergedCommitAndPersist(bb *db.Blackboard, projectRoot string, gitWrapper *git.Git, integrationRef, preMergeHEAD, mergeCommit, restoreRef, taskID string, authority *models.AgentAuthority) (bool, error) {
+func rollbackMergedCommitAndPersist(bb *db.Blackboard, projectRoot string, gitWrapper *git.Git, integrationRef, preMergeHEAD, mergeCommit string, restoreCheckout func() error, taskID string, authority *models.AgentAuthority) (bool, error) {
 	rewound := false
 	err := withEffectiveIntegrationCompletionLinearization(projectRoot, integrationLockRollback+taskID, func() error {
 		if preMergeHEAD == "" || preMergeHEAD == mergeCommit {
 			return nil
 		}
-		mutation, rollbackErr := rollbackMergedCommit(projectRoot, gitWrapper, integrationRef, preMergeHEAD, mergeCommit, restoreRef, taskID)
+		mutation, rollbackErr := rollbackMergedCommit(projectRoot, gitWrapper, integrationRef, preMergeHEAD, mergeCommit, restoreCheckout, taskID)
 		rewound = mutation != nil
 		if receiptErr := persistIntegrationMutationReceipt(bb, mutation, authority); receiptErr != nil {
 			receiptErr = fmt.Errorf("failed to persist rollback integration mutation receipt: %w", receiptErr)

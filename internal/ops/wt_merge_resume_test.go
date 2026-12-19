@@ -247,6 +247,10 @@ func TestInterruptedMergeResumeRevalidatesIntegration(t *testing.T) {
 	if task.MergeCommit != nil && task.IntegrationFailure == nil {
 		t.Fatalf("task recorded a merge commit without an integration failure: %+v", task)
 	}
+	detail, _ := task.IntegrationFailure["detail"].(string)
+	if !strings.Contains(detail, "could not verify") || !strings.Contains(detail, "checkout") {
+		t.Errorf("resumed failure omitted the checkout uncertainty: %q", detail)
+	}
 
 	// The task is failed; Git must agree. Either the ref was rewound to what
 	// preceded this task's merge, or the diagnostic says plainly that
@@ -260,7 +264,6 @@ func TestInterruptedMergeResumeRevalidatesIntegration(t *testing.T) {
 		t.Fatalf("integration HEAD = %s, want either the pre-merge commit %s or this task's merge %s",
 			head, beforeMerge, reviewCommit)
 	}
-	detail, _ := task.IntegrationFailure["detail"].(string)
 	if !strings.Contains(detail, "retains") {
 		t.Fatalf("integration still carries %s but the failure claims a rollback: detail = %q, failure = %+v",
 			reviewCommit, detail, task.IntegrationFailure)

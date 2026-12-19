@@ -400,6 +400,17 @@ Either way: claim the task, fix in worktree, resubmit for review. The resolution
 
 **Solution:** Update to latest `§BRAND_BINARY_NAME§` binary which includes empty-line guards.
 
+### MERGE KEPT LOCAL CHANGES alert
+
+**Error:** `MERGE KEPT LOCAL CHANGES: merge of task-1 left these paths of the main checkout as they were, because they hold uncommitted changes: README.md`
+
+**Cause:** A merge changed a path where the main checkout holds uncommitted work, or where an untracked file or directory is in the way. The merge went on and your work was not touched. Integration tests, if the project has them, ran against your version of those paths.
+
+**Fix:**
+- Another branch is checked out: nothing to repair. Commit or move your work when ready.
+- The integration branch is checked out: your files predate the merge there, so committing them as they are undoes it. Run `git diff HEAD -- <path>` (or compare with `git show HEAD:<path>` for a file in the way), bring the merged changes into your version, then commit.
+- The task became `INTEGRATION_FAILED` and its detail says the tests ran against uncommitted changes: commit or move those changes first, then check whether the failure still occurs before changing the task.
+
 ### INVALID STATE alert
 
 **Error:** `🚨 INVALID STATE: Agent coder-1 has status WORKING but lease expired`

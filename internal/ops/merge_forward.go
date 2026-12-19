@@ -40,7 +40,7 @@ func (m *mergeInvocation) publishForward() error {
 					afterCommit:  m.outcome.mergeCommit,
 				}
 			}
-			if syncErr := m.git.SyncMergedFiles(m.outcome.preMergeHEAD, m.outcome.mergeCommit); syncErr != nil {
+			if syncErr := m.syncCheckout(); syncErr != nil {
 				return fmt.Errorf("failed to sync working tree after merge: %w", syncErr)
 			}
 			return nil
@@ -61,7 +61,7 @@ func (m *mergeInvocation) rollbackAfterReceiptFailure(mutationErr, receiptErr er
 		m.integrationRef,
 		m.outcome.preMergeHEAD,
 		m.outcome.mergeCommit,
-		"HEAD",
+		m.restoreToHead(m.outcome.preMergeHEAD, m.outcome.mergeCommit),
 		m.taskID,
 	)
 	if rollbackErr == nil && rollbackMutation == nil {
@@ -103,8 +103,8 @@ func (m *mergeInvocation) attribute() error {
 }
 
 // detectCheckout notes the checked-out branch, needed for the working tree
-// restore on both the success and the rollback paths. A branch other than the
-// integration branch is restored from HEAD.
+// restore on the success path. A branch other than the integration branch is
+// restored from HEAD.
 func (m *mergeInvocation) detectCheckout() {
 	currentBranch, branchErr := m.git.GetCurrentBranch()
 	if branchErr != nil {

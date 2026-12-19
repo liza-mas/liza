@@ -10,8 +10,8 @@ date: 2026-02-24
 > `internal/ops/merge_publication.go`) and advances the integration ref by compare-and-swap. The main checkout's files
 > are then synced (`SyncMergedFiles`, called by `publishForward` in `internal/ops/merge_forward.go`) and, when another
 > branch is checked out, restored (`RestoreSyncedFiles`, called by `restoreCheckout` in `internal/ops/merge_finalize.go`),
-> each under the integration mutation lock; both methods are defined in `internal/git/merge.go`, as is `MergeBranch`,
-> which has no production caller (INVARIANTS.md §7). The failure mode and the advice below are kept as written, not
+> each under the integration mutation lock; both methods are defined in `internal/git/checkout_sync.go` and leave
+> uncommitted work alone (ADR-0258). `MergeBranch`, in `internal/git/merge.go`, has no production caller (INVARIANTS.md §7). The failure mode and the advice below are kept as written, not
 > re-validated against that flow.
 
 ## Context

@@ -215,6 +215,16 @@ func TestMergeBranchConflict(t *testing.T) {
 	}
 }
 
+// restoreRange restores every path between two commits, as a resumed merge does.
+func restoreRange(g *Git, from, to, target string) error {
+	changed, err := g.ChangedPaths(from, to)
+	if err != nil {
+		return err
+	}
+	_, err = g.RestoreSyncedFiles(CheckoutSync{Moved: changed}, to, to, target)
+	return err
+}
+
 func TestRestoreSyncedFiles(t *testing.T) {
 	t.Run("added file is removed", func(t *testing.T) {
 		repoDir := setupTestRepo(t)
@@ -233,7 +243,7 @@ func TestRestoreSyncedFiles(t *testing.T) {
 		tipCommit := testhelpers.MustGit(t, repoDir, "rev-parse", "HEAD")
 
 		// Sync forward (simulates what MergeWorktree does after update-ref).
-		if err := g.SyncMergedFiles(baseCommit, tipCommit); err != nil {
+		if _, err := g.SyncMergedFiles(baseCommit, tipCommit); err != nil {
 			t.Fatalf("SyncMergedFiles: %v", err)
 		}
 
@@ -243,7 +253,7 @@ func TestRestoreSyncedFiles(t *testing.T) {
 		}
 
 		// Restore to baseCommit (the file didn't exist there).
-		if err := g.RestoreSyncedFiles(baseCommit, tipCommit, baseCommit); err != nil {
+		if err := restoreRange(g, baseCommit, tipCommit, baseCommit); err != nil {
 			t.Fatalf("RestoreSyncedFiles: %v", err)
 		}
 
@@ -277,7 +287,7 @@ func TestRestoreSyncedFiles(t *testing.T) {
 		tipCommit := testhelpers.MustGit(t, repoDir, "rev-parse", "HEAD")
 
 		// Sync forward.
-		if err := g.SyncMergedFiles(baseCommit, tipCommit); err != nil {
+		if _, err := g.SyncMergedFiles(baseCommit, tipCommit); err != nil {
 			t.Fatalf("SyncMergedFiles: %v", err)
 		}
 
@@ -288,7 +298,7 @@ func TestRestoreSyncedFiles(t *testing.T) {
 		}
 
 		// Restore to baseCommit.
-		if err := g.RestoreSyncedFiles(baseCommit, tipCommit, baseCommit); err != nil {
+		if err := restoreRange(g, baseCommit, tipCommit, baseCommit); err != nil {
 			t.Fatalf("RestoreSyncedFiles: %v", err)
 		}
 
@@ -321,7 +331,7 @@ func TestRestoreSyncedFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if err := g.RestoreSyncedFiles(baseCommit, tipCommit, baseCommit); err != nil {
+		if err := restoreRange(g, baseCommit, tipCommit, baseCommit); err != nil {
 			t.Fatalf("RestoreSyncedFiles: %v", err)
 		}
 
@@ -363,12 +373,12 @@ func TestRestoreSyncedFiles(t *testing.T) {
 		tipCommit := testhelpers.MustGit(t, repoDir, "rev-parse", "HEAD")
 
 		// Sync forward.
-		if err := g.SyncMergedFiles(baseCommit, tipCommit); err != nil {
+		if _, err := g.SyncMergedFiles(baseCommit, tipCommit); err != nil {
 			t.Fatalf("SyncMergedFiles: %v", err)
 		}
 
 		// Restore to baseCommit — should get original content.
-		if err := g.RestoreSyncedFiles(baseCommit, tipCommit, baseCommit); err != nil {
+		if err := restoreRange(g, baseCommit, tipCommit, baseCommit); err != nil {
 			t.Fatalf("RestoreSyncedFiles: %v", err)
 		}
 
@@ -399,7 +409,7 @@ func TestRestoreSyncedFiles(t *testing.T) {
 		tipCommit := testhelpers.MustGit(t, repoDir, "rev-parse", "HEAD")
 
 		// Sync forward.
-		if err := g.SyncMergedFiles(baseCommit, tipCommit); err != nil {
+		if _, err := g.SyncMergedFiles(baseCommit, tipCommit); err != nil {
 			t.Fatalf("SyncMergedFiles: %v", err)
 		}
 
@@ -409,7 +419,7 @@ func TestRestoreSyncedFiles(t *testing.T) {
 		}
 
 		// Restore to baseCommit — file didn't exist there.
-		if err := g.RestoreSyncedFiles(baseCommit, tipCommit, baseCommit); err != nil {
+		if err := restoreRange(g, baseCommit, tipCommit, baseCommit); err != nil {
 			t.Fatalf("RestoreSyncedFiles: %v", err)
 		}
 
@@ -426,7 +436,7 @@ func TestRestoreSyncedFiles(t *testing.T) {
 		commit := testhelpers.MustGit(t, repoDir, "rev-parse", "HEAD")
 
 		// Same commit for both — no diff, should be a no-op.
-		if err := g.RestoreSyncedFiles(commit, commit, commit); err != nil {
+		if err := restoreRange(g, commit, commit, commit); err != nil {
 			t.Fatalf("RestoreSyncedFiles with empty diff should succeed: %v", err)
 		}
 	})

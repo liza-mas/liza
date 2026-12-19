@@ -18,10 +18,10 @@ func TestRangeCommandsDoNotStatRevisionsAsFiles(t *testing.T) {
 	if files, err := g.DiffFiles(repoDir, "main", long); err != nil || len(files) != 0 {
 		t.Errorf("DiffFiles = %v, %v; want no files, nil", files, err)
 	}
-	if err := g.SyncMergedFiles("main", long); err != nil {
+	if _, err := g.SyncMergedFiles("main", long); err != nil {
 		t.Errorf("SyncMergedFiles: %v", err)
 	}
-	if err := g.RestoreSyncedFiles("main", long, "main"); err != nil {
+	if err := restoreRange(g, "main", long, "main"); err != nil {
 		t.Errorf("RestoreSyncedFiles: %v", err)
 	}
 	if commits, _, err := g.RangeCommits("main", long); err != nil || len(commits) != 0 {

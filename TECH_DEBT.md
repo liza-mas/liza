@@ -702,14 +702,18 @@ family.
 integration mutation lock is released while integration tests run. Concurrent
 merges that modify the same repo-relative path can therefore interleave one
 merge's test window with another merge's sync or restore and leave the checked-out
-working tree stale even though the integration ref remains correct.
+working tree stale even though the integration ref remains correct. The script
+also runs on a mixed tree when the main checkout holds uncommitted work at a merged
+path: the merge leaves that path alone and reports it (ADR-0258), so the tests can
+pass or fail on the operator's version.
 
 **Why deferred:** Holding the lock across integration tests would serialize the
 full pipeline. Running tests in an isolated integration worktree avoids that cost
 but is a larger lifecycle change than the index-lock collision fix.
 
 **Payback trigger:** The first project where concurrent merges are observed or
-expected to modify the same repo-relative path. At that point, run integration
+expected to modify the same repo-relative path, or the first integration result found
+wrong because of a path the merge left alone. At that point, run integration
 tests in isolated worktrees or deliberately serialize the full sync/test/restore
 window.
 
