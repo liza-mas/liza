@@ -594,6 +594,19 @@ New implementation goals record `deep_review.enabled: true` at initialization. P
 recorded setting continue on their frozen workflow. Enabling the stage on an
 existing goal requires a frozen pipeline with the Deep Review pair and repair
 transition. Goals without implementation work do not run the stage.
+While Deep Review is on, `init` refuses a `--config` pipeline that has
+`coding-pair` and global integration analysis (`integration-pair`) but no
+complete Deep Review pair and repair transition, since the run would stop at
+`deep_review_pipeline_upgrade_required`. The orchestrator can add a coding task
+directly and global integration analysis sends its findings to coding, so this
+holds for every entry point, `--no-follow-up` included. The usual cause
+is a `~/§BRAND_GLOBAL_DIRNAME§/pipeline.yaml` installed before Deep Review:
+when it is a regular file, `§BRAND_BINARY_NAME§ setup --force` replaces it
+with the release pipeline once you accept its `pipeline.yaml` prompt, keeping the
+replaced copy as `pipeline.yaml.bak`. Setup would write through a symlink there,
+so a symlinked global pipeline, like a custom one, needs the release's `deep-review-analyst` and `deep-review-reviewer` roles,
+`deep-review-pair` with its `clean` state, its `integration-subpipeline` step
+and the `deep-review-to-fix` transition, or `--deep-review=false`.
 Disabling Deep Review skips new generations. An accepted report's outstanding
 repairs still govern completion, including after opt-out. Raise an exhausted
 repair limit to admit the recorded repairs.

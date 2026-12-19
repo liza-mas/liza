@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/liza-mas/liza/internal/db"
@@ -166,10 +167,41 @@ func resetRootCmdForTest(t *testing.T) {
 	for _, child := range rootCmd.Commands() {
 		resetCommandFlagsForTest(t, child)
 	}
+	isolateInitConfigDefaultForTest(t)
 
 	rootCmd.SetOut(io.Discard)
 	rootCmd.SetErr(io.Discard)
 	rootCmd.SetArgs(nil)
+}
+
+// registeredInitConfigDefault is init's --config default as the command
+// registered it from the real home. It is read on the first reset, and is the
+// registered value because no test changes the default before its first reset.
+var registeredInitConfigDefault = sync.OnceValue(func() string {
+	return initCmd.Flags().Lookup("config").DefValue
+})
+
+// isolateInitConfigDefaultForTest clears that registered default, so a
+// developer's own global pipeline never decides what init does in a test. A
+// default a test set itself (to its own fake home's pipeline) is kept. The
+// cleanup restores the flag as this call found it; cleanups run last in, first
+// out, so the test's first reset puts the registered default back last.
+func isolateInitConfigDefaultForTest(t *testing.T) {
+	t.Helper()
+	registered := registeredInitConfigDefault()
+	configFlag := initCmd.Flags().Lookup("config")
+	previousDefault, previousValue, previousChanged := configFlag.DefValue, configFlag.Value.String(), configFlag.Changed
+	t.Cleanup(func() {
+		configFlag.DefValue = previousDefault
+		_ = configFlag.Value.Set(previousValue)
+		configFlag.Changed = previousChanged
+	})
+	if configFlag.DefValue != registered {
+		return
+	}
+	configFlag.DefValue = ""
+	_ = configFlag.Value.Set("")
+	configFlag.Changed = false
 }
 
 func removeGeneratedCompletionCmdForTest(cmd *cobra.Command) {

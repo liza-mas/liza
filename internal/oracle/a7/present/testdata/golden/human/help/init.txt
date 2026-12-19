@@ -7,7 +7,10 @@ The spec file (default: specs/vision.md) must exist and be fully committed
 before initialization.
 Use --config to provide a pipeline YAML file (defaults to ~/.liza/pipeline.yaml).
 The config is validated and frozen into .liza/pipeline.yaml. Use --entry-point to
-specify which entry-point to use (must be defined in the config).
+specify which entry-point to use (must be defined in the config). While Deep Review
+is on, init refuses a config with coding-pair and integration-pair but no complete
+Deep Review pair (roles, clean state, step, deep-review-to-fix): run liza setup --force
+for a regular-file ~/.liza/pipeline.yaml, else add the parts, or pass --deep-review=false.
 Use --branch to set the integration branch name (default: "integration").
 All worktrees branch from and merge back to this branch.
 Use --post-worktree-cmd to specify a shell command that runs after every worktree

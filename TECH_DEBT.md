@@ -1691,3 +1691,30 @@ repeatedly was never capped. A useful limit needs its own count and threshold. T
 
 **Payback trigger:** a task with more than three conflict `integration_failed`
 entries in its history and no merge.
+
+## The Deep Review init guard has no end-to-end runtime proof, and misreads a differently cased global path
+
+**What:** `requireDeepReviewTopology` (DEV-1238) refuses at init a
+pipeline with `coding-pair` and `integration-pair` but no complete Deep Review
+pair, because the runtime would stop at `deep_review_pipeline_upgrade_required`.
+Its tests are init-level: they prove the refusal and its exemptions against
+the resolver's `DeepReviewAvailable` and the runtime's coding-pair test, but no
+test runs a goal on an accepted pipeline until integration repairs reach Deep
+Review. Separately, `isRefreshableGlobalPipeline` compares paths after
+`filepath.EvalSymlinks`, which keeps the spelling's case: on a case-insensitive
+filesystem (macOS default), a `--config` path that spells the global directory in
+another case names the regular global pipeline but the refusal gives the manual
+repair instead of `setup --force`.
+
+**Why deferred:** both are review findings classed as minor. The runtime side is
+already covered by `sliced_integration_test.go`'s zero-scope analysis and the
+Deep Review progress tests; a full run would need the multi-agent harness for
+one guard. The casing case only changes which fix the message suggests, for a
+path spelled differently from the default.
+
+**Payback trigger:** the next change to what the runtime counts as coding work
+(`codingRolePair` in `internal/ops`) or to `DeepReviewAvailable`: add a run
+that reaches Deep Review on a pipeline init accepted, and one that init refuses.
+For the casing case: a report of the wrong advice, or the next change to
+`isRefreshableGlobalPipeline`: compare the parent directories with `os.SameFile`
+and keep the file-name check that excludes hard links.

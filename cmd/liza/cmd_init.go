@@ -103,7 +103,10 @@ before initialization.
 
 Use --config to provide a pipeline YAML file (defaults to ~/%[3]s/pipeline.yaml).
 The config is validated and frozen into %[2]s/pipeline.yaml. Use --entry-point to
-specify which entry-point to use (must be defined in the config).
+specify which entry-point to use (must be defined in the config). While Deep Review
+is on, init refuses a config with coding-pair and integration-pair but no complete
+Deep Review pair (roles, clean state, step, deep-review-to-fix): run %[4]s setup --force
+for a regular-file ~/%[3]s/pipeline.yaml, else add the parts, or pass --deep-review=false.
 
 Use --branch to set the integration branch name (default: "integration").
 All worktrees branch from and merge back to this branch.

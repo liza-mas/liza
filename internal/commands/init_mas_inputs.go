@@ -115,13 +115,14 @@ func (m *masInit) loadPipeline() error {
 		if err != nil {
 			return fmt.Errorf("failed to resolve config path: %w", err)
 		}
-		m.pipelineCfg, err = pipeline.Load(absConfigPath)
-		if err != nil {
-			return fmt.Errorf("invalid pipeline config: %w", err)
-		}
+		// One read: the bytes validated are the bytes frozen.
 		m.pipelineData, err = os.ReadFile(absConfigPath)
 		if err != nil {
 			return fmt.Errorf("failed to read config file: %w", err)
+		}
+		m.pipelineCfg, err = pipeline.LoadFromBytes(m.pipelineData)
+		if err != nil {
+			return fmt.Errorf("invalid pipeline config: %w", err)
 		}
 	} else {
 		// Auto-freeze embedded pipeline config when --config is not provided
@@ -141,10 +142,99 @@ func (m *masInit) loadPipeline() error {
 		}
 	}
 
+	if !m.params.DisableDeepReview {
+		if err := requireDeepReviewTopology(m.pipelineCfg, m.params); err != nil {
+			return err
+		}
+	}
+
 	if v := m.params.ValidationExecution; v != "" && v != agentlaunch.ValidationExecutionLocal {
 		return fmt.Errorf("--validation-execution must be %q, got %q", agentlaunch.ValidationExecutionLocal, v)
 	}
 	return nil
+}
+
+// requireDeepReviewTopology refuses, while Deep Review is on, a pipeline that
+// has both coding-pair and the global integration-pair but no Deep Review pair
+// and repair transition: once a coding task exists and global integration
+// analysis is clean, the run ends on deep_review_pipeline_upgrade_required. A
+// frozen pipeline is never upgraded, so init is the last point where this is
+// cheap to fix. The usual cause is a global pipeline.yaml installed by a
+// release before Deep Review, which only setup --force replaces (DEV-1238). The
+// presence of coding-pair is the test, not a transition path to it: the
+// orchestrator can commission a coding-pair task directly with add-task
+// whatever the entry point or --no-follow-up, and the runtime counts every
+// coding task. A pipeline without the global integration-pair never gets the
+// clean global analysis Deep Review follows.
+func requireDeepReviewTopology(cfg *pipeline.PipelineConfig, params InitParams) error {
+	_, global := cfg.Pipeline.RolePairs["integration-pair"]
+	_, coding := cfg.Pipeline.RolePairs["coding-pair"]
+	if !global || !coding {
+		return nil
+	}
+	source := "the embedded pipeline config"
+	if params.ConfigPath != "" {
+		source = params.ConfigPath
+		if abs, absErr := filepath.Abs(params.ConfigPath); absErr == nil {
+			source = abs
+		}
+	}
+	capability, err := pipeline.NewResolver(cfg).SlicedIntegrationCapability()
+	if err != nil {
+		return initPipelineError(fmt.Sprintf("invalid pipeline config %s: %v", source, err))
+	}
+	if capability.DeepReviewAvailable {
+		return nil
+	}
+	var fix string
+	if isRefreshableGlobalPipeline(source) {
+		fix = fmt.Sprintf("run %s to install this release's pipeline there (the replaced copy is kept as pipeline.yaml.bak)",
+			brand.Command("setup", "--force"))
+	} else {
+		fix = "add or complete the deep-review-analyst and deep-review-reviewer roles, deep-review-pair with its clean " +
+			"state, its integration-subpipeline step and the deep-review-to-fix transition as this release's pipeline defines them"
+	}
+	return initPipelineError(fmt.Sprintf("pipeline config %s cannot run Deep Review: its deep-review-pair is missing or incomplete (the pair "+
+		"of deep-review-analyst and deep-review-reviewer, a clean state, its integration-subpipeline step and the "+
+		"deep-review-to-fix transition), so the run would stop at deep_review_pipeline_upgrade_required "+
+		"after its integration analysis.\nTo fix it, %s, or init with --deep-review=false to run without Deep Review",
+		source, fix))
+}
+
+// initPipelineError carries the Deep Review guard's refusals into the --json
+// envelope, whose error.message a launcher shows; an untyped error there reads
+// only "internal error", and lizaerrors.PipelineConfigError hides its cause. The
+// message is the pipeline path, the resolver's topology error or the fix:
+// pipeline names, nothing secret.
+type initPipelineError string
+
+func (e initPipelineError) Error() string { return string(e) }
+
+func (e initPipelineError) SafeClassification() (string, string) {
+	return "pipeline_config", string(e)
+}
+
+// isRefreshableGlobalPipeline reports whether path resolves to the global
+// pipeline.yaml as a regular file, which setup --force replaces. A symlink
+// there is not: setup would write through it, over a file the person keeps
+// elsewhere. A path spelled through a symlinked directory (macOS /var and
+// /private/var) still matches; a hard link elsewhere does not.
+func isRefreshableGlobalPipeline(path string) bool {
+	globalDir, err := paths.GlobalLizaDir()
+	if err != nil {
+		return false
+	}
+	// HOME may be relative; path is absolute, so compare absolute paths.
+	globalPipeline, err := filepath.Abs(filepath.Join(globalDir, "pipeline.yaml"))
+	if err != nil {
+		return false
+	}
+	if info, err := os.Lstat(globalPipeline); err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	resolvedPath, pathErr := filepath.EvalSymlinks(path)
+	resolvedGlobal, globalErr := filepath.EvalSymlinks(globalPipeline)
+	return pathErr == nil && globalErr == nil && resolvedPath == resolvedGlobal
 }
 
 // resolveProject reports a failed project discovery (newMASInit located the

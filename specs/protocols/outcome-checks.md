@@ -66,6 +66,12 @@ check, never a `warnings` string. Exit codes 2, 3 and 42 keep their meanings
 | `doctor` | `doctor.*` and `toolchain.<tool-id>` checks of the end state `setup` and `init` leave ([Doctor](#doctor)); exit 0, 4 or 1 like `init` |
 | `refresh-project` | `refresh.asset` per release-owned project file: `ok` per file written (a missing `INVARIANTS.md` is created, an existing one never written), `failed` per hook script it did not write because it, or a directory above it in the project, is a link or not regular, unless what it leads to is already this release's script, or per hook config it cannot parse (one that is not a regular file, a FIFO or a device, is never read and counts as one; the other providers' hook sets are still refreshed); `guardrails.invariant-pointer` (`manual`) as for `init`. In a repository `init` never prepared, no checks and exit 0. A hard failure's `error.message` names the path and the filesystem error, `INVARIANTS.md` included |
 
+Workspace `init`'s Deep Review topology guard refuses before freezing the
+pipeline or starting a run. A missing or incomplete Deep Review topology, or
+an error from the sliced-integration resolver in this guard, is a hard failure,
+not a degraded check. With `--json`, `error.code` is `pipeline_config` and
+`error.message` names the config and gives repair advice or the resolver error.
+
 In-process callers read the same report through the optional `Report` field
 of the init and setup params.
 

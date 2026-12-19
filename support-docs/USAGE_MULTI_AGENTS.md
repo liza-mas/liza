@@ -160,6 +160,10 @@ Use this section once the global setup is complete.
 #   # Simple entry-point work creates one specialized planning task.
 #   # Fan-out or uncertain work creates one mapped master planning task first.
 #   # Existing frozen §BRAND_PROJECT_DIRNAME§/pipeline.yaml files are not rewritten; manually update them to receive new topology.
+#   # With Deep Review on, init refuses a --config pipeline that has coding-pair and global
+#   # integration but a missing or incomplete Deep Review pair (roles, clean state, step, deep-review-to-fix);
+#   # for ~/§BRAND_GLOBAL_DIRNAME§/pipeline.yaml as a regular file run §BRAND_BINARY_NAME§ setup --force,
+#   # otherwise add those parts by hand, or pass --deep-review=false (CONFIGURATION.md "Deep Review").
 #   # If omitted, the orchestrator auto-classifies from the spec content.
 
 # Verify
