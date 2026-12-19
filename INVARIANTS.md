@@ -78,6 +78,8 @@ Non-DRAFT tasks must have `done_when` and `spec_ref` (both non-empty). `spec_ref
 | BLOCKED → READY | Broad transition forbidden; only `unblock-task`, after dependency/worktree/rebase validation, may restore a BLOCKED task to its role-pair initial status; an open rejection-RCA gate refuses restoration |
 | Any terminal → Any | MERGED, ABANDONED, SUPERSEDED are final |
 
+A supervisor can block a task from every status its agent's review claim is held in or released to, and a doer's claim gives its supervisor no block from submitted, partially approved or second-review status (ADR-0203). Protects against: a crash loop passed from one reviewer to the next, and work in those statuses pulled out of review by its doer's supervisor. Not covered: a first review, whose status has the general BLOCKED transition, so the doer's supervisor can still end it. Enforced: code (`ops/supervisor_block.go`: `LoadSupervisorBlockTransitions`).
+
 Contract-level (agent state machine): ANALYSIS → EXECUTION (skipping gate), READY → DONE, EXECUTION → DONE (skipping validation).
 
 **Enforced:** spec (`state-machines.md`), code (`models/task_status.go`: `Task.TransitionWith` and `TaskStatus.CanPipelineTransition`, using the map built by `pipeline.Resolver.TransitionMap`), contract (CORE.md)

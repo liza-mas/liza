@@ -170,7 +170,11 @@ input-to-review/base relationship. Check receipts before accessing a worktree,
 including after cleanup. Prior submission history can detect an expired SHA
 but cannot turn it into an exact replay: return requery/stop without mutation.
 Intentionally submitting the same SHA in a later attempt requires a fresh
-explicit request pair after reevaluation. Old history lacking original SHA
+explicit request pair after reevaluation. This also applies within the same
+iteration after a reviewer crash. Once unblocked, confirm the executing
+assignment and unchanged work, then add `--request-id <new-id>` and
+`--expected-transition <current-transition-id>` to the submission. Reuse
+that pair and SHA on retries. Old history lacking original SHA
 cannot establish that identity and is not backfilled speculatively.
 
 This bounds receipt storage, not existing append-oriented domain history.

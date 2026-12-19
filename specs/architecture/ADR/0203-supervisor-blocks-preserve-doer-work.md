@@ -55,6 +55,32 @@ repair paths expect.
    D-38 exemption for the session's own in-flight submit keeps its fixed
    marker deadline.
 
+**Amended 2026-12-19: a released review claim is blockable (#187).** Point 3
+described a released doer claim only. A reviewer's exit returns the task to its
+submitted or partially approved status, where the submission still records its
+doer, and the block refused both: the recorded doer made it stale, and neither
+status had a BLOCKED transition. A reviewer's crash loop was detected and
+alerted, the task stayed reviewable, and the next reviewer crashed on it.
+
+- The release reports whether it ended a review, meaning it moved the task out
+  of a reviewing status. Such a block accepts the recorded doer; the lifecycle
+  token still pins the assignee. A reviewer released while waiting for a
+  resubmission ended no review, so a task its doer works on is left alone.
+- Only a block decided on a review claim, held or released, may go from a
+  submitted, partially approved or second-review status to BLOCKED. The
+  statuses come from the release rule (`LoadSupervisorBlockTransitions`). The
+  general transition map does not carry these edges: a doer stays recorded on
+  its submission, and its supervisor must not pull it out of review. A first
+  review is not covered: its status already had the general edge, so a doer's
+  supervisor can still end one. That predates this change and is left as is.
+- These blocks, owned reviewer blocks included, drop the approvals given so
+  far. The task returns through its doer, and a kept approval would count
+  toward the quorum of a submission its approver never saw.
+- Accepted limit: the released task is claimable until the block commits. A
+  peer that claims it first makes the block stale and restarts this
+  supervisor's crash count for the task; the crash backoff keeps running, and
+  the peer counts its own crashes.
+
 ## Consequences
 
 - No supervisor block deletes work. BLOCKED tasks keep their worktrees until

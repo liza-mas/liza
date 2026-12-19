@@ -22,10 +22,6 @@ var supervisorBlockBeforeModifyTestHook func()
 // applies only while the task still holds the lifecycle and owner observed
 // before it; otherwise the task is left to whoever moved it.
 func blockTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID string, authority models.AgentAuthority, reason string) error {
-	pipelineTransitions, ptErr := ops.LoadPipelineTransitions(projectRoot)
-	if ptErr != nil {
-		return fmt.Errorf("load pipeline transitions for supervisor block: %w", ptErr)
-	}
 	// Locked read: this is the fence in front of the save and the transition.
 	state, err := bb.Read()
 	if err != nil {
@@ -43,13 +39,17 @@ func blockTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID string, auth
 		GetLogger().Warn("Supervisor block skipped: task is not owned by this agent", "task_id", taskID, "agent_id", authority.ID)
 		return nil
 	}
-	expected := models.TaskTransitionID(task)
-	if slot == roles.ClaimDoer {
-		commitBlockedDoerWIP(projectRoot, authority, taskID, reason)
-	}
 	owner := ops.SupervisorBlockOwnerDoer
 	if slot == roles.ClaimReviewer {
 		owner = ops.SupervisorBlockOwnerReviewer
+	}
+	pipelineTransitions, err := ops.LoadSupervisorBlockTransitions(projectRoot, owner)
+	if err != nil {
+		return fmt.Errorf("load pipeline transitions for supervisor block: %w", err)
+	}
+	expected := models.TaskTransitionID(task)
+	if slot == roles.ClaimDoer {
+		commitBlockedDoerWIP(projectRoot, authority, taskID, reason)
 	}
 	_, err = applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, ops.SupervisorBlockExpectation{Owner: owner, TransitionID: expected})
 	return err
@@ -90,20 +90,24 @@ func blockExecutingTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID str
 
 // blockReleasedTaskFromSupervisor blocks the task whose claim this
 // supervisor's exit just released: the crash and abandoned-job loops decide
-// after resetAgentAfterExit. It acts only on that exact unowned continuation,
-// named by released, never on another unowned task. Once released the task is
-// no longer executing, so no WIP commit is possible; the work stays in the
-// kept worktree and the next claim adopts it.
+// after resetAgentAfterExit. It acts only on that exact continuation, named by
+// released: an unowned task, or a submission whose review was released. Once
+// released the task is no longer executing, so no WIP commit is possible; the
+// work stays in the kept worktree and the next claim adopts it.
 func blockReleasedTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID string, authority models.AgentAuthority, released ops.ReleasedTaskClaim, reason string) error {
 	if released.TaskID != taskID || released.TransitionID == "" {
 		GetLogger().Warn("Supervisor block skipped: this exit released no claim on the task", "task_id", taskID, "agent_id", authority.ID)
 		return nil
 	}
-	pipelineTransitions, ptErr := ops.LoadPipelineTransitions(projectRoot)
-	if ptErr != nil {
-		return fmt.Errorf("load pipeline transitions for supervisor block: %w", ptErr)
+	owner := ops.SupervisorBlockOwnerReleased
+	if released.Review {
+		owner = ops.SupervisorBlockOwnerReleasedReview
 	}
-	_, err := applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, ops.SupervisorBlockExpectation{Owner: ops.SupervisorBlockOwnerReleased, TransitionID: released.TransitionID})
+	pipelineTransitions, err := ops.LoadSupervisorBlockTransitions(projectRoot, owner)
+	if err != nil {
+		return fmt.Errorf("load pipeline transitions for supervisor block: %w", err)
+	}
+	_, err = applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, ops.SupervisorBlockExpectation{Owner: owner, TransitionID: released.TransitionID})
 	return err
 }
 

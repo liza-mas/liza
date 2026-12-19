@@ -29,6 +29,59 @@ func c6ReviewedTask(t *testing.T) *c6Fixture {
 	})
 }
 
+func TestSupervisorBlockReviewerResubmitUnchanged(t *testing.T) {
+	f := newAssignmentPreflightFixture(t, models.TaskStatusImplementing)
+	reviewer := models.AgentAuthority{ID: boundaryReviewer, Generation: lifecycleGenerationA}
+	modifyAcceptanceState(t, f.bb, func(state *models.State) {
+		task := state.FindTask(boundaryTask)
+		task.Validation, task.ValidationPrerequisites = nil, nil
+		task.Iteration = 1
+		task.History = append(task.History, models.TaskHistoryEntry{
+			Time: time.Now().UTC(), Event: models.TaskEventPreExecutionCheckpoint, Agent: &f.authority.ID,
+			Extra: map[string]any{"intent": "update review text", "validation_plan": "check review.txt", "tdd_not_required": "text-only edit"},
+		})
+		doer := state.Agents[f.authority.ID]
+		doer.Status, doer.CurrentTask = models.AgentStatusWorking, &task.ID
+		state.Agents[f.authority.ID] = doer
+		state.Agents["orchestrator-1"] = testhelpers.RegisteredTestAgent(models.RoleOrchestrator)
+	})
+	sha := testhelpers.MustGit(t, f.root, "rev-parse", "task/"+boundaryTask)
+	if _, err := SubmitForReviewWithAuthority(f.root, boundaryTask, sha, f.authority); err != nil {
+		t.Fatal(err)
+	}
+	claim := func() {
+		t.Helper()
+		result, err := ClaimReviewerTask(ClaimReviewerTaskInput{ProjectRoot: f.root, TaskID: boundaryTask, AgentID: reviewer.ID, Authority: &reviewer})
+		if err != nil || result.ReviewCommit != sha {
+			t.Fatalf("claim = %+v, %v, want review of %s", result, err, sha)
+		}
+	}
+	claim()
+	transitions, err := LoadSupervisorBlockTransitions(f.root, SupervisorBlockOwnerReviewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := f.state(t).FindTask(boundaryTask)
+	expected := SupervisorBlockExpectation{Owner: SupervisorBlockOwnerReviewer, TransitionID: models.TaskTransitionID(task)}
+	outcome, err := BlockSupervisorTask(f.bb, transitions, reviewer, task.ID, "reviewer crashed repeatedly", expected)
+	if err != nil || outcome != SupervisorBlockApplied {
+		t.Fatalf("block = %v, %v", outcome, err)
+	}
+	if _, err := UnblockTask(f.root, task.ID, f.authority.ID, "review environment repaired", "orchestrator-1"); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := SubmitForReviewWithAuthority(f.root, task.ID, sha, f.authority)
+	if err != nil || replay.Outcome != models.LifecycleAlreadyCompleted || replay.SafeAction != string(LifecycleSafeActionStop) {
+		t.Fatalf("implicit retry = %+v, %v, want the original receipt and stop", replay, err)
+	}
+	opts := ownershipRequestOptions(t, f.bb, "review-after-repair")
+	fresh, err := SubmitForReviewWithAuthorityAndOptions(f.root, task.ID, sha, f.authority, opts)
+	if err != nil || fresh.Outcome != models.LifecycleCompleted {
+		t.Fatalf("fresh submission = %+v, %v", fresh, err)
+	}
+	claim()
+}
+
 func TestC6SupervisorTaskSlotDoerFirst(t *testing.T) {
 	task := &models.Task{AssignedTo: testhelpers.StringPtr("a"), ReviewingBy: testhelpers.StringPtr("a")}
 	if got := SupervisorTaskSlot(task, "a"); got != roles.ClaimDoer {
@@ -176,4 +229,62 @@ func TestC6BlockSupervisorTaskStaleAuthorityAndIllegalTransition(t *testing.T) {
 		t.Fatalf("block without a legal transition = %v, want a transition error", err)
 	}
 	f.requireUnchanged(t, before, "illegal transition")
+}
+
+// Every status a review claim is held in or released to can be blocked on that
+// claim, in every role pair, and a block decided on a doer's claim never takes
+// a submission out of review (issue 187).
+func TestSupervisorBlockTransitionsFollowTheReviewRelease(t *testing.T) {
+	f := newC6Fixture(t, func(*models.State) {})
+	load := func(owner SupervisorBlockOwner) map[models.TaskStatus][]models.TaskStatus {
+		t.Helper()
+		transitions, err := LoadSupervisorBlockTransitions(f.root, owner)
+		if err != nil {
+			t.Fatalf("LoadSupervisorBlockTransitions: %v", err)
+		}
+		return transitions
+	}
+	pairs, quorumPairs := 0, 0
+	for _, rolePair := range f.resolver.RolePairNames() {
+		pairs++
+		// Read from the pair's declared states, not from the release rule.
+		reviewing, err := f.resolver.ReviewingStatus(rolePair)
+		if err != nil {
+			t.Fatalf("%s reviewing: %v", rolePair, err)
+		}
+		submitted, err := f.resolver.SubmittedStatus(rolePair)
+		if err != nil {
+			t.Fatalf("%s submitted: %v", rolePair, err)
+		}
+		underReview := []models.TaskStatus{reviewing, submitted}
+		outOfDoersReach := []models.TaskStatus{submitted}
+		if reviewing2, err := f.resolver.Reviewing2Status(rolePair); err == nil {
+			quorumPairs++
+			partiallyApproved, err := f.resolver.PartiallyApprovedStatus(rolePair)
+			if err != nil {
+				t.Fatalf("%s partially approved: %v", rolePair, err)
+			}
+			underReview = append(underReview, reviewing2, partiallyApproved)
+			outOfDoersReach = append(outOfDoersReach, reviewing2, partiallyApproved)
+		}
+		for _, owner := range []SupervisorBlockOwner{SupervisorBlockOwnerReviewer, SupervisorBlockOwnerReleasedReview} {
+			transitions := load(owner)
+			for _, status := range underReview {
+				if !testContainsStatus(transitions[status], models.TaskStatusBlocked) {
+					t.Errorf("%s: owner %d cannot block from %s", rolePair, owner, status)
+				}
+			}
+		}
+		for _, owner := range []SupervisorBlockOwner{SupervisorBlockOwnerDoer, SupervisorBlockOwnerReleased} {
+			transitions := load(owner)
+			for _, status := range outOfDoersReach {
+				if testContainsStatus(transitions[status], models.TaskStatusBlocked) {
+					t.Errorf("%s: owner %d can block from %s", rolePair, owner, status)
+				}
+			}
+		}
+	}
+	if pairs == 0 || quorumPairs == 0 || quorumPairs == pairs {
+		t.Fatalf("checked %d pairs, %d with a quorum; want both kinds", pairs, quorumPairs)
+	}
 }

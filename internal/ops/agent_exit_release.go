@@ -22,10 +22,14 @@ type ClaimReleasePipeline struct {
 
 // ReleasedTaskClaim names the task whose claim an exit released and that
 // task's lifecycle token right after the release. A block decided after the
-// release may act on exactly that unowned continuation and nothing else.
+// release may act on exactly that continuation and nothing else.
 type ReleasedTaskClaim struct {
 	TaskID       string
 	TransitionID string
+	// Review is true when the release ended a review: the agent's reviewer
+	// claim, with the task moved out of its reviewing status. It stays false
+	// for a reviewer waiting for a resubmission, whose task is its doer's.
+	Review bool
 }
 
 // UnregisterAgent releases any task claim held by the agent, then removes the
@@ -211,12 +215,17 @@ func ReleaseAgentAfterExit(bb *db.Blackboard, authority models.AgentAuthority, r
 	err := ModifyWithAgentAuthority(bb, authority, func(state *models.State) error {
 		released = ReleasedTaskClaim{}
 		releaseOne := func(task *models.Task, role string) error {
-			before := len(task.History)
+			before, heldStatus := len(task.History), task.Status
+			heldReview := SupervisorTaskSlot(task, agentID) == roles.ClaimReviewer
 			if err := releaseTaskClaim(state, task, role, agentID, release.Transitions, release.Resolver, now); err != nil {
 				return err
 			}
 			if len(task.History) > before {
-				released = ReleasedTaskClaim{TaskID: task.ID, TransitionID: models.TaskTransitionID(task)}
+				released = ReleasedTaskClaim{
+					TaskID:       task.ID,
+					TransitionID: models.TaskTransitionID(task),
+					Review:       heldReview && task.Status != heldStatus,
+				}
 			}
 			return nil
 		}

@@ -132,6 +132,9 @@ func TestLifecycleSubmissionEmitters_CaptureImmutableCommit(t *testing.T) {
 					t.Errorf("unsafe submission instruction %q", forbidden)
 				}
 			}
+			if section == "submission-phase" && !strings.Contains(output, "--request-id <new-id> --expected-transition <transition_id>") {
+				t.Error("unchanged work after reviewer recovery requires a fresh request pair")
+			}
 			if section == "submission-phase" &&
 				!strings.Contains(output, "Only after COMPLETED or ALREADY_COMPLETED with safe_action=continue") {
 				t.Error("await must be conditional on the completed submission result")

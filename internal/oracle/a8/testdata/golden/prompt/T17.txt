@@ -233,8 +233,8 @@ If a required tool or dependency is missing (e.g., pip, npm, cargo):
 --- SUBMISSION (MANDATORY - DO NOT SKIP) ---
 After implementation and tests pass, you MUST submit for review:
 Preview the gate: `liza check-submission task` runs the checks submission applies, on your committed HEAD, changing no state (exit 0 pass, 5 refused, 6 incomplete: never a pass). It runs the canonical commands too, so weigh its cost.
-1. Stage the intended files for this task: git -C <ROOT>/project add <files>
-2. Create the submission commit for this task using the required git commit workflow for this environment.
+1. For changes, stage only intended files with git -C <ROOT>/project add <files> and follow the required commit workflow.
+2. Unchanged after reviewer crash? Re-read the task, confirm ownership and add --request-id <new-id> --expected-transition <transition_id> in step 5. Reuse both on retry.
 3. Verify the worktree is clean: git -C <ROOT>/project status --short
 4. Capture git -C <ROOT>/project rev-parse HEAD once as <submission-sha>; reuse the full SHA on retry.
 5. Execute: liza submit-for-review task <submission-sha> --agent-id integration-analyst-1 --json

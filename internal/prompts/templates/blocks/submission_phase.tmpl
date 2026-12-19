@@ -17,8 +17,8 @@ Submission may queue for admission slots before its batch budget starts, so it c
 timeout_seconds; its stderr reports what it waits for. Never interrupt it or start another submit for this task.
 {{- end}}
 {{template "check-submission-pointer" .}}
-1. Stage the intended files for this task: git -C {{.Worktree}} add <files>
-2. Create the submission commit for this task using the required git commit workflow for this environment.
+1. For changes, stage only intended files with git -C {{.Worktree}} add <files> and follow the required commit workflow.
+2. Unchanged after reviewer crash? Re-read the task, confirm ownership and add --request-id <new-id> --expected-transition <transition_id> in step 5. Reuse both on retry.
 3. Verify the worktree is clean: git -C {{.Worktree}} status --short
 4. Capture git -C {{.Worktree}} rev-parse HEAD once as <submission-sha>; reuse the full SHA on retry.
 5. Execute: {{binaryName}} submit-for-review {{.TaskID}} <submission-sha> --agent-id {{.AgentID}} --json
