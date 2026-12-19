@@ -409,7 +409,7 @@ func TestLinearizableGoalCompleteStop(t *testing.T) {
 			token.SourceCommit != state.Goal.Integration.Closure.SourceCommit || token.OperationID != operationID1 {
 			t.Fatalf("automatic stop token = %#v valid=%v", token, ok)
 		}
-		snapshot, err := readEffectiveIntegrationCompletionSnapshot(fixture.projectRoot)
+		snapshot, err := readEffectiveIntegrationCompletionSnapshot(fixture.projectRoot, nil)
 		if err != nil || !snapshot.decision.IntegrationComplete || snapshot.closure.SourceCommit != token.SourceCommit {
 			t.Fatalf("post-stop completion snapshot=%#v error=%v", snapshot, err)
 		}

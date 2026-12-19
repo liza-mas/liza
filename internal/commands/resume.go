@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -13,8 +14,29 @@ import (
 // ResumeCommand resumes the Liza system and prints the result to stdout.
 // Delegates business logic to ops.Resume.
 func ResumeCommand(projectRoot, changedBy string) error {
-	result, err := ops.Resume(projectRoot, changedBy)
+	return ResumeAtCheckpointCommand(projectRoot, changedBy, nil)
+}
+
+// ResumeAtCheckpointCommand is ResumeCommand checked against an expected
+// checkpoint, or none open (ops.ResumeChecked); nil expected is a plain resume. A
+// refusal is returned as the bare *ops.CheckpointMismatchError, so its stderr
+// line starts with the stable checkpoint_mismatch token, and nothing else
+// runs: no output, no provider-signal clearing.
+func ResumeAtCheckpointCommand(projectRoot, changedBy string, expected *ops.CheckpointExpectation) error {
+	var (
+		result *ops.ResumeResult
+		err    error
+	)
+	if expected == nil {
+		result, err = ops.Resume(projectRoot, changedBy)
+	} else {
+		result, err = ops.ResumeChecked(projectRoot, changedBy, *expected)
+	}
 	if err != nil {
+		var mismatch *ops.CheckpointMismatchError
+		if errors.As(err, &mismatch) {
+			return mismatch
+		}
 		return fmt.Errorf("resume: %w", err)
 	}
 

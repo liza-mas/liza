@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/models"
+	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/paths"
 	"github.com/liza-mas/liza/internal/providersignal"
 	"github.com/liza-mas/liza/internal/testhelpers"
@@ -429,4 +431,155 @@ func TestResumeCommand_ArchiveWriteFailure(t *testing.T) {
 	if len(readState.SprintHistory) != 0 {
 		t.Errorf("SprintHistory length = %d, want 0 (should be unchanged)", len(readState.SprintHistory))
 	}
+}
+
+func TestResumeAtCheckpointCommand(t *testing.T) {
+	stamp := time.Date(2026, 12, 17, 9, 30, 0, 123456789, time.UTC)
+	setup := func(t *testing.T, configure ...func(*models.State)) (root, stateFile, signalFile string) {
+		t.Helper()
+		root = t.TempDir()
+		stateFile, _ = testhelpers.SetupLizaDir(t, root)
+		testhelpers.SetupPipelineConfig(t, root)
+		state := testhelpers.CreateValidState()
+		state.Config.Mode = models.SystemModeRunning
+		state.Sprint.Status = models.SprintStatusCheckpoint
+		state.Sprint.Timeline.CheckpointAt = &stamp
+		for _, apply := range configure {
+			apply(state)
+		}
+		testhelpers.WriteInitialState(t, stateFile, state)
+		signalPath := providersignal.ProviderUnavailableSignalPath(root, "codex")
+		if err := os.MkdirAll(filepath.Dir(signalPath), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(signalPath, []byte("unavailable"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return root, stateFile, signalPath
+	}
+
+	t.Run("named checkpoint resumes", func(t *testing.T) {
+		root, stateFile, signalFile := setup(t)
+		expected := ops.ExpectCheckpointAt(stamp)
+		stdout := captureStdout(t, func() {
+			if err := ResumeAtCheckpointCommand(root, "human", &expected); err != nil {
+				t.Fatalf("ResumeAtCheckpointCommand() error = %v", err)
+			}
+		})
+		if !strings.Contains(stdout, "Resumed from: CHECKPOINT") {
+			t.Errorf("stdout missing resume evidence:\n%s", stdout)
+		}
+		state, err := db.New(stateFile).Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if state.Sprint.Status != models.SprintStatusInProgress {
+			t.Errorf("sprint status = %s, want IN_PROGRESS", state.Sprint.Status)
+		}
+		if _, err := os.Stat(signalFile); !os.IsNotExist(err) {
+			t.Errorf("provider-unavailable signal should be cleared after resume, stat err = %v", err)
+		}
+	})
+
+	t.Run("other checkpoint refuses and changes nothing", func(t *testing.T) {
+		root, stateFile, signalFile := setup(t)
+		before, err := os.ReadFile(stateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other := ops.ExpectCheckpointAt(stamp.Add(-time.Second))
+		var cmdErr error
+		stdout := captureStdout(t, func() { cmdErr = ResumeAtCheckpointCommand(root, "human", &other) })
+		if cmdErr == nil {
+			t.Fatal("ResumeAtCheckpointCommand() error = nil, want checkpoint mismatch")
+		}
+		want := "checkpoint_mismatch: expected=2026-12-17T09:29:59.123456789Z actual=2026-12-17T09:30:00.123456789Z sprint_status=CHECKPOINT system_mode=RUNNING reason=different_checkpoint"
+		if cmdErr.Error() != want {
+			t.Errorf("error = %q, want %q", cmdErr.Error(), want)
+		}
+		if stdout != "" {
+			t.Errorf("refusal printed to stdout:\n%s", stdout)
+		}
+		after, err := os.ReadFile(stateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(before) != string(after) {
+			t.Errorf("state.yaml changed on refusal")
+		}
+		if _, err := os.Stat(signalFile); err != nil {
+			t.Errorf("provider-unavailable signal should survive a refused resume: %v", err)
+		}
+	})
+
+	t.Run("none while a checkpoint is open refuses and changes nothing", func(t *testing.T) {
+		root, stateFile, signalFile := setup(t)
+		before, err := os.ReadFile(stateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		none := ops.ExpectNoCheckpoint()
+		var cmdErr error
+		stdout := captureStdout(t, func() { cmdErr = ResumeAtCheckpointCommand(root, "human", &none) })
+		want := "checkpoint_mismatch: expected=none actual=2026-12-17T09:30:00.123456789Z sprint_status=CHECKPOINT system_mode=RUNNING reason=checkpoint_open"
+		if cmdErr == nil || cmdErr.Error() != want {
+			t.Errorf("error = %v, want %q", cmdErr, want)
+		}
+		if stdout != "" {
+			t.Errorf("refusal printed to stdout:\n%s", stdout)
+		}
+		after, err := os.ReadFile(stateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(before) != string(after) {
+			t.Errorf("state.yaml changed on refusal")
+		}
+		if _, err := os.Stat(signalFile); err != nil {
+			t.Errorf("provider-unavailable signal should survive a refused resume: %v", err)
+		}
+	})
+
+	t.Run("active HALT refuses a matching checkpoint without side effects", func(t *testing.T) {
+		root, stateFile, signalFile := setup(t, func(state *models.State) {
+			state.Config.Mode = models.SystemModeCircuitBreakerTripped
+			state.CircuitBreaker.Status = "TRIGGERED"
+			state.CircuitBreaker.CurrentResponse = &models.CircuitBreakerResponse{
+				Timestamp: stamp, Pattern: "retry_cluster", Severity: "ARCHITECTURE_FLAW",
+				Response: models.CircuitBreakerResponseHalt,
+			}
+			state.CircuitBreaker.CurrentTrigger = &models.CircuitBreakerTrigger{
+				Timestamp: stamp, Pattern: "retry_cluster", Severity: "ARCHITECTURE_FLAW",
+			}
+			response := state.CircuitBreaker.CurrentResponse
+			state.CircuitBreaker.History = append(state.CircuitBreaker.History, models.CircuitBreakerHistory{
+				Timestamp: stamp, Pattern: &response.Pattern, Severity: &response.Severity,
+				Result: "TRIGGERED", Response: models.CircuitBreakerResponseHalt,
+			})
+		})
+		before, err := os.ReadFile(stateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := ops.ExpectCheckpointAt(stamp)
+		var cmdErr error
+		stdout := captureStdout(t, func() { cmdErr = ResumeAtCheckpointCommand(root, "human", &expected) })
+		var mismatch *ops.CheckpointMismatchError
+		if !errors.As(cmdErr, &mismatch) || mismatch.Reason != ops.CheckpointMismatchActiveHalt {
+			t.Errorf("resume error = %v, want checkpoint_mismatch with reason active_halt", cmdErr)
+		}
+		if stdout != "" {
+			t.Errorf("refusal printed to stdout:\n%s", stdout)
+		}
+		after, err := os.ReadFile(stateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(before) != string(after) {
+			t.Error("state.yaml changed on refusal")
+		}
+		if signal, err := os.ReadFile(signalFile); err != nil || string(signal) != "unavailable" {
+			t.Errorf("provider-unavailable signal changed on refusal: %q, %v", signal, err)
+		}
+	})
 }

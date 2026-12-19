@@ -11,7 +11,7 @@ import (
 func TestReportResumeTransitions_ExecutionErrorIsReportedWithoutCount(t *testing.T) {
 	t.Parallel()
 	// GIVEN a project whose pipeline pass cannot run at all
-	report := reportResumeTransitions(t.TempDir(), resumeOriginOperator, models.Sprint{})
+	report := reportResumeTransitions(t.TempDir(), resumeOriginOperator, models.Sprint{}, nil)
 
 	// THEN the error text is the failure and nothing counts as executed
 	if report.failure == "" || report.executed != 0 {
@@ -37,7 +37,7 @@ func TestReportResumeTransitions_JoinsPassFailuresWithSeparator(t *testing.T) {
 	testhelpers.WriteInitialState(t, stateFile, state)
 
 	// WHEN the post-commit pass reports with no checkpoint to clean
-	report := reportResumeTransitions(tmpDir, resumeOriginOperator, models.Sprint{})
+	report := reportResumeTransitions(tmpDir, resumeOriginOperator, models.Sprint{}, nil)
 
 	// THEN every pass failure is reported, joined by "; ", and none executed
 	if report.executed != 0 || strings.Count(report.failure, "; task ") != 1 {

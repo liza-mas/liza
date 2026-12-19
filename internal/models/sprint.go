@@ -78,9 +78,24 @@ type SprintTimeline struct {
 	// TransitionsAttemptedAt is when the orchestrator last started executing
 	// planning transitions after a resumed transition checkpoint. Unlike
 	// CheckpointAt, a checkpoint that attempts nothing leaves it unchanged.
-	TransitionsAttemptedAt *time.Time     `yaml:"transitions_attempted_at,omitempty"`
-	Ended                  *time.Time     `yaml:"ended,omitempty"`
-	Extra                  map[string]any `yaml:",inline"`
+	TransitionsAttemptedAt *time.Time `yaml:"transitions_attempted_at,omitempty"`
+	Ended                  *time.Time `yaml:"ended,omitempty"`
+	// CheckedResume is the receipt of the last checkpoint of this sprint that
+	// a checked resume (resume --expect-checkpoint <stamp>) applied. The
+	// resume writes it in its own transaction, so a refused resume never does,
+	// and a later checkpoint leaves it in place.
+	CheckedResume *CheckedResumeReceipt `yaml:"checked_resume,omitempty"`
+	Extra         map[string]any        `yaml:",inline"`
+}
+
+// CheckedResumeReceipt records that a checked resume was applied: the
+// checkpoint it resumed (that checkpoint's checkpoint_at, UTC), when, and by
+// whom. Whatever moved the sprint since, it tells an applied resume of that
+// checkpoint from a refused one.
+type CheckedResumeReceipt struct {
+	CheckpointAt time.Time `yaml:"checkpoint_at"`
+	ResumedAt    time.Time `yaml:"resumed_at"`
+	ResumedBy    string    `yaml:"resumed_by"`
 }
 
 // SprintMetrics tracks sprint progress and quality

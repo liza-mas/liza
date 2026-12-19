@@ -348,7 +348,7 @@ func TestEffectiveIntegrationCompletionGate(t *testing.T) {
 				case <-time.After(5 * time.Second):
 					t.Fatal("timed out waiting for integration mutation")
 				}
-				snapshot, err := readEffectiveIntegrationCompletionSnapshot(fixture.projectRoot)
+				snapshot, err := readEffectiveIntegrationCompletionSnapshot(fixture.projectRoot, nil)
 				if err != nil {
 					t.Fatalf("readEffectiveIntegrationCompletionSnapshot() error = %v", err)
 				}

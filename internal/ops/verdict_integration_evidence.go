@@ -2,6 +2,7 @@ package ops
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"slices"
 
@@ -89,7 +90,11 @@ func appendIntegrationVerdictEvidence(state *models.State, task *models.Task, ve
 // lifecycle snapshot for the append-only transition check: its Agents map
 // aliases the candidate's, so it cannot serve as the delta baseline.
 func validateIntegrationLifecycleCandidate(projectRoot string, baseline func() (*models.State, error), previous, candidate *models.State) error {
-	if err := statevalidate.ValidateCandidate(candidate, baseline, projectRoot, false, os.Stderr); err != nil {
+	return validateIntegrationLifecycleCandidateWithWarnings(projectRoot, baseline, previous, candidate, os.Stderr)
+}
+
+func validateIntegrationLifecycleCandidateWithWarnings(projectRoot string, baseline func() (*models.State, error), previous, candidate *models.State, warnings io.Writer) error {
+	if err := statevalidate.ValidateCandidate(candidate, baseline, projectRoot, false, warnings); err != nil {
 		return fmt.Errorf("invalid integration lifecycle candidate: %w", err)
 	}
 	normalizeEmptyIntegrationPrefixes(previous, candidate)

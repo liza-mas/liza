@@ -1,12 +1,32 @@
 package ops
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
 )
+
+// The locked checked pass aborts before any work and leaves the trigger alone.
+var errCheckedTransitionBlocked = errors.New("checked transition pass blocked by active checkpoint or HALT")
+
+func checkedTransitionBlocked(s *models.State) bool {
+	return s.Sprint.Status == models.SprintStatusCheckpoint || activeBreakerCheckpoint(s) != nil || hasActiveHaltResponse(s)
+}
+
+// Acknowledgement edits the HALT record in place. Its position still tells us
+// whether a HALT intervened, even when the sprint and checkpoint stamp did not move.
+func latestHaltBoundary(s *models.State) int {
+	for i := len(s.CircuitBreaker.History) - 1; i >= 0; i-- {
+		h := s.CircuitBreaker.History[i]
+		if h.Response == models.CircuitBreakerResponseHalt || (h.Response == "" && h.Result == circuitBreakerStatusTriggered) {
+			return i
+		}
+	}
+	return -1
+}
 
 // resumeTransitionReport is the post-commit outcome of a resume's transition pass.
 type resumeTransitionReport struct {
@@ -22,15 +42,19 @@ type resumeTransitionReport struct {
 // a separate orchestrator PreWork cycle. The human already reviewed by resuming
 // from the checkpoint/COMPLETED state; transitions are idempotent via
 // TransitionsExecuted. Failures are reported, never returned: the committed
-// resume stands.
-func reportResumeTransitions(projectRoot string, origin resumeOrigin, resumedCheckpoint models.Sprint) resumeTransitionReport {
+// resume stands. A non-nil operatorScope bounds the operator's review (see
+// executeTransitionsReportScoped).
+func reportResumeTransitions(projectRoot string, origin resumeOrigin, resumedCheckpoint models.Sprint, operatorScope func(*models.State) bool) resumeTransitionReport {
 	// An automatic resume carries no human review, so the reviewed plan
 	// hand-off needs the orchestrator's pass; an operator resume is that review.
 	admission := AdmitOperator
 	if origin == resumeOriginAutomatic {
 		admission = AdmitReviewed
 	}
-	report, err := ExecuteTransitionsReportWith(projectRoot, "", admission)
+	report, err := executeTransitionsReportScoped(projectRoot, "", admission, operatorScope)
+	if errors.Is(err, errCheckedTransitionBlocked) {
+		return resumeTransitionReport{}
+	}
 	if err != nil {
 		return resumeTransitionReport{failure: err.Error()}
 	}
@@ -38,7 +62,7 @@ func reportResumeTransitions(projectRoot string, origin resumeOrigin, resumedChe
 	for _, failure := range report.Failures {
 		failures = append(failures, failure.String())
 	}
-	if err := clearTransitionCheckpointTrigger(projectRoot, resumedCheckpoint); err != nil {
+	if err := clearTransitionCheckpointTriggerScoped(projectRoot, resumedCheckpoint, operatorScope != nil); err != nil {
 		failures = append(failures, err.Error())
 	}
 	return resumeTransitionReport{executed: len(report.Results), failure: strings.Join(failures, "; ")}
@@ -56,9 +80,16 @@ func SameResumedTransitionCheckpoint(current, expected models.Sprint) bool {
 }
 
 func clearTransitionCheckpointTrigger(projectRoot string, expected models.Sprint) error {
+	return clearTransitionCheckpointTriggerScoped(projectRoot, expected, false)
+}
+
+func clearTransitionCheckpointTriggerScoped(projectRoot string, expected models.Sprint, checked bool) error {
 	statePath := paths.New(projectRoot).StatePath()
 	blackboard := db.For(statePath)
 	return blackboard.Modify(func(s *models.State) error {
+		if checked && checkedTransitionBlocked(s) {
+			return nil
+		}
 		if SameResumedTransitionCheckpoint(s.Sprint, expected) {
 			s.Sprint.CheckpointTrigger = ""
 		}

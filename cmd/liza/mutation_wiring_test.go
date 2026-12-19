@@ -1248,6 +1248,9 @@ func executeRootCommand(t *testing.T, projectRoot string, args ...string) error 
 	// execution so tests don't leak state across runs.
 	resetRootCmdForTest(t)
 	rootCmd.SetArgs(args)
+	previousInvocationArgs := invocationArgs
+	invocationArgs = func() []string { return args }
+	defer func() { invocationArgs = previousInvocationArgs }()
 	return rootCmd.Execute()
 }
 

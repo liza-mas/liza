@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"time"
 
 	"github.com/liza-mas/liza/internal/db"
@@ -31,6 +32,9 @@ const (
 const legacyPlanningRolePair = "code-planning-pair"
 
 type effectiveIntegrationCompletionAuthorization struct {
+	// staged, when set, is the reconciliation this authorization was decided
+	// on, not yet written: the caller's transaction applies it first.
+	staged               *stagedIntegrationReconciliation
 	cohortFrozen         bool
 	integrationComplete  bool
 	generation           int
@@ -74,6 +78,28 @@ func withEffectiveIntegrationCompletionAuthorization(
 	requireSettled bool,
 	fn func(*effectiveIntegrationCompletionAuthorization) error,
 ) error {
+	return withGuardedEffectiveIntegrationCompletionAuthorization(projectRoot, operation, requireSettled, nil, fn)
+}
+
+// completionGuard is a checked caller's hold on its completion authorization
+// (a checked resume): refuse rejects a state before anything is written, and
+// required reports whether a state, the staged reconciliation applied, still
+// needs effective integration completion for the caller's transaction.
+type completionGuard struct {
+	refuse   func(*models.State) error
+	required func(*models.State) (bool, error)
+}
+
+// withGuardedEffectiveIntegrationCompletionAuthorization is
+// withEffectiveIntegrationCompletionAuthorization whose authorization writes
+// nothing before fn's transaction when guard is set (see
+// authorizeGuardedEffectiveIntegrationCompletion). A nil guard accepts all.
+func withGuardedEffectiveIntegrationCompletionAuthorization(
+	projectRoot, operation string,
+	requireSettled bool,
+	guard *completionGuard,
+	fn func(*effectiveIntegrationCompletionAuthorization) error,
+) error {
 	if !requireSettled {
 		state, err := db.For(paths.New(projectRoot).StatePath()).Read()
 		if err != nil {
@@ -85,14 +111,20 @@ func withEffectiveIntegrationCompletionAuthorization(
 			return fn(&effectiveIntegrationCompletionAuthorization{})
 		}
 	}
-	return withEffectiveIntegrationCompletionLinearization(projectRoot, completionProgressionLabelPrefix+operation, func() error {
-		authorization, err := authorizeEffectiveIntegrationCompletion(projectRoot, requireSettled)
+	var stage *stagedIntegrationReconciliation
+	if guard != nil {
+		stage = &stagedIntegrationReconciliation{}
+	}
+	err := withEffectiveIntegrationCompletionLinearization(projectRoot, completionProgressionLabelPrefix+operation, func() error {
+		authorization, err := authorizeGuardedEffectiveIntegrationCompletion(projectRoot, requireSettled, guard, stage)
 		if err != nil {
 			return err
 		}
 		runBeforeEffectiveIntegrationProgressionMutationTestHook()
 		return fn(authorization)
 	})
+	stage.finishWarnings(os.Stderr, err)
+	return err
 }
 
 // authorizeEffectiveIntegrationCompletion projects pending integration work,
@@ -100,6 +132,20 @@ func withEffectiveIntegrationCompletionAuthorization(
 // mutation lock. A nil contributing set remains available to pre-integration
 // phase handoffs, but never authorizes an explicit sprint-complete claim.
 func authorizeEffectiveIntegrationCompletion(projectRoot string, requireSettled bool) (*effectiveIntegrationCompletionAuthorization, error) {
+	return authorizeGuardedEffectiveIntegrationCompletion(projectRoot, requireSettled, nil, nil)
+}
+
+// authorizeGuardedEffectiveIntegrationCompletion is
+// authorizeEffectiveIntegrationCompletion for a caller whose own transaction
+// decides later (a checked resume): guard refuses, before anything is written,
+// a state it rejects, and the integration reconciliation is staged rather than
+// written, decided on as staged, and carried in the authorization for the
+// caller's transaction to apply. Nothing is written before that transaction.
+// A staged state that no longer needs completion (the reconciliation opened
+// planned work) is authorized with the stage alone, so the caller commits the
+// reconciliation with its transaction rather than refusing on every attempt.
+// A nil guard accepts all and reconciles as authorizeEffectiveIntegrationCompletion.
+func authorizeGuardedEffectiveIntegrationCompletion(projectRoot string, requireSettled bool, guard *completionGuard, stage *stagedIntegrationReconciliation) (*effectiveIntegrationCompletionAuthorization, error) {
 	state, err := db.For(paths.New(projectRoot).StatePath()).Read()
 	if err != nil {
 		return nil, fmt.Errorf("read integration completion precondition: %w", err)
@@ -108,11 +154,31 @@ func authorizeEffectiveIntegrationCompletion(projectRoot string, requireSettled 
 	if !cohortFrozen && !requireSettled {
 		return &effectiveIntegrationCompletionAuthorization{}, nil
 	}
-	if _, err := reconcileIntegrationAnalysesForProgression(projectRoot); err != nil {
+	var refuse func(*models.State) error
+	if guard != nil {
+		if err := guard.refuse(state); err != nil {
+			return nil, err
+		}
+		refuse = guard.refuse
+	}
+	if _, err := reconcileIntegrationAnalysesForProgression(projectRoot, refuse, stage); err != nil {
 		return nil, fmt.Errorf("reconcile integration completion precondition: %w", err)
 	}
+	if stage != nil && stage.candidate != nil {
+		staged, err := stage.result()
+		if err != nil {
+			return nil, err
+		}
+		required, err := guard.required(staged)
+		if err != nil {
+			return nil, err
+		}
+		if !required {
+			return &effectiveIntegrationCompletionAuthorization{staged: stage}, nil
+		}
+	}
 
-	snapshot, err := readEffectiveIntegrationCompletion(projectRoot)
+	snapshot, err := readEffectiveIntegrationCompletion(projectRoot, stage)
 	if err != nil {
 		return nil, fmt.Errorf("evaluate integration completion precondition: %w", err)
 	}
@@ -139,6 +205,7 @@ func authorizeEffectiveIntegrationCompletion(projectRoot string, requireSettled 
 		return nil, integrationCompletionPreconditionError(progressReason(integrationProgressWaitingClosure))
 	}
 	return &effectiveIntegrationCompletionAuthorization{
+		staged:               stage,
 		cohortFrozen:         true,
 		integrationComplete:  true,
 		generation:           snapshot.closure.Generation,
@@ -149,7 +216,9 @@ func authorizeEffectiveIntegrationCompletion(projectRoot string, requireSettled 
 	}, nil
 }
 
-func readEffectiveIntegrationCompletionSnapshot(projectRoot string) (effectiveIntegrationCompletionSnapshot, error) {
+// readEffectiveIntegrationCompletionSnapshot evaluates completion on the
+// current state, with stage, when set, applied to it as its transaction will.
+func readEffectiveIntegrationCompletionSnapshot(projectRoot string, stage *stagedIntegrationReconciliation) (effectiveIntegrationCompletionSnapshot, error) {
 	resolver, _, err := loadResolver(projectRoot)
 	if err != nil {
 		return effectiveIntegrationCompletionSnapshot{}, err
@@ -164,6 +233,11 @@ func readEffectiveIntegrationCompletionSnapshot(projectRoot string) (effectiveIn
 		state, readErr := blackboard.Read()
 		if readErr != nil {
 			return fmt.Errorf("read integration state: %w", readErr)
+		}
+		if stage != nil && stage.candidate != nil {
+			if stageErr := stage.applyTo(state); stageErr != nil {
+				return stageErr
+			}
 		}
 		head, headErr := ResolveIntegrationHEAD(projectRoot, state.Config.IntegrationBranch)
 		if headErr != nil {

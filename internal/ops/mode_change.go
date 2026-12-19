@@ -145,7 +145,7 @@ func StopForGoalCompletion(projectRoot, reason string) (*ModeChangeResult, error
 		afterGoalCompleteStopModeWriteTestHook(rawToken)
 	}
 
-	snapshot, verificationErr := readEffectiveIntegrationCompletion(projectRoot)
+	snapshot, verificationErr := readEffectiveIntegrationCompletion(projectRoot, nil)
 	if verificationErr == nil && goalCompleteStopAuthorizationMatches(authorization, snapshot) {
 		return &ModeChangeResult{
 			Previous: previousMode, New: models.SystemModeStopped, ChangedBy: rawToken, Reason: reason,
@@ -527,33 +527,82 @@ const (
 // Mode changes and sprint operations happen in a single Modify to avoid
 // partial mutations on failure.
 func Resume(projectRoot, changedBy string) (*ResumeResult, error) {
-	return resume(projectRoot, changedBy, resumeOriginOperator)
+	return resume(projectRoot, changedBy, resumeOriginOperator, nil)
+}
+
+// ResumeAtCheckpoint is Resume for the checkpoint the operator approved: it
+// resumes only while the sprint is at CHECKPOINT with Timeline.CheckpointAt the
+// same instant as expected and any active breaker checkpoint. Otherwise it
+// returns a *CheckpointMismatchError and changes nothing.
+func ResumeAtCheckpoint(projectRoot, changedBy string, expected time.Time) (*ResumeResult, error) {
+	return ResumeChecked(projectRoot, changedBy, ExpectCheckpointAt(expected))
+}
+
+// ResumeChecked is Resume checked against expected, compared inside the resume
+// transaction: ExpectCheckpointAt behaves as ResumeAtCheckpoint, and
+// ExpectNoCheckpoint resumes only when neither the sprint nor breaker has an
+// open checkpoint. Both forms refuse an active HALT in any mode.
+func ResumeChecked(projectRoot, changedBy string, expected CheckpointExpectation) (*ResumeResult, error) {
+	return resume(projectRoot, changedBy, resumeOriginOperator, &expected)
 }
 
 // AutoResume performs automatic checkpoint/completion recovery. It cannot
 // acknowledge an active HALT while the system is STOPPED; that boundary
 // requires an explicit operator Resume.
 func AutoResume(projectRoot, changedBy string) (*ResumeResult, error) {
-	return resume(projectRoot, changedBy, resumeOriginAutomatic)
+	return resume(projectRoot, changedBy, resumeOriginAutomatic, nil)
 }
 
-func resume(projectRoot, changedBy string, origin resumeOrigin) (*ResumeResult, error) {
+// afterResumePreflightTestHook runs between the preflight read and the resume
+// transaction.
+var afterResumePreflightTestHook func()
+
+// afterResumeCommitTestHook runs between the resume commit and its transition
+// pass.
+var afterResumeCommitTestHook func()
+
+// afterResumeMutationTestHook runs after the resume mutation returns, before
+// its error is classified.
+var afterResumeMutationTestHook func()
+
+// resume resumes; a non-nil expectedCheckpoint makes it a checked resume
+// (ResumeChecked).
+func resume(projectRoot, changedBy string, origin resumeOrigin, expectedCheckpoint *CheckpointExpectation) (*ResumeResult, error) {
 	blackboard := db.For(paths.New(projectRoot).StatePath())
-	requiresCompletion, err := resumePreflight(blackboard, projectRoot, origin)
+	requiresCompletion, err := resumePreflight(blackboard, projectRoot, origin, expectedCheckpoint)
 	if err != nil {
 		return nil, err
 	}
+	if afterResumePreflightTestHook != nil {
+		afterResumePreflightTestHook()
+	}
 
 	var decision resumeDecision
+	var resumed models.Sprint // the sprint the resume committed
+	var haltBoundary int
 	resumeMutation := func(completionAuthorization *effectiveIntegrationCompletionAuthorization) error {
+		decision = resumeDecision{}
 		return blackboard.Modify(func(s *models.State) error {
-			return decision.apply(s, projectRoot, changedBy, origin, completionAuthorization)
+			if err := applyStagedReconciliation(s, completionAuthorization); err != nil {
+				return err
+			}
+			if err := decision.apply(s, projectRoot, changedBy, origin, expectedCheckpoint, completionAuthorization); err != nil {
+				return err
+			}
+			resumed = s.Sprint
+			if expectedCheckpoint != nil && decision.runTransitions {
+				haltBoundary = latestHaltBoundary(s)
+			}
+			return nil
 		})
 	}
 	if requiresCompletion {
-		err = withEffectiveIntegrationCompletionAuthorization(projectRoot, resumeOperation, false, resumeMutation)
+		err = withResumeCompletionAuthorization(projectRoot, origin, expectedCheckpoint, resumeMutation)
 	} else {
 		err = resumeMutation(nil)
+	}
+	if afterResumeMutationTestHook != nil {
+		afterResumeMutationTestHook()
 	}
 
 	if err != nil {
@@ -564,9 +613,20 @@ func resume(projectRoot, changedBy string, origin resumeOrigin) (*ResumeResult, 
 		log.Printf("WARNING: %s: %s", resumeOperation, warning)
 	}
 
+	if afterResumeCommitTestHook != nil {
+		afterResumeCommitTestHook()
+	}
 	var transitions resumeTransitionReport
 	if decision.runTransitions {
-		transitions = reportResumeTransitions(projectRoot, origin, decision.checkpoint)
+		// A checked resume reviewed one checkpoint: a checkpoint opened after
+		// its commit or an intervening HALT invalidates that review.
+		var operatorScope func(*models.State) bool
+		if expectedCheckpoint != nil {
+			operatorScope = func(s *models.State) bool {
+				return !sprintMovedSinceResume(s.Sprint, resumed) && latestHaltBoundary(s) == haltBoundary
+			}
+		}
+		transitions = reportResumeTransitions(projectRoot, origin, decision.checkpoint, operatorScope)
 	}
 
 	return &ResumeResult{
@@ -581,14 +641,23 @@ func resume(projectRoot, changedBy string, origin resumeOrigin) (*ResumeResult, 
 
 // resumePreflight reads the state before the resume transaction and reports
 // whether the sprint branch it will take needs effective integration completion.
-// An operator acknowledging a HALT on a STOPPED system never does.
-func resumePreflight(blackboard *db.Blackboard, projectRoot string, origin resumeOrigin) (bool, error) {
+// An operator acknowledging a HALT on a STOPPED system never does. A checked
+// resume whose checkpoint is already not the open one is refused here, before
+// the completion authorization; the transaction checks again.
+func resumePreflight(blackboard *db.Blackboard, projectRoot string, origin resumeOrigin, expectedCheckpoint *CheckpointExpectation) (bool, error) {
 	preflightState, err := blackboard.Read()
 	if err != nil {
 		return false, fmt.Errorf("failed to read state before resume: %w", err)
 	}
+	preflightMode := preflightState.Config.Mode
+	if preflightMode == "" {
+		preflightMode = models.SystemModeRunning
+	}
 	preflightStoppedWithActiveHalt := origin == resumeOriginOperator &&
-		preflightState.Config.Mode == models.SystemModeStopped && hasActiveHaltResponse(preflightState)
+		preflightMode == models.SystemModeStopped && hasActiveHaltResponse(preflightState)
+	if err := checkpointRefusalOn(preflightState, origin, expectedCheckpoint); err != nil {
+		return false, err
+	}
 	if preflightStoppedWithActiveHalt {
 		return false, nil
 	}
@@ -611,7 +680,9 @@ type resumeDecision struct {
 
 // apply is the mode/sprint decision of resume. It runs inside the single
 // Modify callback: it starts no Git or process effect and takes no other lock.
-func (d *resumeDecision) apply(s *models.State, projectRoot, changedBy string, origin resumeOrigin, completionAuthorization *effectiveIntegrationCompletionAuthorization) error {
+// A checked resume (non-nil expectedCheckpoint) compares the open checkpoint
+// first, so a refusal leaves s untouched.
+func (d *resumeDecision) apply(s *models.State, projectRoot, changedBy string, origin resumeOrigin, expectedCheckpoint *CheckpointExpectation, completionAuthorization *effectiveIntegrationCompletionAuthorization) error {
 	timestamp := time.Now()
 	currentMode := s.Config.Mode
 	if currentMode == "" {
@@ -620,6 +691,9 @@ func (d *resumeDecision) apply(s *models.State, projectRoot, changedBy string, o
 
 	stoppedWithActiveHalt := origin == resumeOriginOperator &&
 		currentMode == models.SystemModeStopped && hasActiveHaltResponse(s)
+	if err := requireExpectedCheckpoint(s, currentMode, stoppedWithActiveHalt, expectedCheckpoint); err != nil {
+		return err
+	}
 	// STOPPED normally rejects resume. An active HALT is the sole exception:
 	// acknowledge it without restarting agents or mutating sprint state.
 	if currentMode == models.SystemModeStopped && !stoppedWithActiveHalt {
@@ -670,6 +744,12 @@ func (d *resumeDecision) apply(s *models.State, projectRoot, changedBy string, o
 		sprintDesc, advResult, err := resumeSprint(s, paths.New(projectRoot), projectRoot, timestamp)
 		if err != nil {
 			return err
+		}
+		if expectedCheckpoint != nil && expectedCheckpoint.At != nil {
+			// The receipt commits with the resume it records (checked above).
+			s.Sprint.Timeline.CheckedResume = &models.CheckedResumeReceipt{
+				CheckpointAt: d.checkpoint.Timeline.CheckpointAt.UTC(), ResumedAt: timestamp.UTC(), ResumedBy: changedBy,
+			}
 		}
 		d.advance = advResult
 		d.runTransitions = advResult != nil ||

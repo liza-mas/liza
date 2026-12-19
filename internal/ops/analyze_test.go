@@ -715,6 +715,63 @@ func TestAnalyze_InvalidStatePath(t *testing.T) {
 	}
 }
 
+func TestAnalyzeCheckpoint_CheckedResumeRequiresBothStamps(t *testing.T) {
+	root := t.TempDir()
+	file := writeCheckedResumeState(t, root, &checkedResumeStamp, func(s *models.State) {
+		s.Sprint.CheckpointTrigger = models.CheckpointTriggerPlanningComplete
+	})
+	openAnalyzeTestCheckpoint(t, root, file)
+	state, err := db.For(file).Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	breaker := state.CircuitBreaker.CurrentResponse
+	if breaker == nil {
+		t.Fatal("Analyze left no active checkpoint")
+	}
+	breakerAt := breaker.Timestamp
+
+	moveCheckedTestCheckpoint(t, file, models.SprintStatusInProgress)
+	_, err = ResumeChecked(root, "human", ExpectNoCheckpoint())
+	requireCheckpointMismatch(t, err, CheckpointMismatchCheckpointOpen, &breakerAt)
+
+	moveCheckedTestCheckpoint(t, file, models.SprintStatusCheckpoint)
+	_, err = ResumeAtCheckpoint(root, "human", checkedResumeStamp.Add(time.Hour))
+	requireCheckpointMismatch(t, err, CheckpointMismatchDifferentCheckpoint, &breakerAt)
+
+	if err := db.For(file).Modify(func(s *models.State) error {
+		s.Sprint.Timeline.CheckpointAt = &breakerAt
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ResumeAtCheckpoint(root, "human", breakerAt); err != nil {
+		t.Fatalf("matching both checkpoint stamps: %v", err)
+	}
+	state, err = db.For(file).Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.CircuitBreaker.CurrentResponse != nil || state.Sprint.Status == models.SprintStatusCheckpoint {
+		t.Error("matching checked resume did not close the sprint and breaker checkpoint")
+	}
+}
+
+func openAnalyzeTestCheckpoint(t *testing.T, root, file string) {
+	t.Helper()
+	observedAt := time.Now().UTC().Add(-time.Minute)
+	if err := db.For(file).Modify(func(s *models.State) error {
+		s.Anomalies = append(s.Anomalies, providerAuditAnomaly(observedAt, "coder-1"), providerAuditAnomaly(observedAt, "coder-2"))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Analyze(root)
+	if err != nil || result.Response != models.CircuitBreakerResponseCheckpoint {
+		t.Fatalf("Analyze() = %+v, %v; want CHECKPOINT", result, err)
+	}
+}
+
 func providerAuditAnomaly(timestamp time.Time, agentID string) models.Anomaly {
 	return models.Anomaly{
 		Timestamp: timestamp,

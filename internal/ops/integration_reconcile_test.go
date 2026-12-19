@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +17,31 @@ import (
 	"github.com/liza-mas/liza/internal/pipeline"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
+
+func TestStagedIntegrationWarnings(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "success", want: "warning\n"},
+		{name: "other refusal", err: fmt.Errorf("invalid candidate"), want: "warning\n"},
+		{name: "mismatch", err: fmt.Errorf("resume: %w", &CheckpointMismatchError{})},
+		{name: "changed input", err: errIntegrationReconcileChanged},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stage stagedIntegrationReconciliation
+			var output bytes.Buffer
+			fmt.Fprintln(stage.warningWriter(), "stale warning")
+			fmt.Fprintln(stage.warningWriter(), "warning")
+			stage.finishWarnings(&output, tc.err)
+			stage.finishWarnings(&output, nil)
+			if got := output.String(); got != tc.want {
+				t.Fatalf("warnings = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestReconcileIntegrationAnalyses(t *testing.T) {
 	t.Run("settlement atomically freezes cohort attestations tasks and planned membership", func(t *testing.T) {

@@ -38,6 +38,10 @@ type transitionPass struct {
 	projectRoot   string
 	triggerFilter string
 	admission     TransitionAdmission
+	// operatorScope, when set, bounds an AdmitOperator pass: inside the state
+	// transaction it reports whether the operator's review still covers the
+	// current state; when it does not, the pass runs under AdmitReviewed.
+	operatorScope func(*models.State) bool
 	resolver      *pipeline.Resolver
 	handoff       PlanHandoffDomain
 	blackboard    *db.Blackboard
@@ -103,7 +107,13 @@ func (p *transitionPass) needsGeneration(preState *models.State, task *models.Ta
 
 // execute is the pass body, run inside the single state transaction.
 func (p *transitionPass) execute(s *models.State) error {
+	if p.operatorScope != nil && checkedTransitionBlocked(s) {
+		return errCheckedTransitionBlocked
+	}
 	p.now = time.Now().UTC()
+	if p.admission == AdmitOperator && p.operatorScope != nil && !p.operatorScope(s) {
+		p.admission = AdmitReviewed
+	}
 	pending := p.fenceDirectCoding(s, p.collect(s))
 	sorted, cycles, downstreamBlocked := topoSortPending(pending, s)
 	p.recordCycles(s, cycles, downstreamBlocked)

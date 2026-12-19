@@ -174,6 +174,9 @@ func TestGetField_DiscoversAllTaggedConfigAndSprintFields(t *testing.T) {
 				Deadline:     now.Add(6 * time.Hour),
 				CheckpointAt: &checkpointAt,
 				Ended:        &ended,
+				CheckedResume: &models.CheckedResumeReceipt{
+					CheckpointAt: checkpointAt.Add(-time.Hour), ResumedAt: now.Add(-30 * time.Minute), ResumedBy: "operator-1",
+				},
 			},
 			Status: models.SprintStatusCheckpoint,
 			Metrics: models.SprintMetrics{

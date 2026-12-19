@@ -1402,6 +1402,7 @@ sprint:
     deadline: 2025-01-19T18:00:00Z
     checkpoint_at: null
     transitions_attempted_at: null  # Start of the last planning-transition pass after a resumed transition checkpoint; bounds the blocked-wake planning preference
+    checked_resume: null  # Receipt of the last checkpoint of this sprint a `resume --expect-checkpoint <stamp>` applied, written in the resume's own transaction: {checkpoint_at (UTC), resumed_at (UTC), resumed_by}; a refusal, a plain resume and `--expect-checkpoint none` never write it, and a later checkpoint keeps it
     ended: null
   status: IN_PROGRESS  # Sprint status: IN_PROGRESS, CHECKPOINT, COMPLETED, ABORTED (differs from goal status)
   checkpoint_trigger: ""  # Why last checkpoint was created: PLANNING_COMPLETE, MANY_TO_ONE_READY, SPRINT_COMPLETE, or empty (manual/other)

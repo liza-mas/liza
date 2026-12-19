@@ -424,31 +424,74 @@ Example workflow:
 }
 
 var resumeCmd = &cobra.Command{
-	Use:   "resume",
+	Use: "resume",
+	// No positional arguments: a flag value swallowed by a preceding flag (an
+	// empty --changed-by taking --expect-checkpoint) must not run unchecked.
+	Args:  cobra.NoArgs,
 	Short: fmt.Sprintf("Resume the %s system or acknowledge an active HALT response", brand.NameTitle),
 	Long: fmt.Sprintf(`Resume the %s system from a resumable mode or sprint state, or acknowledge an active HALT response.
 
 This command can be used when:
 - System is in PAUSED mode (sets mode to RUNNING)
-- Sprint is at CHECKPOINT status (sets status to IN_PROGRESS)
-- Both (resumes from both states)
-- System is STOPPED with an unresolved HALT (acknowledges it and remains STOPPED)
+- Sprint is at CHECKPOINT (resumes work or marks the sprint COMPLETED)
+- Both PAUSED and CHECKPOINT (resumes from both states)
+- Sprint is COMPLETED (advances to the next sprint if eligible)
+- An explicit resume without --expect-checkpoint acknowledges an active HALT
+  (a STOPPED system remains STOPPED)
 
 For transitions to RUNNING or IN_PROGRESS, agents resume normal operation at
-their next check.
+their next check. %[2]s cannot restart stopped agents. After it acknowledges a
+HALT while STOPPED, run %[3]s and restart agents manually. STOPPED without an
+active HALT remains invalid for resume.
 
-%[2]s cannot restart stopped agents. After it acknowledges a HALT while
-STOPPED, run %[3]s and restart agents manually. STOPPED without an active
-HALT remains invalid for resume.`, brand.NameTitle, brand.Command("resume"), brand.Command("start")),
+--expect-checkpoint <stamp> requires a live sprint CHECKPOINT with
+checkpoint_at equal to <stamp> (RFC 3339, e.g. 2026-12-17T09:30:00.123456789Z;
+any zone offset). Any active circuit-breaker CHECKPOINT must also match
+that instant by its response timestamp. --expect-checkpoint none requires
+neither checkpoint to be open. Both forms refuse any active HALT.
+
+The check is made inside the resume transaction. A mismatch changes nothing
+and exits non-zero with one stderr line (stamps are printed in UTC):
+
+  Error: checkpoint_mismatch: expected=<stamp|none> actual=<stamp|none> sprint_status=<status> system_mode=<mode> reason=<reason>
+
+Reasons are not_at_checkpoint, no_checkpoint_at, different_checkpoint,
+checkpoint_open, active_halt, or stopped_with_active_halt. For a blocking
+breaker CHECKPOINT, actual is its response timestamp.
+
+The post-commit transition pass skips a newer open gate. If a newer
+checkpoint or HALT has already closed, or the sprint changed, only
+orchestrator-passed plans may expand.
+
+An applied stamp writes a receipt in the same transaction, readable with
+"get sprint.timeline.checked_resume.checkpoint_at --json". The live receipt
+is replaced by a later applied stamp and leaves live state on sprint advance.
+A missing or different receipt does not rule out an earlier applied resume.
+A stamp can mark a checkpoint COMPLETED, but cannot advance a sprint already
+COMPLETED. With none, an otherwise eligible advance is not pinned to a sprint
+and writes no checked-resume receipt.`, brand.NameTitle, brand.Command("resume"), brand.Command("start")),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := requireExpectationParsedAsGiven(cmd, invocationArgs()); err != nil {
+			return err
+		}
 		changedBy := resolveChangedBy(cmd)
+
+		var expectedCheckpoint *ops.CheckpointExpectation
+		if cmd.Flags().Changed("expect-checkpoint") {
+			raw, _ := cmd.Flags().GetString("expect-checkpoint")
+			expected, err := parseExpectedCheckpoint(raw)
+			if err != nil {
+				return err
+			}
+			expectedCheckpoint = &expected
+		}
 
 		projectRoot, err := requireProjectRoot()
 		if err != nil {
 			return err
 		}
 
-		return commands.ResumeCommand(projectRoot, changedBy)
+		return commands.ResumeAtCheckpointCommand(projectRoot, changedBy, expectedCheckpoint)
 	},
 }
 
@@ -532,6 +575,8 @@ func init() {
 	replanCmd.Flags().Bool("preserve-output-identity", false, "commission a reviewed replacement without retiring provider/output identity")
 	replanCmd.Flags().String("trigger", "", "planning-change trigger for UTC creation-day metrics (omitted: unknown)")
 	addChangedByFlag(resumeCmd)
+	guardSwallowedFlag(resumeCmd, "changed-by")
+	resumeCmd.Flags().String("expect-checkpoint", "", "resume only if the live sprint checkpoint and any active breaker checkpoint match this RFC 3339 instant, or with none only if neither checkpoint is open; both refuse HALT")
 
 	// JSON output flags
 	addJSONFlag(analyzeCmd)

@@ -1,9 +1,12 @@
 package ops
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"os"
 	"reflect"
 	"slices"
 	"sort"
@@ -65,11 +68,73 @@ func ReconcileIntegrationAnalyses(projectRoot string) (*models.ReconcileIntegrat
 
 // reconcileIntegrationAnalysesWithCompletionLockHeld is used by progression,
 // whose caller already holds the non-reentrant integration completion lock.
-func reconcileIntegrationAnalysesWithCompletionLockHeld(projectRoot string) (*models.ReconcileIntegrationAnalysesResult, error) {
-	return reconcileIntegrationAnalyses(projectRoot, true)
+// A non-nil guard refuses the reconciliation, before it writes, on any
+// attempt whose state snapshot it rejects. A non-nil stage receives the
+// reconciliation instead of a write: the caller commits it in its own
+// transaction (stagedIntegrationReconciliation.applyTo), on the same input.
+func reconcileIntegrationAnalysesWithCompletionLockHeld(projectRoot string, guard func(*models.State) error, stage *stagedIntegrationReconciliation) (*models.ReconcileIntegrationAnalysesResult, error) {
+	return reconcileGuardedIntegrationAnalyses(projectRoot, true, guard, stage)
 }
 
 func reconcileIntegrationAnalyses(projectRoot string, completionLockHeld bool) (*models.ReconcileIntegrationAnalysesResult, error) {
+	return reconcileGuardedIntegrationAnalyses(projectRoot, completionLockHeld, nil, nil)
+}
+
+// stagedIntegrationReconciliation is a reconciliation computed but not yet
+// written: its input snapshot, the candidate projected from it, and the guard
+// it was computed under.
+type stagedIntegrationReconciliation struct {
+	snapshot, candidate *models.State
+	guard               func(*models.State) error
+	warnings            bytes.Buffer
+}
+
+func (staged *stagedIntegrationReconciliation) warningWriter() io.Writer {
+	if staged == nil {
+		return os.Stderr
+	}
+	staged.warnings.Reset()
+	return &staged.warnings
+}
+
+func (staged *stagedIntegrationReconciliation) finishWarnings(w io.Writer, err error) {
+	if staged == nil {
+		return
+	}
+	defer staged.warnings.Reset()
+	// Changed input is retried with a fresh stage; its warnings are stale.
+	if !errors.Is(err, ErrCheckpointMismatch) && !errors.Is(err, errIntegrationReconcileChanged) {
+		_, _ = staged.warnings.WriteTo(w)
+	}
+}
+
+// applyTo writes the staged candidate into current. It refuses with the
+// guard's error when the guard rejects current, checked first so a rejection
+// is never reported as a changed input, and otherwise with
+// errIntegrationReconcileChanged when current is no longer the staged input.
+func (staged *stagedIntegrationReconciliation) applyTo(current *models.State) error {
+	if staged.guard != nil {
+		if err := staged.guard(current); err != nil {
+			return err
+		}
+	}
+	if !sameIntegrationReconciliationInput(staged.snapshot, current) {
+		return errIntegrationReconcileChanged
+	}
+	current.Goal = staged.candidate.Goal
+	current.Tasks = staged.candidate.Tasks
+	current.Sprint.Scope.Planned = slices.Clone(staged.candidate.Sprint.Scope.Planned)
+	return nil
+}
+
+// result is the state applyTo writes over the staged input, for a decision
+// taken before the transaction that writes it.
+func (staged *stagedIntegrationReconciliation) result() (*models.State, error) {
+	state := db.CloneState(staged.snapshot)
+	return state, staged.applyTo(state)
+}
+
+func reconcileGuardedIntegrationAnalyses(projectRoot string, completionLockHeld bool, guard func(*models.State) error, stage *stagedIntegrationReconciliation) (*models.ReconcileIntegrationAnalysesResult, error) {
 	resolver, _, err := loadResolver(projectRoot)
 	if err != nil {
 		return nil, fmt.Errorf("load integration reconciliation pipeline: %w", err)
@@ -85,9 +150,9 @@ func reconcileIntegrationAnalyses(projectRoot string, completionLockHeld bool) (
 	gitWrapper := gitpkg.New(projectRoot)
 	bb := db.For(paths.New(projectRoot).StatePath())
 	for attempt := 1; attempt <= maxIntegrationReconcileAttempts; attempt++ {
-		snapshot, readErr := bb.Read()
+		snapshot, readErr := readIntegrationReconciliationInput(bb, guard)
 		if readErr != nil {
-			return nil, fmt.Errorf("read integration reconciliation state: %w", readErr)
+			return nil, readErr
 		}
 		integrationHEAD, headErr := ResolveIntegrationHEAD(projectRoot, snapshot.Config.IntegrationBranch)
 		if headErr != nil {
@@ -139,19 +204,15 @@ func reconcileIntegrationAnalyses(projectRoot string, completionLockHeld bool) (
 			if hooks := testReconcileIntegrationAnalysesHooks; hooks != nil && hooks.beforeValidation != nil {
 				hooks.beforeValidation(candidate)
 			}
-			if validationErr := validateIntegrationLifecycleCandidate(projectRoot, func() (*models.State, error) { return baseline, nil }, previous, candidate); validationErr != nil {
+			if validationErr := validateIntegrationLifecycleCandidateWithWarnings(projectRoot, func() (*models.State, error) { return baseline, nil }, previous, candidate, stage.warningWriter()); validationErr != nil {
 				return validationErr
 			}
-
-			return bb.Modify(func(current *models.State) error {
-				if !sameIntegrationReconciliationInput(snapshot, current) {
-					return errIntegrationReconcileChanged
-				}
-				current.Goal = candidate.Goal
-				current.Tasks = candidate.Tasks
-				current.Sprint.Scope.Planned = slices.Clone(candidate.Sprint.Scope.Planned)
+			if stage != nil {
+				stage.snapshot, stage.candidate, stage.guard = snapshot, candidate, guard
 				return nil
-			})
+			}
+			staged := stagedIntegrationReconciliation{snapshot: snapshot, candidate: candidate, guard: guard}
+			return bb.Modify(staged.applyTo)
 		}
 
 		if completionLockHeld {
@@ -167,7 +228,33 @@ func reconcileIntegrationAnalyses(projectRoot string, completionLockHeld bool) (
 		}
 		return result, nil
 	}
-	return nil, fmt.Errorf("reconcile integration analyses: inputs changed during %d attempts", maxIntegrationReconcileAttempts)
+	return nil, reconcileExhausted(bb, guard)
+}
+
+// reconcileExhausted is the error once every attempt saw its input change: a
+// guard's refusal of the state that kept changing comes first.
+func reconcileExhausted(bb *db.Blackboard, guard func(*models.State) error) error {
+	if guard != nil {
+		if _, err := readIntegrationReconciliationInput(bb, guard); err != nil {
+			return err
+		}
+	}
+	return fmt.Errorf("reconcile integration analyses: inputs changed during %d attempts", maxIntegrationReconcileAttempts)
+}
+
+// readIntegrationReconciliationInput reads one reconciliation attempt's state
+// snapshot; a non-nil guard refuses it before the attempt writes anything.
+func readIntegrationReconciliationInput(bb *db.Blackboard, guard func(*models.State) error) (*models.State, error) {
+	snapshot, err := bb.Read()
+	if err != nil {
+		return nil, fmt.Errorf("read integration reconciliation state: %w", err)
+	}
+	if guard != nil {
+		if err := guard(snapshot); err != nil {
+			return nil, err
+		}
+	}
+	return snapshot, nil
 }
 
 func sameIntegrationReconciliationInput(snapshot, current *models.State) bool {

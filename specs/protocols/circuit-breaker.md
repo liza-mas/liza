@@ -370,8 +370,9 @@ classifications above.
 
 `CHECKPOINT` is a non-trigger hard checkpoint: pause downstream transition
 creation, preserve already-available doer/reviewer work, and leave the recovery
-decision to the operator. After review or remediation, run
-`§BRAND_BINARY_NAME§ resume`.
+decision to the operator. To release a reviewed checkpoint when the sprint and
+breaker stamps match, use
+`§BRAND_BINARY_NAME§ resume --expect-checkpoint <checkpoint_at>`.
 
 - `WARNING` is observation-only and does not create an active response.
 - `CHECKPOINT` is a non-trigger hard checkpoint with an active response.
@@ -406,7 +407,7 @@ anomalies:
 - [ ] Acknowledge report
 - [ ] Confirm severity assessment
 - [ ] Choose and record remediation
-- [ ] Release the active response with `§BRAND_BINARY_NAME§ resume`
+- [ ] Release the reviewed response using the checkpoint or HALT acknowledgement rules below
 ````
 
 ---
@@ -519,10 +520,17 @@ When an active response wins, repeated analysis projects that response's
 pattern, severity, typed response, classification, explanation, and report path
 through `AnalyzeResult` and report output rather than returning `OK`. After
 review or remediation, `§BRAND_BINARY_NAME§ resume` is the sole release and
-acknowledgement action:
-it resolves the history entry matching the active response's timestamp, pattern,
-and response; records `resolution` and `resolved_at`; clears `current_response`;
-and, for `HALT`, clears the trigger and returns mode/status to normal. The
+acknowledgement action. For a checked release, `--expect-checkpoint <stamp>`
+requires the live sprint checkpoint and any active breaker `CHECKPOINT` response
+to match the stamp (using the response timestamp for the breaker).
+`--expect-checkpoint none` refuses either open checkpoint. Both forms refuse
+any active `HALT` in any mode; plain explicit operator acknowledgement is
+unchanged and is not a retry for a checked refusal.
+
+Acknowledgement resolves the history entry matching the active response's
+timestamp, pattern, and response; records `resolution` and `resolved_at`; clears `current_response`;
+and, for `HALT`, clears the trigger and resets breaker status. A tripped system
+returns to RUNNING; a STOPPED system remains STOPPED. The
 resolved response timestamp becomes the provider-evidence boundary, so unchanged
 qualifying evidence subsequently reports `ACKNOWLEDGED_HISTORICAL`/`WARNING`
 instead of checkpointing or halting again.
