@@ -231,6 +231,147 @@ func TestClaudeBatchKeepsRedactedNativeReplacement(t *testing.T) {
 	}
 }
 
+// tokenLikePayload is base64 in which a run of letters and digits happens to
+// have the shape of an access token, as in about 3% of images over 100 KB.
+func tokenLikePayload() string {
+	return "iVBORw0KGgo/" + "EAA" + strings.Repeat("x9Y7", 30) + "a/AA"
+}
+
+// batchText and batchMedia render content blocks the way PostToolBatch
+// delivers them (observed with Claude 2.1.353).
+func batchText(text string) map[string]any {
+	return map[string]any{"type": "text", "text": text}
+}
+
+func batchMedia(blockType, mediaType, data string) map[string]any {
+	return map[string]any{"type": blockType, "source": map[string]any{"type": "base64", "media_type": mediaType, "data": data}}
+}
+
+// batchTextOfSize returns a text block that alone encodes to size bytes, as
+// PostToolUse measures it.
+func batchTextOfSize(t *testing.T, size int) map[string]any {
+	t.Helper()
+	empty, err := json.Marshal([]any{batchText("")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return batchText(strings.Repeat("w", size-len(empty)))
+}
+
+func claudeBatchOf(tool HookTool, response any) ClaudeHookInput {
+	return ClaudeHookInput{Event: HookEventPostToolBatch, SessionID: "claude-session", ToolCalls: []ClaudeHookInput{{Tool: tool, Response: response, Input: map[string]any{"path": "/repo"}}}}
+}
+
+// TestClaudeBatchIgnoresMediaPayload pins issue 232: an encoded image or PDF is
+// not text, so neither a chance secret-pattern match in its base64 nor its size
+// stops the session.
+func TestClaudeBatchIgnoresMediaPayload(t *testing.T) {
+	const mcp = HookTool("mcp__fixture__screenshot")
+	for _, tc := range []struct {
+		name     string
+		tool     HookTool
+		response []any
+	}{
+		{"Read image matching a token pattern", HookToolRead, []any{batchMedia("image", "image/png", tokenLikePayload())}},
+		{"Read PDF matching a token pattern", HookToolRead, []any{batchText("PDF file read: /repo/a.pdf"), batchMedia("document", "application/pdf", tokenLikePayload())}},
+		{"Read PDF pages matching a token pattern", HookToolRead, []any{batchText("PDF pages extracted: 1 page(s)"), batchMedia("image", "image/jpeg", tokenLikePayload())}},
+		{"MCP image matching a token pattern", mcp, []any{batchText("caption"), batchMedia("image", "image/png", tokenLikePayload())}},
+		{"MCP image over the text budget", mcp, []any{batchText("caption"), batchMedia("image", "image/png", strings.Repeat("/AAB", 10000))}},
+		{"MCP text at the budget beside an image", mcp, []any{batchTextOfSize(t, DefaultThresholdBytes), batchMedia("image", "image/png", "/AAB")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// GIVEN a successful result whose text is clean and within budget
+			s := defaultBatchStore(t)
+			before, err := json.Marshal(tc.response)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.tool == mcp {
+				// PostToolUse leaves it alone, so the batch must agree with it
+				out, err := ClaudePostToolResult(s, ClaudeHookInput{Event: HookEventPostToolUse, Tool: tc.tool, Response: tc.response}, Result{})
+				if err != nil || len(out) != 0 {
+					t.Fatalf("PostToolUse rewrote the fixture: changed=%v err=%v", len(out) != 0, err)
+				}
+			}
+			events := len(claudeStoredEvents(t, s))
+			// WHEN the batch boundary inspects it
+			out, err := ClaudePostToolResult(s, claudeBatchOf(tc.tool, tc.response), Result{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// THEN the session continues, nothing is recorded, the response is intact
+			if len(out) != 0 {
+				t.Fatalf("media payload stopped the session: continue=%v", out["continue"])
+			}
+			if got := len(claudeStoredEvents(t, s)); got != events {
+				t.Fatalf("batch recorded %d events", got-events)
+			}
+			after, err := json.Marshal(tc.response)
+			if err != nil || string(after) != string(before) {
+				t.Fatalf("hook response was modified: err=%v", err)
+			}
+		})
+	}
+}
+
+// TestClaudeBatchStopOmitsMediaPayload: a real text secret beside an image
+// still stops, and the stop reason carries neither the secret nor the image.
+func TestClaudeBatchStopOmitsMediaPayload(t *testing.T) {
+	payload := strings.Repeat("/AAB", 50)
+	for _, tool := range []HookTool{HookToolRead, "mcp__fixture__screenshot"} {
+		t.Run(string(tool), func(t *testing.T) {
+			response := []any{batchText("API_TOKEN=abc123"), batchMedia("image", "image/png", payload)}
+			out, err := ClaudePostToolResult(defaultBatchStore(t), claudeBatchOf(tool, response), Result{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reason, _ := out["stopReason"].(string)
+			if out["continue"] != false || !strings.Contains(reason, "API_TOKEN=[REDACTED]") || strings.Contains(reason, "abc123") {
+				t.Fatalf("text secret beside an image not stopped safely: %v", out)
+			}
+			if strings.Contains(reason, payload) {
+				t.Fatal("stop reason carries the image payload")
+			}
+		})
+	}
+}
+
+// TestClaudeBatchStillScansAroundMedia bounds the media exemption to the base64
+// payload of image and document blocks. PostToolUse ignores non-text Reads, so
+// this guard is the only check on their text.
+func TestClaudeBatchStillScansAroundMedia(t *testing.T) {
+	const secret = "API_TOKEN=abc123"
+	titled := batchMedia("document", "application/pdf", "/AAB")
+	titled["title"] = secret
+	annotated := batchMedia("image", "image/png", "/AAB")
+	annotated["source"].(map[string]any)["filename"] = secret
+	textSource := batchMedia("document", "text/plain", secret)
+	textSource["source"].(map[string]any)["type"] = "text"
+	for _, tc := range []struct {
+		name     string
+		tool     HookTool
+		response []any
+	}{
+		{"notebook text", HookToolRead, []any{batchText(secret)}},
+		{"document title", HookToolRead, []any{titled}},
+		{"string beside the payload in a base64 source", HookToolRead, []any{annotated}},
+		{"document with a text source", HookToolRead, []any{textSource}},
+		{"unknown block type", HookToolRead, []any{batchMedia("attachment", "text/plain", secret)}},
+		{"MCP text over the budget beside an image", "mcp__fixture__screenshot", []any{batchTextOfSize(t, DefaultThresholdBytes+1), batchMedia("image", "image/png", "/AAB")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := ClaudePostToolResult(defaultBatchStore(t), claudeBatchOf(tc.tool, tc.response), Result{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reason, _ := out["stopReason"].(string)
+			if out["continue"] != false || strings.Contains(reason, "abc123") {
+				t.Fatalf("result not stopped safely: continue=%v reason=%.300s", out["continue"], reason)
+			}
+		})
+	}
+}
+
 func TestClaudeHookVocabularyKeepsWireNames(t *testing.T) {
 	var hook ClaudeHookInput
 	payload := `{"hook_event_name":"PostToolBatch","tool_name":"Read","tool_calls":[{"tool_name":"Bash"},{"tool_name":"WebFetch"}]}`

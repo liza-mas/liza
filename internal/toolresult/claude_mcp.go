@@ -3,6 +3,7 @@ package toolresult
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -99,21 +100,67 @@ func claudeBatchGuard(store *Store, hook ClaudeHookInput, metadata Result) (map[
 		if !native && !strings.HasPrefix(string(call.Tool), "mcp__") {
 			continue
 		}
-		content, ok := call.Response.(string)
-		if !ok {
-			encoded, err := json.Marshal(call.Response)
-			if err != nil {
-				return nil, err
-			}
-			content = string(encoded)
+		content, isJSON, budgeted, err := claudeBatchContent(call.Response)
+		if err != nil {
+			return nil, err
 		}
-		oversized := !native && len(content) > store.config.ThresholdBytes
-		if !oversized && store.sanitizeContent(content, !ok) == content {
+		oversized := !native && budgeted > store.config.ThresholdBytes
+		if !oversized && store.sanitizeContent(content, isJSON) == content {
 			continue
 		}
 		call.Event, call.Error, call.SessionID = HookEventPostToolUseFailure, content, hook.SessionID
-		metadata.ContentJSON = !ok
+		metadata.ContentJSON = isJSON
 		return claudeFailureResult(store, call, metadata)
 	}
 	return map[string]any{}, nil
+}
+
+// claudeBatchContent returns the view of a batch response the guard judges, and
+// how many bytes of it the text budget covers. Base64 image and PDF payloads
+// are opaque: scanned as text they match secret patterns by chance, and the
+// budget does not bound them. Only the payload leaves the view. PostToolUse
+// ignores non-text Reads, so this guard is the only check on their other
+// strings (notebook and PDF text). Media blocks leave the budget whole, which
+// keeps it equal to what claudeMCPPostToolResult measured.
+func claudeBatchContent(response any) (content string, isJSON bool, budgeted int, err error) {
+	if text, ok := response.(string); ok {
+		return text, false, len(text), nil
+	}
+	blocks, ok := response.([]any)
+	if !ok {
+		encoded, err := json.Marshal(response)
+		return string(encoded), true, len(encoded), err
+	}
+	view, counted := make([]any, 0, len(blocks)), make([]any, 0, len(blocks))
+	for _, block := range blocks {
+		masked, media := withoutMediaPayload(block)
+		view = append(view, masked)
+		if !media {
+			counted = append(counted, block)
+		}
+	}
+	encoded, err := json.Marshal(view)
+	if err != nil {
+		return "", true, 0, err
+	}
+	budget, err := json.Marshal(counted)
+	return string(encoded), true, len(budget), err
+}
+
+// withoutMediaPayload returns a copy of an image or document block with its
+// base64 data replaced by a marker, and whether the block carried such data.
+// Any other block is returned as is.
+func withoutMediaPayload(block any) (any, bool) {
+	value, _ := block.(map[string]any)
+	source, _ := value["source"].(map[string]any)
+	if value["type"] != "image" && value["type"] != "document" || source["type"] != "base64" {
+		return block, false
+	}
+	if _, ok := source["data"].(string); !ok {
+		return block, false
+	}
+	value, source = maps.Clone(value), maps.Clone(source)
+	source["data"] = "[base64 payload omitted]"
+	value["source"] = source
+	return value, true
 }

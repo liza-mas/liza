@@ -21,8 +21,11 @@ The boundary is automatically installed by managed **non-interactive** launches:
   transparently replaced by Claude: the available provider error is sanitized and
   retained once, then the batch boundary terminates before another model sample.
   The batch boundary does not re-budget native Read/Grep/Glob results, whose
-  byte budget belongs to the per-tool hook; it still stops on any guarded
-  result the sanitizer would change. Existing user settings are not rewritten.
+  byte budget belongs to the per-tool hook. It stops on any guarded result whose
+  text the sanitizer would change. The base64 payload of an image or PDF is not
+  text: the batch boundary neither scans it nor counts it toward the MCP budget,
+  and a stopped result is stored with a marker in its place. Existing user
+  settings are not rewritten.
 - **Codex CLI:** native shell capture runs before output
   caps or streaming yields, but the input rewrite can bypass native rules for
   the original command (see [the limitation below](#codex-command-rule-limitation)).
