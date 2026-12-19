@@ -65,7 +65,8 @@ These actions are **automatically triggered by the supervisor loop**. The CLI co
 Doer supervisors check work in this order: explicit handoff resume, owned executing recovery, then ordered claims. Owned executing recovery is not a handoff: it applies when an executing task is already assigned to the supervisor's agent ID, `handoff_pending` is false, the registered agent role matches the task role-pair's doer role, and the agent is either idle or already points at that task. Before spawning a replacement child CLI, the supervisor validates the existing worktree; missing or unhealthy worktrees transition the task to `BLOCKED` with a diagnostic instead of entering a restart loop.
 
 Ordered claims preserve explicit numerical priority, then favor owned rejection,
-other rework, and active dependency demand, shuffling exact ties. Rejected work
+other rework, and active dependency demand, shuffling exact ties. A tier whose
+candidates all fail falls through to the next one. Rejected work
 uses normal reclaim, not executing-task recovery, so its transition, iteration,
 lease and worktree checks still run. See [Doer Claim Precedence](../protocols/task-lifecycle.md#doer-claim-precedence)
 and [ADR-0182](ADR/0182-doer-rework-and-dependency-impact-priority.md).

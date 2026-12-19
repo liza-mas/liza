@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/liza-mas/liza/internal/db"
@@ -45,11 +46,11 @@ func claimDoerTaskWithOptionalAuthority(projectRoot, agentID, role string, autho
 		return taskID, worktree, err
 	}
 
-	tier, err := claimableDoerTier(projectRoot, agentID, role, authority, session, bb)
+	candidates, err := claimableDoerCandidates(projectRoot, agentID, role, authority, session, bb)
 	if err != nil {
 		return "", "", err
 	}
-	return claimFirstDoerCandidate(projectRoot, agentID, role, authority, refusals, session, tier)
+	return claimFirstDoerCandidate(projectRoot, agentID, role, authority, refusals, session, candidates)
 }
 
 // resumeDoerTask resumes work the agent already holds: a handoff first, then an
@@ -104,16 +105,33 @@ func resumedDoerTaskSetup(projectRoot, agentID, role, taskID, worktree string, a
 	return taskID, worktree, true, nil
 }
 
-// claimableDoerTier returns the highest-priority tier of tasks this doer may
-// claim, in scheduling order. An empty tier is an error.
-func claimableDoerTier(projectRoot, agentID, role string, authority *models.AgentAuthority, session *ops.ValidationSession, bb *db.Blackboard) ([]*models.Task, error) {
+// doerCandidates are the tasks a doer may claim, of every priority, with the
+// state and resolver they were selected from.
+type doerCandidates struct {
+	tasks    []*models.Task
+	state    *models.State
+	resolver models.PipelineResolver
+}
+
+// nextTier removes the highest-priority tier and returns it in scheduling order.
+func (c *doerCandidates) nextTier(agentID string) []*models.Task {
+	tier := orderDoerCandidates(c.tasks, c.state, agentID, c.resolver)
+	if len(tier) > 0 {
+		c.tasks = slices.DeleteFunc(c.tasks, func(task *models.Task) bool { return task.Priority == tier[0].Priority })
+	}
+	return tier
+}
+
+// claimableDoerCandidates returns every task this doer may claim. None is an
+// error.
+func claimableDoerCandidates(projectRoot, agentID, role string, authority *models.AgentAuthority, session *ops.ValidationSession, bb *db.Blackboard) (doerCandidates, error) {
 	state, err := bb.ReadSnapshot()
 	if err != nil {
-		return nil, fmt.Errorf("failed to read state: %w", err)
+		return doerCandidates{}, fmt.Errorf("failed to read state: %w", err)
 	}
 	if authority != nil {
 		if err := ops.RequireAgentAuthority(state, *authority); err != nil {
-			return nil, err
+			return doerCandidates{}, err
 		}
 	}
 
@@ -127,33 +145,35 @@ func claimableDoerTier(projectRoot, agentID, role string, authority *models.Agen
 			candidates = append(candidates, &state.Tasks[i])
 		}
 	}
-	tier := orderDoerCandidates(candidates, state, agentID, pr)
-
-	if len(tier) == 0 {
-		return nil, fmt.Errorf("no claimable tasks found")
+	if len(candidates) == 0 {
+		return doerCandidates{}, fmt.Errorf("no claimable tasks found")
 	}
-	return tier, nil
+	return doerCandidates{tasks: candidates, state: state, resolver: pr}, nil
 }
 
 // claimFirstDoerCandidate tries each candidate in scheduling order until one
-// succeeds. A halt or an authority loss ends the attempt; any other failure
-// moves on to the next candidate.
-func claimFirstDoerCandidate(projectRoot, agentID, role string, authority *models.AgentAuthority, refusals *acceptanceRefusalTracker, session *ops.ValidationSession, tier []*models.Task) (taskID, worktree string, err error) {
+// succeeds, going down to the next priority tier only when every candidate of
+// the tier above failed. A halt, a degraded agent or an authority loss ends the
+// attempt; any other failure moves on to the next candidate.
+func claimFirstDoerCandidate(projectRoot, agentID, role string, authority *models.AgentAuthority, refusals *acceptanceRefusalTracker, session *ops.ValidationSession, candidates doerCandidates) (taskID, worktree string, err error) {
 	var lastErr error
-	candidateIDs := taskIDsFromCandidates(tier)
-	for _, task := range tier {
-		result, claimErr, stopErr := claimDoerCandidate(projectRoot, agentID, role, authority, refusals, session, task, candidateIDs)
-		if stopErr != nil {
-			return "", "", stopErr
+	total := len(candidates.tasks)
+	for tier := candidates.nextTier(agentID); len(tier) > 0; tier = candidates.nextTier(agentID) {
+		candidateIDs := taskIDsFromCandidates(tier)
+		for _, task := range tier {
+			result, claimErr, stopErr := claimDoerCandidate(projectRoot, agentID, role, authority, refusals, session, task, candidateIDs)
+			if stopErr != nil {
+				return "", "", stopErr
+			}
+			if claimErr != nil {
+				lastErr = claimErr
+				continue
+			}
+			return result.TaskID, result.WorktreeRel, nil
 		}
-		if claimErr != nil {
-			lastErr = claimErr
-			continue
-		}
-		return result.TaskID, result.WorktreeRel, nil
 	}
 
-	return "", "", fmt.Errorf("all %d candidates in top priority tier failed to claim: %w", len(tier), lastErr)
+	return "", "", fmt.Errorf("all %d claimable candidates failed to claim: %w", total, lastErr)
 }
 
 // claimDoerCandidate claims one candidate. claimErr is a failure the caller
@@ -168,6 +188,9 @@ func claimDoerCandidate(projectRoot, agentID, role string, authority *models.Age
 	if claimErr != nil {
 		if errors.Is(claimErr, ops.ErrSystemHalted) {
 			return nil, nil, claimErr // Halted, not failed: no candidate is claimable.
+		}
+		if ops.IsAgentAuthorityError(claimErr) {
+			return nil, nil, claimErr // No candidate is claimable by a lost generation.
 		}
 		logger.Warn("Claim attempt failed, trying next candidate",
 			"task_id", task.ID, "error", claimErr)

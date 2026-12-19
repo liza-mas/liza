@@ -301,8 +301,9 @@ assignments. Validation reports each conflicting pair of non-terminal assignment
 
 ### Doer Claim Precedence
 
-After handoff and owned-executing recovery, doer supervisors consider only
-eligible candidates at the lowest numerical `priority`. Within that tier they
+After handoff and owned-executing recovery, doer supervisors try eligible
+candidates by tier, lowest numerical `priority` first, and go down to the next
+tier only when every candidate of the one above failed. Within a tier they
 prefer the agent's own rejected task, then other rejected or `INTEGRATION_FAILED`
 rework, then fresh work. Within each class, more unique active transitive
 dependents take precedence; exact ties are shuffled. Explicit priority remains
@@ -312,8 +313,8 @@ Impact follows unmet ordinary dependencies through replacement lineage and valid
 typed provider prerequisites, including all selected pending children. It counts
 materialized operationally active consumers, excluding terminal/clean history and
 unborn output demand. This is a dependency-demand heuristic, not a duration-based
-critical path. Every top-tier candidate remains available for claim-failure
-fallback. Rejected work uses the normal reclaim transaction and iteration rules;
+critical path. A halt, a degraded agent or a lost registration ends the pass;
+any other failure moves on to the next candidate. Rejected work uses the normal reclaim transaction and iteration rules;
 ranking never bypasses ownership, prerequisite, validation or pause checks.
 See [ADR-0182](../architecture/ADR/0182-doer-rework-and-dependency-impact-priority.md).
 
