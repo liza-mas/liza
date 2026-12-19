@@ -225,6 +225,7 @@ func ReleaseAgentAfterExit(bb *db.Blackboard, authority models.AgentAuthority, r
 		if !exists {
 			return &lizaerrors.NotFoundError{Entity: "agent", ID: agentID}
 		}
+		retireExitedClaimPreparations(state, agentID, agent.Generation)
 
 		switch agent.Status {
 		case models.AgentStatusWaiting:
@@ -265,6 +266,24 @@ func ReleaseAgentAfterExit(bb *db.Blackboard, authority models.AgentAuthority, r
 		return ReleasedTaskClaim{}, err
 	}
 	return released, nil
+}
+
+// retireExitedClaimPreparations ends the claims the departed session left
+// unfinished, so its next session can claim again under the same generation. A
+// re-claim killed inside await-verdict may hold no current_task, so the
+// preparation itself identifies it. Status, assignment and history are kept:
+// the task stays the agent's own work.
+func retireExitedClaimPreparations(state *models.State, agentID, generation string) {
+	digest := lifecycleDigest([]byte(generation))
+	for i := range state.Tasks {
+		task := &state.Tasks[i]
+		if task.Lifecycle == nil || task.Lifecycle.Preparation == nil {
+			continue
+		}
+		if p := task.Lifecycle.Preparation; p.Operation == claimTaskOperation && p.Actor == agentID && p.GenerationDigest == digest {
+			models.AdvanceLifecycle(task)
+		}
+	}
 }
 
 // ReleaseClaimForHalt releases the claim of a provider that a halt refused to

@@ -47,7 +47,9 @@ digests appear in responses, prompts, error text or logs.
 | `NO_CHANGE` | `stop` | Request valid and authorized, but the effective result already equals durable state; no history or receipt is appended |
 | `CONFLICT` | `stop` | Identity or idempotency key reused with a materially different payload; `diagnostics` names the conflicting field or identity |
 
-The two possibilities shown for `ALREADY_COMPLETED` are server branches.
+The two possibilities shown for `ALREADY_COMPLETED` are server branches. For a
+reviewer, only a `claim-reviewer-task` replay can continue: other reviewer
+receipts end a claim, whatever wait the reviewer has started since.
 Every individual response carries one value, never a list or caller decision.
 Replay returns compact completion evidence with fresh status and routing, not
 an old instruction to continue after ownership has changed.
@@ -117,13 +119,25 @@ starts at revision zero. Effective covered mutations, including legacy calls,
 advance revision in their state transaction.
 
 The current token covers task ID/creation time, revision, status,
-attempt/iteration, owner/reviewer claim identity, review commit, history length
+attempt/iteration, owner claim identity, review commit, history length
 and last event identity. Protected tasks also bind their canonical validation
 commands and prerequisite declarations; adding, changing or removing that
 contract changes the token. Claim acquisition identity detects release/reacquire
-ABA even if status and owner repeat. Passive heartbeat renewal, lease extension
-and prerequisite-readiness observations do not create a new boundary. Restoring an entire historical
+ABA even if status and owner repeat. Starting or ending an active review changes
+the token through the revision that transaction advances, not through the
+reviewer's identity. Passive heartbeat renewal, lease extension,
+prerequisite-readiness observations, and a reviewer taking, dropping or losing to
+stale-claim cleanup its `await-resubmission` hold do not create a new boundary. Restoring an entire historical
 state file administratively is outside this guarantee.
+
+For `release-claim --force` with a request pair and role `reviewer` or
+`both`, inspect `transition_id`, `reviewing_by` and `review_lease_expires`
+together using `get tasks <id> --field transition_id,reviewing_by,review_lease_expires --json`.
+For a passive wait, pass `--expected-wait <reviewing_by>@<review_lease_expires>`
+using the exact RFC3339 timestamp. Omit it for an active review or no wait.
+A changed wait returns `STATE_CHANGED/requery` before either role is released.
+Keep this flag unchanged on retries. Legacy releases without a request pair
+continue to operate on the live claims.
 
 Keep at most **four completed receipts per operation and sixteen per task**.
 The matching window is the intersection of both limits; quieter operations
@@ -220,7 +234,9 @@ until inspected recovery or an authorized boundary transition resolves it.
 Preparation fences its original ownership/attempt boundary, not all future
 authorized work. Existing release/takeover, attempt rollover, restart-limit
 blocking, cancellation/supersession and recovery transactions retire it when
-they actually end that boundary. Denied/no-op calls and passive heartbeat
+they actually end that boundary. A provider session's exit likewise ends the
+boundary of that agent generation's own unfinished `claim-task`, keeping the
+task's status and assignment, so its next session can claim again. Denied/no-op calls and passive heartbeat
 renewal do not retire it. Retirement advances revision, creates no completion
 receipt for the abandoned request, and makes no claim that prior effects were
 rolled back. A new claim follows existing recovery/setup semantics.

@@ -2,6 +2,25 @@
 
 Deliberate debt with payback triggers. See CORE.md Rule 3 (DoD) for policy.
 
+## Recorded release of a waiting reviewer cancels the doer's in-flight work
+
+**What:** A reviewer's `await-resubmission` hold is outside the task boundary
+(ADR-0054, 2026-12-19), but two ways of ending it append a history event, and
+history is part of the transition token: `releaseTaskClaim` when the reviewer's
+session exits still holding the wait (after a crash, or after a POLL it did not
+retry), and an operator's `release-claim --role reviewer`. A doer claim or
+submission in flight at that moment still fails once with `STATE_CHANGED`. A
+submission can be repeated in the same session; a re-claim waits for the doer's
+next session.
+
+**Why deferred:** the event is what `supersededIn` uses to stop an old await
+process from adopting a later hold by the same agent. Leaving it out of the token
+changes every stored token of a task that has one. Accepted by the human on
+2026-12-19 (issue 186).
+
+**Payback trigger:** a `STATE_CHANGED` on a doer claim or submission that
+coincides with a `claim_released` or `review_claim_released` by its reviewer.
+
 ## Cancellation can race an in-flight merge's ref update
 
 **What:** `wt-merge` persists its lifecycle preparation, then moves the

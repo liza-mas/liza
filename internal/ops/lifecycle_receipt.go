@@ -19,6 +19,8 @@ import (
 type LifecycleRequestOptions struct {
 	RequestID          string
 	ExpectedTransition string
+	// ExpectedWait binds a forced release to a passive reviewer reservation.
+	ExpectedWait string `json:",omitempty" yaml:",omitempty"`
 	// RetryContext bounds acquisition-only retry for explicitly fenced agent
 	// requests. It is execution context, never persisted or part of identity.
 	RetryContext context.Context `json:"-" yaml:"-"`

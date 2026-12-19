@@ -19,6 +19,7 @@ liza release-claim <task-id> [flags]
 Flags:
 --changed-by string identifier for audit trail (overrides LIZA_AGENT_ID env var, defaults to 'human')
 --expected-transition string current task transition_id captured before the request; requires --request-id
+--expected-wait string inspected reviewing_by@review_lease_expires for a request-fenced forced release of a waiting reviewer
 --force force release even if lease is still valid
 --full release both doer and reviewer claims (alias for --role both)
 -h, --help help for release-claim

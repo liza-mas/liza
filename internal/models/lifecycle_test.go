@@ -31,7 +31,9 @@ func TestTaskTransitionIDTracksOwnershipBoundaries(t *testing.T) {
 		{"prepare effects", func(task *Task) { task.Lifecycle = &TaskLifecycle{Preparation: &LifecyclePreparation{Boundary: token}} }, false},
 		{"recreated task", func(task *Task) { task.Created = now.Add(time.Second) }, true},
 		{"claim release", func(task *Task) { task.AssignedTo = nil }, true},
-		{"review claim", func(task *Task) { reviewer := "reviewer-1"; task.ReviewingBy = &reviewer }, true},
+		// Active reviews advance the revision themselves; a reviewer who only
+		// waits for the doer must not move the doer's boundary (issue 186).
+		{"reviewer hold alone", func(task *Task) { reviewer := "reviewer-1"; task.ReviewingBy = &reviewer }, false},
 		{"status", func(task *Task) { task.Status = TaskStatusReadyForReview }, true},
 		{"same event appended", func(task *Task) { task.History = append(task.History, task.History[0]) }, true},
 		{"same owner reacquired", func(task *Task) { AdvanceLifecycle(task) }, true},
@@ -45,6 +47,21 @@ func TestTaskTransitionIDTracksOwnershipBoundaries(t *testing.T) {
 				t.Fatalf("transition changed = %v, want %v", changed, tt.changes)
 			}
 		})
+	}
+}
+
+// Tokens persisted by an earlier binary must keep matching after an upgrade:
+// this digest was computed before the reviewer left the boundary.
+func TestTaskTransitionIDStaysStableWithoutReviewer(t *testing.T) {
+	t.Parallel()
+	owner, commit := "coder-1", "0123456789abcdef0123456789abcdef01234567"
+	now := time.Date(2026, 9, 12, 10, 0, 0, 0, time.UTC)
+	task := Task{ID: "task-1", Created: now, Status: TaskStatusReadyForReview, AssignedTo: &owner, Iteration: 2,
+		ReviewCyclesCurrent: 1, ReviewCommit: &commit, Lifecycle: &TaskLifecycle{Revision: 7},
+		History: []TaskHistoryEntry{{Time: now, Event: TaskEventSubmittedForReview, Agent: &owner, Commit: &commit}}}
+	const persisted = "0fada38549135dc4b4e00a13e996eaf4c5a639364d3b3e3043b9075ca2bceb2d"
+	if token := TaskTransitionID(&task); token != persisted {
+		t.Fatalf("transition = %s, want the persisted %s", token, persisted)
 	}
 }
 

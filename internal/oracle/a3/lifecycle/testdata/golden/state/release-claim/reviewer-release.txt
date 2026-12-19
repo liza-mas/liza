@@ -145,7 +145,7 @@ tasks:
         receipts:
             - operation: release-claim
               actor: human
-              expected_transition: <hex:742c8d7b.dc7777c4.585583ab.5fae430e.68ae49d7.d768d6fd.ac03ea94.1bf67265>
+              expected_transition: <hex:3303f4b2.ae133f91.87056a9d.9095d660.b9955029.632e18d1.6ea4ffcb.3e43771e>
               payload_digest: <hex:0222097e.0e111b89.1d5d6b12.c483b4a3.cd6a6ee8.148f9719.a4d7a968.a06ff289>
               sequence: 1
               transition_id: <id-1>

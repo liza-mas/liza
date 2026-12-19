@@ -152,3 +152,25 @@ changes apply to the next foreground slice/invocation. An interval longer than a
 slice need not tick before that slice ends. Cancellation, absolute deadlines,
 history-anchored budgets, foreground `POLL` caps and ownership fences remain
 independent. No state-read, archival or observation-API change is included.
+
+## Amendment (2026-12-19): a waiting reviewer is outside the task boundary
+
+The 2026-10-05 amendment kept the hold across POLL slices because each release and
+reacquisition cancelled the doer's overlapping work. The first acquisition after a
+rejection and the final release still did (issue 186): the doer's re-claim failed
+with STATE_CHANGED and the rejected task stranded.
+
+The hold is now invisible to the task's lifecycle revision and transition token,
+and a doer's validation preflight no longer compares the reviewer. Active reviews
+are unaffected, because each one starts and ends in a transaction that advances the
+revision. The accepted loss is that releasing and reacquiring a *waiting* hold is
+no longer visible in the token; `heldBy` and `supersededIn` fence it instead.
+
+Those lifecycle advances also happened to retire the preparation of a killed
+re-claim. A session's exit now does that deliberately for its own agent generation.
+
+Retrying the re-claim was rejected: it repeats the rebase, setup command and
+preflight, and does not help submissions. Keeping the hold from the verdict on was
+rejected: a reviewer exiting without waiting would then release it mid-claim.
+
+Releases that write history still move the boundary; see `TECH_DEBT.md`.

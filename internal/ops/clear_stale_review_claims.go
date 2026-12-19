@@ -122,7 +122,10 @@ func clearStaleReviewClaim(state *models.State, task *models.Task, stale *staleR
 	}
 	task.ReviewingBy = nil
 	task.ReviewLeaseExpires = nil
-	models.AdvanceLifecycle(task)
+	if stale.reverts {
+		// An orphaned wait leaves the doer's boundary alone (issue 186).
+		models.AdvanceLifecycle(task)
+	}
 
 	if a, ok := state.Agents[stale.reviewer]; ok {
 		if a.CurrentTask != nil && *a.CurrentTask == task.ID {

@@ -223,9 +223,6 @@ tasks:
       done_when: ""
       scope: ""
       rejection_reason: A5 defect
-      lifecycle:
-        revision: 2
-        completion_sequence: 0
       created: <TIME>
       history:
         - time: <TIME>

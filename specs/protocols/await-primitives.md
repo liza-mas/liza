@@ -127,9 +127,15 @@ and starts over. Each wait is bounded by one peer pass, not by the attempt.
 
 ## Ownership
 
-The reviewer retains ownership across POLL returns. Releasing and reacquiring it
-per slice advances the task lifecycle twice and can invalidate a doer's prepared
-resubmission whose validation overlaps the boundary. Before returning POLL, the
+The reviewer's hold keeps other reviewers away and is not part of the doer's work
+boundary. Taking it, dropping it, or clearing it once stale leaves the task
+lifecycle and transition token unchanged, so a re-claim or submission in flight
+completes. Releases that record history (`claim_released` when the reviewer's
+session exits still holding the wait, `review_claim_released` by an operator) do
+change the token.
+
+The reviewer retains ownership across POLL returns, so no other reviewer can take
+the task between slices. Before returning POLL, the
 operation verifies the reservation and registration generation under the state
 lock. A same-reviewer retry refreshes the lease without advancing lifecycle or
 discarding preparation; expired, inconsistent or superseded holds cannot be adopted.

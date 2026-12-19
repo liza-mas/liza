@@ -91,7 +91,7 @@ func (p *ValidationPreflight) CheckCurrent(state *models.State) error {
 	if task == nil || models.ValidationPrerequisiteDigest(task.Validation, task.ValidationPrerequisites) != p.record.Digest || optionalValue(task.ReviewCommit) != p.reviewCommit || state.Config.IntegrationBranch != p.integrationBranch || state.Config.AgentTools[p.toolName].ValidationExecution != p.policy || ValidationConfigDigest(state.Config) != p.configDigest {
 		return validationError(validationCodeContextChanged)
 	}
-	if task.Status != p.taskStatus || task.HandoffPending != p.handoffPending || optionalValue(task.AssignedTo) != p.assignedTo || optionalValue(task.ReviewingBy) != p.reviewingBy || optionalValue(task.BaseCommit) != p.baseCommit || optionalValue(task.Worktree) != p.taskWorktree {
+	if task.Status != p.taskStatus || task.HandoffPending != p.handoffPending || optionalValue(task.AssignedTo) != p.assignedTo || p.reviewerChanged(state, task) || optionalValue(task.BaseCommit) != p.baseCommit || optionalValue(task.Worktree) != p.taskWorktree {
 		return validationError(validationCodeOwnershipChanged)
 	}
 	if task.Worktree != nil && filepath.Clean(filepath.Join(p.projectRoot, *task.Worktree)) != p.worktree {
@@ -107,6 +107,16 @@ func (p *ValidationPreflight) CheckCurrent(state *models.State) error {
 		return validationError(validationCodeIntegrationChanged)
 	}
 	return nil
+}
+
+// reviewerChanged reports whether the observed reviewer differs, for a caller
+// whose work depends on it. A doer's does not: a reviewer may start or stop
+// waiting for the resubmission while the doer is being checked (issue 186).
+func (p *ValidationPreflight) reviewerChanged(state *models.State, task *models.Task) bool {
+	if doer, err := p.resolver.DoerRole(task.RolePair); err == nil && state.Agents[p.agentID].Role == doer {
+		return false
+	}
+	return optionalValue(task.ReviewingBy) != p.reviewingBy
 }
 
 func optionalValue(value *string) string {

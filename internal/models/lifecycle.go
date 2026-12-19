@@ -210,6 +210,9 @@ func IsLifecycleOperation(value string) bool {
 // TaskTransitionID changes for real ownership/history boundaries, including
 // legacy writes and declared validation-contract changes, but not for lease
 // renewal, heartbeat, registration, or passive readiness observations alone.
+// ReviewingBy is not an input: starting or ending an active review advances the
+// revision in its own transaction, while a reviewer waiting for a resubmission
+// must not move the boundary its doer is working against (issue 186).
 func TaskTransitionID(task *Task) string {
 	if task == nil {
 		return ""
@@ -239,12 +242,14 @@ func TaskTransitionID(task *Task) string {
 		Revision                                       uint64
 		Status                                         TaskStatus
 		Attempt, Iteration, ReviewCycles, HistoryCount int
-		Assignee, Reviewer, ReviewCommit               *string
+		Assignee                                       *string
+		Reviewer                                       *string // Always null; keeps tokens stored by earlier binaries valid.
+		ReviewCommit                                   *string
 		Last                                           eventIdentity
 		ValidationContract                             string `json:",omitempty"`
 	}{task.ID, task.Created.UTC(), revision, task.Status, task.EffectiveAttempt(),
 		task.Iteration, task.ReviewCyclesCurrent, len(task.History), task.AssignedTo,
-		task.ReviewingBy, task.ReviewCommit, last, validationContract}
+		nil, task.ReviewCommit, last, validationContract}
 	data, _ := json.Marshal(boundary) // Fixed scalars only; no unmarshalable payloads.
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])

@@ -58,6 +58,9 @@ func ReleaseClaimWithRequest(projectRoot, taskID, role string, force bool, reaso
 	if err := ValidateLifecycleRequestOptions(opts); err != nil {
 		return nil, &PreconditionError{Reason: err.Error()}
 	}
+	if opts.ExpectedWait != "" && (!force || role == string(roles.ClaimDoer) || opts.RequestID == "") {
+		return nil, &PreconditionError{Reason: "--expected-wait requires a forced reviewer or both release with a request pair"}
+	}
 	err = withOwnershipTaskLock(projectRoot, taskID, releaseClaimOperation, func() error {
 		var inner error
 		result, inner = releaseClaimLocked(projectRoot, taskID, role, force, reason, agentID, authority, invocation)
@@ -152,7 +155,8 @@ func releaseClaimTransaction(state *models.State, bb *db.Blackboard, run release
 		Role   string
 		Force  bool
 		Reason string
-	}{run.role, run.force, run.reason})
+		Wait   string `json:",omitempty"`
+	}{run.role, run.force, run.reason, invocation.opts.ExpectedWait})
 	if err != nil {
 		return err
 	}
@@ -196,6 +200,19 @@ func releaseClaimRoles(state *models.State, task *models.Task, run releaseClaimR
 		effectiveReviewerRelease, err := resolveReviewerClaimReleaseStatus(task, run.resolver)
 		if err != nil {
 			return false, err
+		}
+		// Passive reservations do not move the doer's transition token. Check
+		// their identity after receipt replay and before releasing either role.
+		opts := run.invocation.opts
+		if run.force && opts.RequestID != "" {
+			wait := ""
+			if task.Status != effectiveReviewerRelease.activeStatus && task.ReviewingBy != nil && task.ReviewLeaseExpires != nil {
+				wait = *task.ReviewingBy + "@" + task.ReviewLeaseExpires.Format(time.RFC3339Nano)
+			}
+			if wait != opts.ExpectedWait {
+				return false, lifecycleRequestError(task, run.invocation.request, models.LifecycleStateChanged, LifecycleSafeActionRequery, LifecycleEffectsNone,
+					"review wait changed; inspect reviewing_by and review_lease_expires before choosing --expected-wait")
+			}
 		}
 		releasedReviewer, err := releaseOneClaim(state, task, effectiveReviewerRelease, run.transitions, run.force, run.agentID, run.reason, run.now)
 		if err != nil {

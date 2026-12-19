@@ -145,7 +145,7 @@ tasks:
         receipts:
             - operation: recover-agent
               actor: code-reviewer-1
-              expected_transition: <hex:742c8d7b.dc7777c4.585583ab.5fae430e.68ae49d7.d768d6fd.ac03ea94.1bf67265>
+              expected_transition: <hex:3303f4b2.ae133f91.87056a9d.9095d660.b9955029.632e18d1.6ea4ffcb.3e43771e>
               payload_digest: <hex:28b2cb32.1e4f14d0.f666fc0a.3894e8d2.cf748cf5.6e0c2641.b13222e2.9af65e71>
               sequence: 1
               transition_id: <id-1>

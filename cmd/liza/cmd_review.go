@@ -373,6 +373,7 @@ Agent ID for audit trail:
 		force, _ := cmd.Flags().GetBool("force")
 		reason, _ := cmd.Flags().GetString("reason")
 		full, _ := cmd.Flags().GetBool("full")
+		requestOpts.ExpectedWait, _ = cmd.Flags().GetString("expected-wait")
 
 		if full { // --full is an alias for --role both
 			role = string(roles.ClaimBoth)
@@ -692,6 +693,7 @@ func init() {
 	releaseClaimCmd.Flags().Bool("full", false, "release both doer and reviewer claims (alias for --role both)")
 	registerCompletion(releaseClaimCmd, "role", completeValues(string(roles.ClaimDoer), string(roles.ClaimReviewer), string(roles.ClaimBoth)))
 	releaseClaimCmd.Flags().Bool("force", false, "force release even if lease is still valid")
+	releaseClaimCmd.Flags().String("expected-wait", "", "inspected reviewing_by@review_lease_expires for a request-fenced forced release of a waiting reviewer")
 	releaseClaimCmd.Flags().String("reason", "manual release", "reason for releasing the claim")
 
 	// JSON output flags

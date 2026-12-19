@@ -3,7 +3,6 @@ package ops
 import (
 	stderrors "errors"
 	"fmt"
-	"reflect"
 	"time"
 
 	"github.com/liza-mas/liza/internal/db"
@@ -16,7 +15,9 @@ import (
 const reviewOwnershipLeaseMargin = 5 * time.Minute
 
 // acquireReviewOwnership atomically sets ReviewingBy and ReviewLeaseExpires on
-// the task, and sets the agent's status to WAITING with CurrentTask.
+// the task, and sets the agent's status to WAITING with CurrentTask. The hold
+// keeps other reviewers away; it never advances the task's lifecycle, because
+// the doer's claim or submission may be in flight against it (issue 186).
 func acquireReviewOwnership(bb *db.Blackboard, agentID, taskID string, authority *models.AgentAuthority, timeout time.Duration) error {
 	_, err := acquireReviewOwnershipSnapshot(bb, agentID, taskID, authority, timeout)
 	return err
@@ -25,7 +26,6 @@ func acquireReviewOwnership(bb *db.Blackboard, agentID, taskID string, authority
 type reviewOwnershipSnapshot struct {
 	task        models.Task
 	agent       models.Agent
-	lifecycle   *models.TaskLifecycle
 	reservation *reviewReservation
 }
 
@@ -133,16 +133,6 @@ func acquireReviewOwnershipSnapshotChecked(bb *db.Blackboard, agentID, taskID st
 			return errReviewReservationLost
 		}
 		snapshot = reviewOwnershipSnapshot{task: *task, agent: agent, reservation: &reviewReservation{historyLen: len(task.History)}}
-		if task.Lifecycle != nil {
-			snapshot.task.Lifecycle = cloneTaskLifecycle(task.Lifecycle)
-		}
-		if task.ReviewingBy == nil {
-			models.AdvanceLifecycle(task)
-		}
-		snapshot.lifecycle = cloneTaskLifecycle(task.Lifecycle)
-		if task.Lifecycle == nil {
-			snapshot.lifecycle = nil
-		}
 		task.ReviewingBy = &agentID
 		task.ReviewLeaseExpires = &leaseExpiry
 		agent.Status = models.AgentStatusWaiting
@@ -176,7 +166,6 @@ func releaseReviewOwnership(bb *db.Blackboard, agentID, taskID string, authority
 			s.Agents[agentID] = agent
 		}
 		if task != nil && task.ReviewingBy != nil && *task.ReviewingBy == agentID {
-			models.AdvanceLifecycle(task)
 			task.ReviewingBy = nil
 			task.ReviewLeaseExpires = nil
 		}
@@ -210,17 +199,6 @@ func (o *reviewOwnershipSnapshot) restoreIn(s *models.State, agentID, taskID str
 	currentTask := s.FindTask(taskID)
 	if currentTask == nil || !o.reservation.heldBy(s, currentTask, agentID) {
 		return
-	}
-	// Undo only our temporary revision. A changed status keeps both the
-	// pre-wait and waiting tokens stale; never revive an old preparation
-	// or overwrite a completion written during the wait. Otherwise
-	// retain receipts and retire pending work at the ownership boundary.
-	if currentTask.Status != o.task.Status &&
-		(o.task.Lifecycle == nil || o.task.Lifecycle.Preparation == nil) &&
-		reflect.DeepEqual(currentTask.Lifecycle, o.lifecycle) {
-		currentTask.Lifecycle = o.task.Lifecycle
-	} else {
-		models.AdvanceLifecycle(currentTask)
 	}
 	currentTask.ReviewingBy = o.task.ReviewingBy
 	currentTask.ReviewLeaseExpires = o.task.ReviewLeaseExpires

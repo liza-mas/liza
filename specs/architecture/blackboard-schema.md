@@ -789,7 +789,8 @@ Old state/history without this metadata remains valid.
 Task inspection and lifecycle results expose a current `transition_id`,
 separate from a receipt's original completion identity. The token detects
 ownership/history changes, including release/reacquire ABA, without changing
-on passive lease renewal. See [Lifecycle Results](../protocols/lifecycle-results.md)
+on passive lease renewal or when a reviewer takes or drops its
+`await-resubmission` hold. See [Lifecycle Results](../protocols/lifecycle-results.md)
 for request-pair identity, replay and preparation semantics.
 
 Sprint outcome counters live outside task state and domain history. Their

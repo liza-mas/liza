@@ -180,7 +180,7 @@ func LifecycleReplayOutcome(task *models.Task, receipt *models.LifecycleReceipt,
 	action := LifecycleSafeActionStop
 	if task != nil && models.TaskTransitionID(task) == receipt.TransitionID &&
 		((task.AssignedTo != nil && *task.AssignedTo == actor) ||
-			(task.ReviewingBy != nil && *task.ReviewingBy == actor)) {
+			(receipt.Operation == claimReviewerTaskOperation && task.ReviewingBy != nil && *task.ReviewingBy == actor)) {
 		action = LifecycleSafeActionContinue
 	}
 	o := NewLifecycleOutcome(receipt.Operation, task, models.LifecycleAlreadyCompleted, action, LifecycleEffectsCommitted)
