@@ -82,21 +82,8 @@ func ResumeOwnedTask(input ResumeOwnedTaskInput) (*ResumeOwnedTaskResult, error)
 			continue
 		}
 
-		if task.Worktree == nil || *task.Worktree == "" {
-			reason := fmt.Sprintf("owned task resume failed: task %s has no worktree in state", task.ID)
-			blocked, err := blockOwnedResumeCandidate(bb, task.ID, input.AgentID, input.Authority, resolver, pipelineTransitions, reason)
-			if err != nil {
-				return nil, err
-			}
-			if blocked {
-				return &ResumeOwnedTaskResult{Blocked: true, BlockedTaskID: task.ID, BlockReason: reason}, nil
-			}
-			continue
-		}
-
-		if err := validateOwnedResumeWorktreeHealth(gitWrapper, task.ID); err != nil {
-			reason := fmt.Sprintf("owned task resume failed: worktree not healthy: %v", err)
-			blocked, blockErr := blockOwnedResumeCandidate(bb, task.ID, input.AgentID, input.Authority, resolver, pipelineTransitions, reason)
+		if reason := resumeWorktreeFailure(gitWrapper, task); reason != "" {
+			blocked, blockErr := blockResumeCandidate(bb, task, input.AgentID, input.Authority, resolver, pipelineTransitions, reason)
 			if blockErr != nil {
 				return nil, blockErr
 			}
@@ -183,9 +170,32 @@ func resumeOwnedCandidate(bb *db.Blackboard, taskID, agentID string, authority *
 	}, nil
 }
 
-func blockOwnedResumeCandidate(
+func resumeWorktreeFailure(g *git.Git, task *models.Task) string {
+	prefix := "owned task resume failed"
+	if task.HandoffPending {
+		prefix = "handoff resume failed"
+	}
+	if optionalValue(task.Worktree) == "" {
+		return fmt.Sprintf("%s: task %s has no worktree in state", prefix, task.ID)
+	}
+	if err := validateOwnedResumeWorktreeHealth(g, task.ID); err != nil {
+		return fmt.Sprintf("%s: worktree not healthy: %v", prefix, err)
+	}
+	return ""
+}
+
+// Handoff and worktree metadata can change without advancing the lifecycle.
+func sameResumeCandidate(task, observed *models.Task) bool {
+	return task.HandoffPending == observed.HandoffPending &&
+		optionalValue(task.Worktree) == optionalValue(observed.Worktree) &&
+		optionalValue(task.BaseCommit) == optionalValue(observed.BaseCommit) &&
+		models.TaskTransitionID(task) == models.TaskTransitionID(observed)
+}
+
+func blockResumeCandidate(
 	bb *db.Blackboard,
-	taskID, agentID string,
+	observed *models.Task,
+	agentID string,
 	authority *models.AgentAuthority,
 	pr models.PipelineResolver,
 	pipelineTransitions map[models.TaskStatus][]models.TaskStatus,
@@ -194,13 +204,18 @@ func blockOwnedResumeCandidate(
 	now := time.Now().UTC()
 	blocked := false
 	questions := []string{"Repair or recreate the task worktree, then unblock the task."}
+	taskID := observed.ID
 
 	err := lifecycleMutation(bb, authority)(func(state *models.State) error {
+		blocked = false
+		if err := RequireWorkAdmitted(state, "resume task"); err != nil {
+			return err
+		}
 		task := state.FindTask(taskID)
 		if task == nil {
 			return &lizaerrors.NotFoundError{Entity: notFoundEntityTask, ID: taskID}
 		}
-		if !models.IsResumableOwnedTask(state, task, agentID, pr) {
+		if !sameResumeCandidate(task, observed) || (!task.HandoffPending && !models.IsResumableOwnedTask(state, task, agentID, pr)) {
 			return nil
 		}
 		if err := task.TransitionWith(models.TaskStatusBlocked, pipelineTransitions); err != nil {
@@ -209,6 +224,7 @@ func blockOwnedResumeCandidate(
 
 		task.BlockedReason = &reason
 		task.BlockedQuestions = questions
+		task.HandoffPending = false
 		models.AdvanceLifecycle(task)
 		task.AssignedTo = nil
 		task.LeaseExpires = nil

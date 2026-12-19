@@ -69,6 +69,10 @@ func resumeDoerTask(projectRoot, agentID, role string, authority *models.AgentAu
 		return resumedDoerTaskSetup(projectRoot, agentID, role, handoffResult.TaskID, handoffResult.Worktree, authority)
 	}
 
+	if handoffResult.Blocked {
+		logger.Warn("Blocked handoff during resume", "task_id", handoffResult.BlockedTaskID, "agent_id", agentID, "reason", handoffResult.BlockReason)
+	}
+
 	ownedResult, err := ops.ResumeOwnedTask(ops.ResumeOwnedTaskInput{
 		ProjectRoot: projectRoot,
 		AgentID:     agentID,

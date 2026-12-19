@@ -7,8 +7,10 @@ import (
 
 	"github.com/liza-mas/liza/internal/db"
 	lizaerrors "github.com/liza-mas/liza/internal/errors"
+	"github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
+	"github.com/liza-mas/liza/internal/pipeline"
 	"github.com/liza-mas/liza/internal/roles"
 )
 
@@ -20,12 +22,8 @@ type ResumeHandoffInput struct {
 	Session     *ValidationSession
 }
 
-// ResumeHandoffResult contains the outcome of a successful handoff resumption.
-type ResumeHandoffResult struct {
-	TaskID   string
-	Worktree string
-	Found    bool
-}
+// ResumeHandoffResult reports the same resume and repair outcomes as owned work.
+type ResumeHandoffResult = ResumeOwnedTaskResult
 
 // ResumeHandoff looks for a handoff task assigned to agentID and resumes it.
 // Returns Found=false when no resumable handoff exists.
@@ -59,12 +57,11 @@ func ResumeHandoff(input ResumeHandoffInput) (*ResumeHandoffResult, error) {
 		return nil, fmt.Errorf("failed to read state: %w", err)
 	}
 
-	return resumeHandoffWithState(bb, state, input.AgentID, input.Authority, executingStatuses, input)
+	return resumeHandoffWithState(bb, state, input, executingStatuses, resolver)
 }
 
-// resumeHandoffWithState performs the handoff resumption with an already-read state.
-// This allows for efficient checking without re-reading state.
-func resumeHandoffWithState(bb *db.Blackboard, state *models.State, agentID string, authority *models.AgentAuthority, executingStatuses []models.TaskStatus, inputs ...ResumeHandoffInput) (*ResumeHandoffResult, error) {
+func resumeHandoffWithState(bb *db.Blackboard, state *models.State, input ResumeHandoffInput, executingStatuses []models.TaskStatus, resolver *pipeline.Resolver) (*ResumeHandoffResult, error) {
+	agentID, authority := input.AgentID, input.Authority
 	now := time.Now().UTC()
 
 	for i := range state.Tasks {
@@ -72,30 +69,31 @@ func resumeHandoffWithState(bb *db.Blackboard, state *models.State, agentID stri
 		if !isResumableHandoff(task, agentID, executingStatuses) {
 			continue
 		}
-		if task.Worktree == nil {
-			return nil, &PreconditionError{Reason: fmt.Sprintf("handoff task %s missing worktree", task.ID)}
+		if reason := resumeWorktreeFailure(git.New(input.ProjectRoot), task); reason != "" {
+			blocked, err := blockResumeCandidate(bb, task, agentID, authority, resolver, BuildPipelineTransitions(resolver), reason)
+			if err != nil {
+				return nil, err
+			}
+			if blocked {
+				return &ResumeHandoffResult{Blocked: true, BlockedTaskID: task.ID, BlockReason: reason}, nil
+			}
+			continue
 		}
 
 		id := task.ID
 		wt := *task.Worktree
-		var preflight *ValidationPreflight
-		if len(inputs) > 0 {
-			var err error
-			preflight, err = prepareResumedValidation(inputs[0].ProjectRoot, id, agentID, wt, inputs[0].Session, authority)
-			if err != nil {
-				if errors.Is(err, ErrSystemHalted) {
-					return nil, err
-				}
-				if releaseErr := ReleaseValidationOwnership(inputs[0].ProjectRoot, id, agentID, authority); releaseErr != nil {
-					return nil, releaseErr
-				}
+		preflight, err := prepareResumedValidation(input.ProjectRoot, id, agentID, wt, input.Session, authority)
+		if err != nil {
+			if errors.Is(err, ErrSystemHalted) {
 				return nil, err
 			}
-		} else if len(task.ValidationPrerequisites) > 0 {
-			return nil, validationError("current_session_required")
+			if releaseErr := ReleaseValidationOwnership(input.ProjectRoot, id, agentID, authority); releaseErr != nil {
+				return nil, releaseErr
+			}
+			return nil, err
 		}
 
-		err := lifecycleMutation(bb, authority)(func(s *models.State) error {
+		err = lifecycleMutation(bb, authority)(func(s *models.State) error {
 			if err := preflight.CheckCurrent(s); err != nil {
 				return err
 			}
@@ -106,11 +104,8 @@ func resumeHandoffWithState(bb *db.Blackboard, state *models.State, agentID stri
 			if len(t.ValidationPrerequisites) > 0 && preflight == nil {
 				return validationError(validationContextChanged)
 			}
-			if !isExecutingStatus(t.Status, executingStatuses) {
-				return &PreconditionError{Reason: fmt.Sprintf("task %s is no longer in an executing state (current: %s)", id, t.Status)}
-			}
-			if t.AssignedTo == nil || *t.AssignedTo != agentID {
-				return &PreconditionError{Reason: fmt.Sprintf("task %s is no longer assigned to %s", id, agentID)}
+			if !sameResumeCandidate(t, task) {
+				return &PreconditionError{Reason: fmt.Sprintf("task %s handoff changed during resume", id)}
 			}
 
 			renewLease(s, t)

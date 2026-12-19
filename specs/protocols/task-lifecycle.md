@@ -771,7 +771,10 @@ handoff:
 5. Exit with code 42
 6. Supervisor restarts agent process (fresh context)
 7. On startup, agent checks task's `handoff_pending` flag:
-   - If `true` AND agent ID matches handoff → clear flag, read handoff, resume
+   - If `true` AND agent ID matches handoff → verify the preserved worktree, clear the flag, read the handoff and resume.
+     Missing metadata or an unhealthy worktree immediately blocks the task for repair.
+     The supervisor clears the pending flag and releases ownership only if the
+     observed handoff still matches. It can then claim other work.
    - If `true` AND agent ID differs → this is the replacement agent, read handoff, claim task
    - If `false` → normal startup (context exhaustion was for different reason)
 

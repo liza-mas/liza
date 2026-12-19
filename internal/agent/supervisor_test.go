@@ -1891,7 +1891,9 @@ func TestRunAgent_ExtractedOps_Integration(t *testing.T) {
 
 func TestResumeHandoff_ExtractedOp_Integration(t *testing.T) {
 	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
 	statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.CreateTestWorktree(t, tmpDir, "task-1")
 	testhelpers.SetupPipelineConfig(t, tmpDir)
 	now := time.Now().UTC()
 
@@ -1903,7 +1905,6 @@ func TestResumeHandoff_ExtractedOp_Integration(t *testing.T) {
 	task.HandoffPending = true
 	agentID := "coder-1"
 	task.AssignedTo = &agentID
-	task.Worktree = &tmpDir
 	state.Tasks = []models.Task{task}
 	state.Agents[agentID] = models.Agent{
 		Role:   "coder",
@@ -2009,7 +2010,9 @@ func TestExtractedOps_BehavioralParity(t *testing.T) {
 
 	t.Run("ResumeHandoff uses correct worktree", func(t *testing.T) {
 		tmpDir := t.TempDir()
+		testhelpers.SetupTestGitRepo(t, tmpDir)
 		statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
+		testhelpers.CreateTestWorktree(t, tmpDir, "task-1")
 		testhelpers.SetupPipelineConfig(t, tmpDir)
 		now := time.Now().UTC()
 
@@ -2020,7 +2023,7 @@ func TestExtractedOps_BehavioralParity(t *testing.T) {
 		task.HandoffPending = true
 		agentID := "coder-1"
 		task.AssignedTo = &agentID
-		expectedWorktree := "/worktrees/task-1"
+		expectedWorktree := ".worktrees/task-1"
 		task.Worktree = &expectedWorktree
 		state.Tasks = []models.Task{task}
 		state.Agents[agentID] = models.Agent{
@@ -2072,7 +2075,9 @@ func BenchmarkClaimReviewerTask(b *testing.B) {
 
 func BenchmarkResumeHandoff(b *testing.B) {
 	tmpDir := b.TempDir()
+	testhelpers.SetupTestGitRepo(&testing.T{}, tmpDir)
 	statePath, _ := testhelpers.SetupLizaDir(&testing.T{}, tmpDir)
+	testhelpers.CreateTestWorktree(&testing.T{}, tmpDir, "task-1")
 	testhelpers.SetupPipelineConfig(&testing.T{}, tmpDir)
 	now := time.Now().UTC()
 

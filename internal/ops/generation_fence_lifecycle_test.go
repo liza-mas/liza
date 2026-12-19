@@ -32,7 +32,9 @@ func TestResumeGenerationFence(t *testing.T) {
 			agentID = "coder-1"
 		)
 		projectRoot := t.TempDir()
+		testhelpers.SetupTestGitRepo(t, projectRoot)
 		statePath, _ := testhelpers.SetupLizaDir(t, projectRoot)
+		testhelpers.CreateTestWorktree(t, projectRoot, taskID)
 		testhelpers.SetupPipelineConfig(t, projectRoot)
 		resolver, _, err := loadResolver(projectRoot)
 		if err != nil {

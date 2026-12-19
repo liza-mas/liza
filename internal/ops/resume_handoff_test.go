@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +71,9 @@ func TestResumeHandoff_Success(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
 	stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.CreateTestWorktree(t, tmpDir, "task-1")
 
 	agentID := "coder-1"
 	taskID := "task-1"
@@ -147,32 +151,74 @@ func TestResumeHandoff_Success(t *testing.T) {
 
 func TestResumeHandoff_MissingWorktree(t *testing.T) {
 	t.Parallel()
-
-	tmpDir := t.TempDir()
-	stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
-
-	agentID := "coder-1"
-	state := testhelpers.CreateValidState()
-	// IMPLEMENTING task without Worktree field
-	state.Tasks = []models.Task{
-		{
-			ID:             "task-1",
-			Status:         models.TaskStatusImplementing,
-			AssignedTo:     &agentID,
-			HandoffPending: true,
-		},
+	for _, tc := range []struct {
+		name, reason string
+	}{
+		{"nil", "no worktree in state"}, {"empty", "no worktree in state"},
+		{"missing", "directory missing"}, {"orphan", ".git link file missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			file, _ := testhelpers.SetupLizaDir(t, root)
+			state := testhelpers.CreateValidState()
+			now := time.Now().UTC()
+			task := testhelpers.BuildTaskByStatus("task-1", models.TaskStatusImplementing, now)
+			task.HandoffPending = true
+			switch tc.name {
+			case "nil":
+				task.Worktree = nil
+			case "empty":
+				task.Worktree = testhelpers.StringPtr("")
+			case "orphan":
+				if err := os.MkdirAll(filepath.Join(root, *task.Worktree), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			state.Tasks = []models.Task{task}
+			agent := resumableOwnedAgent(models.RoleCoder, models.AgentStatusHandoff, &task.ID, now)
+			agent.Generation = lifecycleGenerationA
+			state.Agents["coder-1"] = agent
+			bb := testhelpers.WriteInitialState(t, file, state)
+			auth := models.AgentAuthority{ID: "coder-1", Generation: agent.Generation}
+			input := ResumeHandoffInput{ProjectRoot: root, AgentID: auth.ID, Authority: &auth}
+			got, err := ResumeHandoff(input)
+			if err != nil || got.Found || !got.Blocked || got.BlockedTaskID != task.ID {
+				t.Fatalf("resume = %+v, %v", got, err)
+			}
+			assertTaskBlockedForOwnedResume(t, file, task.ID, tc.reason)
+			again, err := ResumeHandoff(input)
+			if err != nil || again.Found || again.Blocked {
+				t.Fatalf("second resume = %+v, %v", again, err)
+			}
+			after, err := bb.Read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			blocked := after.FindTask(task.ID)
+			if blocked.HandoffPending || len(blocked.History) != 1 || after.Agents[auth.ID].CurrentTask != nil || CountActionableBlockedTasks(after, nil) != 1 {
+				t.Fatal("broken handoff should release its owner and wake the orchestrator once")
+			}
+		})
 	}
-	testhelpers.WriteInitialState(t, stateFile, state)
+}
 
-	_, err := ResumeHandoff(ResumeHandoffInput{
-		ProjectRoot: tmpDir,
-		AgentID:     agentID,
+func TestResumeHandoff_RepairDuringCheck(t *testing.T) {
+	f := newAssignmentPreflightFixture(t, models.TaskStatusImplementing)
+	modifyBoundaryTask(t, f, func(task *models.Task) {
+		task.Worktree = nil
+		task.HandoffPending = true
 	})
-	if err == nil {
-		t.Fatal("Expected error for missing worktree, got nil")
+	bb := db.For(f.bb.GetStatePath())
+	t.Cleanup(setLifecycleMutationTestHook(bb, func() {
+		modifyBoundaryTask(t, f, func(task *models.Task) { task.Worktree = testhelpers.StringPtr(".worktrees/task-1") })
+	}))
+	result, err := ResumeHandoff(ResumeHandoffInput{ProjectRoot: f.root, AgentID: f.authority.ID, Authority: &f.authority})
+	if err != nil || result.Found || result.Blocked {
+		t.Fatalf("stale resume = %+v, %v", result, err)
 	}
-	if !strings.Contains(err.Error(), "missing worktree") {
-		t.Errorf("Error = %q, want to contain 'missing worktree'", err.Error())
+	task := f.state(t).FindTask(boundaryTask)
+	if !task.HandoffPending || task.Status != models.TaskStatusImplementing || task.Worktree == nil {
+		t.Fatal("concurrent repair lost")
 	}
 }
 
@@ -248,7 +294,9 @@ func TestResumeHandoff_StaleCandidateSkipped(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
 	stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.CreateTestWorktree(t, tmpDir, "task-2")
 
 	agentID := "coder-1"
 	worktree1 := ".worktrees/task-1"
@@ -303,7 +351,9 @@ func TestResumeHandoff_AlwaysRefreshesLease(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
 	stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.CreateTestWorktree(t, tmpDir, "task-1")
 
 	agentID := "coder-1"
 	worktree := ".worktrees/task-1"

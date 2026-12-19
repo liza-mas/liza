@@ -55,9 +55,33 @@ func TestClaimDoerTask_ResumesOwnedTaskBeforeFreshClaim(t *testing.T) {
 	}
 }
 
+func TestClaimDoerTask_BlocksMissingHandoffAndClaimsFreshWork(t *testing.T) {
+	root := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, root)
+	file, _ := testhelpers.SetupLizaDir(t, root)
+	now := time.Now().UTC()
+	broken := testhelpers.BuildTaskByStatus("broken", models.TaskStatusImplementing, now)
+	broken.HandoffPending = true
+	state := testhelpers.CreateValidState()
+	state.Tasks = []models.Task{broken, testhelpers.BuildTaskByStatus("fresh", models.TaskStatusReady, now)}
+	agent := testhelpers.RegisteredTestAgent(models.RoleCoder)
+	agent.Status, agent.CurrentTask = models.AgentStatusHandoff, &broken.ID
+	state.Agents["coder-1"] = agent
+	bb := testhelpers.WriteInitialState(t, file, state)
+	id, _, err := claimDoerTask(root, "coder-1", models.RoleCoder, bb)
+	if err != nil || id != "fresh" {
+		t.Fatalf("claim = %q, %v, want fresh", id, err)
+	}
+	if task, err := bb.GetTask(broken.ID); err != nil || task.Status != models.TaskStatusBlocked || task.HandoffPending {
+		t.Fatalf("broken handoff was not escalated: %v", err)
+	}
+}
+
 func TestClaimDoerTask_ResumesHandoffBeforeOwnedTask(t *testing.T) {
 	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
 	statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.CreateTestWorktree(t, tmpDir, "task-handoff")
 
 	now := time.Now().UTC()
 	agentID := "coder-1"
@@ -89,7 +113,9 @@ func TestClaimDoerTask_ResumesHandoffBeforeOwnedTask(t *testing.T) {
 
 func TestClaimDoerTask_ResumesEpicPlannerHandoff(t *testing.T) {
 	tmpDir := t.TempDir()
+	testhelpers.SetupTestGitRepo(t, tmpDir)
 	statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
+	testhelpers.CreateTestWorktree(t, tmpDir, "epic-1")
 
 	now := time.Now().UTC()
 	agentID := "epic-planner-1"
