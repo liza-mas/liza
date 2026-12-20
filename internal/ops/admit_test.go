@@ -15,6 +15,7 @@ import (
 	"github.com/liza-mas/liza/internal/filelock"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
+	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
 var (
@@ -93,7 +94,7 @@ func TestAdmitHoldsEveryMatchingClassWhileTheCommandRuns(t *testing.T) {
 
 	// GIVEN a command whose text matches both classes
 	done := runAdmittedAsync(root, AdmitInput{
-		Argv:    admitShell(`echo > "$1"; while [ ! -e "$2" ]; do sleep 0.01; done; exit 3`, "heavy-suite", started, proceed),
+		Argv:    admitShell(`echo > "$1"; `+testhelpers.ShellPoll(`[ -e "$2" ]`)+`; exit 3`, "heavy-suite", started, proceed),
 		MaxWait: time.Second,
 	})
 
@@ -261,7 +262,7 @@ func TestAdmitLeavesTheSlotWithASurvivor(t *testing.T) {
 	// and runs until the test lets it go, and a reap that cannot confirm the
 	// group is gone
 	code, err := RunAdmitted(root, AdmitInput{
-		Argv:    admitShell(`while [ ! -e "$2" ]; do sleep 0.01; done & echo $! > "$1"`, "heavy", pidFile, proceed),
+		Argv:    admitShell(testhelpers.ShellPoll(`[ -e "$2" ]`)+` & echo $! > "$1"`, "heavy", pidFile, proceed),
 		MaxWait: time.Second,
 	})
 

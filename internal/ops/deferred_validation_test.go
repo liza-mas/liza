@@ -205,7 +205,7 @@ func (f *dvFixture) holdGate() *admissionSlots {
 // process until it gets the slot.
 func (f *dvFixture) dvAwaitGateQueue() string {
 	queue := filepath.Join(paths.New(f.root).AdmissionSlotsDir(), dvGateLimit.Class, "queue")
-	return fmt.Sprintf("until ls %q/*.lock >/dev/null 2>&1; do sleep 0.02; done; ", queue)
+	return testhelpers.ShellPoll(fmt.Sprintf("ls %q/*.lock >/dev/null 2>&1", queue)) + "; "
 }
 
 // A batch runs its commands concurrently, each in its own lane, so the
@@ -289,7 +289,9 @@ func TestDeferredValidationObservedHaltEndsTheBatch(t *testing.T) {
 	// Lane 0 runs ungated until it saw both gated lanes queued, signals it,
 	// and fails once the queue emptied again. The test halts only after the
 	// signal, so lane 0 cannot miss the queued window.
-	running := dvCommand(fmt.Sprintf(`until [ "$(ls %q/*.lock 2>/dev/null | wc -l)" -ge 2 ]; do sleep 0.02; done; touch %q; while ls %q/*.lock >/dev/null 2>&1; do sleep 0.02; done; exit 1`, queue, queued, queue), 60)
+	running := dvCommand(fmt.Sprintf("%s; touch %q; %s; exit 1",
+		testhelpers.ShellPoll(fmt.Sprintf(`[ "$(ls %q/*.lock 2>/dev/null | wc -l)" -ge 2 ]`, queue)), queued,
+		testhelpers.ShellPoll(fmt.Sprintf("! ls %q/*.lock >/dev/null 2>&1", queue))), 60)
 	short := dvCommand(fmt.Sprintf("touch %q # gated short", ranShort), 60)
 	long := dvCommand(fmt.Sprintf("touch %q # gated long", ranLong), 60)
 	f.merge("task-1", map[string]string{"a.txt": "a\n"}, running, short, long)
@@ -517,7 +519,7 @@ func TestDeferredValidationInheritedLockOutlivesDeadRunner(t *testing.T) {
 		t.Skip("lock descriptors do not pass to children on this platform")
 	}
 	release := filepath.Join(dir, "release")
-	child, err := shellCommandContext(context.Background(), fmt.Sprintf("while [ ! -f %q ]; do sleep 0.05; done", release), dir)
+	child, err := shellCommandContext(context.Background(), testhelpers.ShellPoll(fmt.Sprintf("[ -f %q ]", release)), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -642,7 +644,7 @@ func TestDeferredValidationHaltDuringCommandStopsLaterStarts(t *testing.T) {
 			f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
 			signal := t.TempDir()
 			started, release, second := filepath.Join(signal, "started"), filepath.Join(signal, "release"), filepath.Join(signal, "second")
-			first := dvCommand(fmt.Sprintf("touch %q; while [ ! -f %q ]; do sleep 0.05; done", started, release), 60)
+			first := dvCommand(fmt.Sprintf("touch %q; %s", started, testhelpers.ShellPoll(fmt.Sprintf("[ -f %q ]", release))), 60)
 			// The next command's lane waits behind the test's gate slot, so
 			// it can start only after the halt commits.
 			next := dvCommand(fmt.Sprintf("touch %q # gated", second), 60)
@@ -916,7 +918,7 @@ func TestDeferredValidationRunnerCatchesUpBehindHEAD(t *testing.T) {
 	signal := t.TempDir()
 	started, release := filepath.Join(signal, "started"), filepath.Join(signal, "release")
 	// The first run's command blocks until the test has merged behind it.
-	gate := dvCommand(fmt.Sprintf("test -f %q || { touch %q; while [ ! -f %q ]; do sleep 0.05; done; }", release, started, release), 60)
+	gate := dvCommand(fmt.Sprintf("test -f %q || { touch %q; %s; }", release, started, testhelpers.ShellPoll(fmt.Sprintf("[ -f %q ]", release))), 60)
 	first := f.merge("task-1", map[string]string{"a.txt": "a\n"}, gate)
 
 	done := make(chan *RunDeferredValidationResult, 1)

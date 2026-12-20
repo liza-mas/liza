@@ -1,6 +1,7 @@
 package testhelpers
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,4 +58,27 @@ func asExitError(err error, target **exec.ExitError) bool {
 		*target = exitErr
 	}
 	return ok
+}
+
+func TestShellPollWaitsForItsConditionAndGivesUp(t *testing.T) {
+	shell := ResolveBashForScripts(t)
+	run := func(script string) (string, error) {
+		cmd := exec.Command(shell, "-c", script)
+		cmd.Dir = t.TempDir()
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	// GIVEN a condition that comes true while the script polls, chained with &&
+	out, err := run("{ sleep 0.1; touch ready; } & true && " + ShellPoll("[ -f ready ]") + " && [ -f ready ] && echo released")
+	if err != nil || strings.TrimSpace(out) != "released" {
+		t.Errorf("output %q, error %v; want released once the file exists", out, err)
+	}
+
+	// GIVEN a condition that never comes true
+	out, err = run(shellPoll("false", 3) + "; echo released")
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || out != "" {
+		t.Errorf("output %q, error %v; want exit status 1 before the next command", out, err)
+	}
 }

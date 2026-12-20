@@ -198,7 +198,7 @@ func TestDeferredValidationPauseWaitsThroughEnvCopyAndSetup(t *testing.T) {
 	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
 	started := filepath.Join(t.TempDir(), "setup-started")
 	release := filepath.Join(t.TempDir(), "setup-release")
-	setup := fmt.Sprintf("test -f .env && touch %q && while [ ! -f %q ]; do sleep 0.02; done", started, release)
+	setup := fmt.Sprintf("test -f .env && touch %q && %s", started, testhelpers.ShellPoll(fmt.Sprintf("[ -f %q ]", release)))
 	f.setup(setup)
 	f.modify(func(state *models.State) { state.Config.CopyWorktreeEnvFiles = true })
 	if err := os.WriteFile(filepath.Join(f.root, ".env"), []byte("SAFE_FIXTURE=1\n"), 0o600); err != nil {
@@ -242,7 +242,7 @@ func TestDeferredValidationPauseRefusesSetupRetryAfterHalt(t *testing.T) {
 	started := filepath.Join(t.TempDir(), "first-setup-started")
 	release := filepath.Join(t.TempDir(), "first-setup-release")
 	retried := filepath.Join(t.TempDir(), "second-setup-started")
-	setup := fmt.Sprintf("if [ ! -f %q ]; then touch %q; while [ ! -f %q ]; do sleep 0.02; done; exit 1; fi; touch %q", started, started, release, retried)
+	setup := fmt.Sprintf("if [ ! -f %q ]; then touch %q; %s; exit 1; fi; touch %q", started, started, testhelpers.ShellPoll(fmt.Sprintf("[ -f %q ]", release)), retried)
 	f.setup(setup)
 	f.merge("task-1", map[string]string{"a.txt": "a\n"}, dvCommand(dvCheckValue, 60))
 

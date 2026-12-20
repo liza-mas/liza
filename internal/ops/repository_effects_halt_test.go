@@ -80,7 +80,7 @@ func TestClaimTask_PauseWaitsThroughPostWorktreeSetupAndIndexRefresh(t *testing.
 	testhelpers.SetupPipelineConfig(t, projectRoot)
 	state := testhelpers.CreateValidState()
 	registerClaimTaskTestAgents(state)
-	postCmd := "touch .post-worktree-started; while [ ! -f .post-worktree-release ]; do sleep 0.02; done; printf 'setup-complete\\n' >> tracked.txt"
+	postCmd := "touch .post-worktree-started; " + testhelpers.ShellPoll("[ -f .post-worktree-release ]") + "; printf 'setup-complete\\n' >> tracked.txt"
 	state.Config.PostWorktreeCmd = &postCmd
 	state.Tasks = []models.Task{testhelpers.BuildTaskByStatus("task-1", models.TaskStatusReady, time.Now().UTC())}
 	testhelpers.WriteInitialState(t, statePath, state)
@@ -246,7 +246,7 @@ func TestDeferredValidationGitStepHoldsTheHaltBarrier(t *testing.T) {
 		mask: func(s string) string { return s },
 		reap: func(int, time.Duration) bool { return true },
 	}
-	slow := fmt.Sprintf("alias.slow=!touch %q; while [ ! -f %q ]; do sleep 0.05; done", started, release)
+	slow := fmt.Sprintf("alias.slow=!touch %q; %s", started, testhelpers.ShellPoll(fmt.Sprintf("[ -f %q ]", release)))
 	done := make(chan execResult, 1)
 	go func() { done <- r.git(context.Background(), f.root, "-c", slow, "slow") }()
 	waitForFile(t, started, time.Minute)

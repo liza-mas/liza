@@ -97,7 +97,7 @@ case "$*" in
   *" sessions ensure "*) exit 0 ;;
   *" prompt "*)
     cat > /dev/null
-    while [ ! -f "` + filepath.ToSlash(release) + `" ]; do sleep 0.05; done
+    ` + testhelpers.ShellPoll(`[ -f "`+filepath.ToSlash(release)+`" ]`) + `
     printf '%s\n' '{"params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"text":"released"}}}}'
     exit 0 ;;
   *) exit 2 ;;
@@ -258,7 +258,7 @@ func TestA9BackendPB1EventOrder(t *testing.T) {
 func TestA9BackendPB2GateBoundaries(t *testing.T) {
 	t.Run("cli_start_inside_gate_wait_outside", func(t *testing.T) {
 		release := filepath.Join(t.TempDir(), "release")
-		pbInstallStub(t, "gemini", "#!/bin/sh\nwhile [ ! -f \""+filepath.ToSlash(release)+"\" ]; do sleep 0.05; done\nprintf 'released\\n'\n")
+		pbInstallStub(t, "gemini", "#!/bin/sh\n"+testhelpers.ShellPoll(`[ -f "`+filepath.ToSlash(release)+`" ]`)+"\nprintf 'released\\n'\n")
 		sink := &recordingLLMAgentEventSink{}
 		req := pbCLIRequest(t, sink)
 		gateReturned := make(chan struct{})

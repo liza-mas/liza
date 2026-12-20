@@ -240,7 +240,7 @@ func TestPause_WaitsForReviewerRecoverySetupThroughPostCommand(t *testing.T) {
 	testhelpers.MustGit(t, tmpDir, "add", "tracked.txt")
 	testhelpers.MustGit(t, tmpDir, "commit", "-m", "add tracked setup target")
 	state := testhelpers.CreateValidState()
-	postCmd := "touch .post-worktree-started; while [ ! -f .post-worktree-release ]; do sleep 0.02; done; printf 'setup-complete\\n' >> tracked.txt"
+	postCmd := "touch .post-worktree-started; " + testhelpers.ShellPoll("[ -f .post-worktree-release ]") + "; printf 'setup-complete\\n' >> tracked.txt"
 	state.Config.PostWorktreeCmd = &postCmd
 	state.Tasks = []models.Task{testhelpers.BuildTaskByStatus("task-1", models.TaskStatusReviewing, time.Now().UTC())}
 	bb := testhelpers.WriteInitialState(t, statePath, state)
@@ -1270,7 +1270,7 @@ func TestEnsureReviewerWorktree_IntactWorktree_SetupDoesNotHoldLifecycleLock(t *
 	state := testhelpers.CreateValidState()
 	now := time.Now().UTC()
 	// Blocks inside setup so the lock question can be asked mid-flight.
-	postCmd := "touch " + testhelpers.ShellArg(filepath.ToSlash(started)) + "; while [ ! -f " + testhelpers.ShellArg(filepath.ToSlash(release)) + " ]; do sleep 0.01; done"
+	postCmd := "touch " + testhelpers.ShellArg(filepath.ToSlash(started)) + "; " + testhelpers.ShellPoll("[ -f "+testhelpers.ShellArg(filepath.ToSlash(release))+" ]")
 	state.Config.PostWorktreeCmd = &postCmd
 	state.Tasks = []models.Task{testhelpers.BuildTaskByStatus("task-1", models.TaskStatusReviewing, now)}
 	bb := testhelpers.WriteInitialState(t, statePath, state)

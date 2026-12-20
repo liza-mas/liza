@@ -684,7 +684,7 @@ func TestPauseWaitsForProviderLaunchValidationProbe(t *testing.T) {
 	worktree := filepath.Join(f.root, paths.WorktreesDirName, "task-1")
 	marker := filepath.Join(t.TempDir(), "probe-started")
 	releaseFile := filepath.Join(t.TempDir(), "probe-release")
-	probe := []string{shell, "-c", `touch "$1"; while [ ! -f "$2" ]; do sleep 0.02; done`, "probe", marker, releaseFile}
+	probe := []string{shell, "-c", `touch "$1"; ` + testhelpers.ShellPoll(`[ -f "$2" ]`), "probe", marker, releaseFile}
 	if err := f.bb.Modify(func(state *models.State) error {
 		state.FindTask("task-1").ValidationPrerequisites[0].Probes = [][]string{probe}
 		return nil

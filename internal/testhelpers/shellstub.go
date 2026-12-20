@@ -81,6 +81,25 @@ func ShellArg(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
 }
 
+// maxShellPolls bounds ShellPoll at a little over two minutes, longer than any
+// test holds a script.
+const maxShellPolls = 2400
+
+// ShellPoll returns a shell command that waits until the shell condition cond
+// succeeds, and exits the script with status 1 if it never does.
+//
+// The bound is for killed test runs. Production code starts these scripts in
+// their own process group, so a Ctrl-C, timeout or panic of the test binary
+// never reaches them, and an unbounded loop would fork sleep until reboot. The
+// result is one compound command, so it can follow && or precede &.
+func ShellPoll(cond string) string {
+	return shellPoll(cond, maxShellPolls)
+}
+
+func shellPoll(cond string, maxPolls int) string {
+	return fmt.Sprintf("{ polls=0; until %s; do polls=$((polls+1)); [ $polls -lt %d ] || exit 1; sleep 0.05; done; }", cond, maxPolls)
+}
+
 // indexStagingRunDir repeats pairingindex's staging directory suffix rather
 // than calling pairingindex.stagingDirName: pairingindex's own tests import
 // testhelpers, so importing pairingindex here would be an import cycle.

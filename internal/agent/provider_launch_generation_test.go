@@ -630,7 +630,7 @@ func writeCLIProviderStubForGenerationTest(t *testing.T, sideEffectPath string, 
 	t.Helper()
 	script := fmt.Sprintf("#!/bin/sh\nprintf started > %q\n", filepath.ToSlash(sideEffectPath))
 	if sleeping {
-		script += fmt.Sprintf("while [ ! -f %s ]; do sleep 0.01; done\n", testhelpers.ShellArg(filepath.ToSlash(sideEffectPath+".release")))
+		script += testhelpers.ShellPoll("[ -f "+testhelpers.ShellArg(filepath.ToSlash(sideEffectPath+".release"))+" ]") + "\n"
 	}
 	testhelpers.WriteShellStub(t, filepath.Join(filepath.Dir(sideEffectPath), "gemini"), script)
 }
@@ -640,7 +640,7 @@ func writeACPXProviderStubsForGenerationTest(t *testing.T, sideEffectPath string
 	shellSideEffectPath := filepath.ToSlash(sideEffectPath)
 	script := "#!/bin/sh\n"
 	if sleeping {
-		script += fmt.Sprintf("case \"$*\" in *\" prompt \"*) printf started > %q; while [ ! -f %s ]; do sleep 0.01; done; printf '%%s\\n' '{\"result\":{}}';; esac\n", shellSideEffectPath, testhelpers.ShellArg(shellSideEffectPath+".release"))
+		script += fmt.Sprintf("case \"$*\" in *\" prompt \"*) printf started > %q; %s; printf '%%s\\n' '{\"result\":{}}';; esac\n", shellSideEffectPath, testhelpers.ShellPoll("[ -f "+testhelpers.ShellArg(shellSideEffectPath+".release")+" ]"))
 	} else {
 		script += fmt.Sprintf("case \"$*\" in *\" prompt \"*) printf started > %q; printf '%%s\\n' '{\"result\":{}}';; esac\n", shellSideEffectPath)
 	}
@@ -648,7 +648,7 @@ func writeACPXProviderStubsForGenerationTest(t *testing.T, sideEffectPath string
 	testhelpers.WriteShellStub(t, filepath.Join(binDir, "acpx"), script)
 	interactiveScript := "#!/bin/sh\n" + fakeCodexHookDiscovery + fmt.Sprintf("printf started > %q\n", shellSideEffectPath)
 	if sleeping {
-		interactiveScript += fmt.Sprintf("while [ ! -f %s ]; do sleep 0.01; done\n", testhelpers.ShellArg(shellSideEffectPath+".release"))
+		interactiveScript += testhelpers.ShellPoll("[ -f "+testhelpers.ShellArg(shellSideEffectPath+".release")+" ]") + "\n"
 	}
 	testhelpers.WriteShellStub(t, filepath.Join(binDir, "codex"), interactiveScript)
 }

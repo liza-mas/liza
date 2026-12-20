@@ -850,7 +850,7 @@ func TestPauseWaitsForResumedDoerPostWorktreeSetup(t *testing.T) {
 	marker := filepath.Join(worktree, ".resume-setup-started")
 	releaseFile := filepath.Join(worktree, ".resume-setup-release")
 	t.Cleanup(func() { _ = os.WriteFile(releaseFile, nil, 0o600) })
-	setup := `touch .resume-setup-started; while [ ! -f .resume-setup-release ]; do sleep 0.02; done; printf 'setup-complete\n' >> tracked.txt`
+	setup := `touch .resume-setup-started; ` + testhelpers.ShellPoll("[ -f .resume-setup-release ]") + `; printf 'setup-complete\n' >> tracked.txt`
 	state := testhelpers.CreateValidState()
 	state.Config.PostWorktreeCmd = &setup
 	task := testhelpers.BuildTaskByStatus("task-owned", models.TaskStatusImplementing, time.Now().UTC())

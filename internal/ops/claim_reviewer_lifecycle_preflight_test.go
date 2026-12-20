@@ -195,7 +195,7 @@ func TestPauseWaitsForProtectedReviewerClaimSetupAndPreflight(t *testing.T) {
 	marker := filepath.Join(worktree, ".review-setup-started")
 	releaseFile := filepath.Join(worktree, ".review-setup-release")
 	t.Cleanup(func() { _ = os.WriteFile(releaseFile, nil, 0o600) })
-	setup := "touch .review-setup-started; while [ ! -f .review-setup-release ]; do sleep 0.02; done; printf 'setup-complete\\n' >> tracked.txt"
+	setup := "touch .review-setup-started; " + testhelpers.ShellPoll("[ -f .review-setup-release ]") + "; printf 'setup-complete\\n' >> tracked.txt"
 	if err := f.bb.Modify(func(state *models.State) error {
 		state.Config.PostWorktreeCmd = &setup
 		return nil

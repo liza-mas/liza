@@ -273,7 +273,7 @@ func TestReservationBoundary_WaitStillRefusesAnotherReviewersPreparedClaim(t *te
 	marker := filepath.Join(worktree, ".review-setup-started")
 	proceed := filepath.Join(worktree, ".review-setup-release")
 	t.Cleanup(func() { _ = os.WriteFile(proceed, nil, 0o600) })
-	setup := "touch .review-setup-started; while [ ! -f .review-setup-release ]; do sleep 0.02; done"
+	setup := "touch .review-setup-started; " + testhelpers.ShellPoll("[ -f .review-setup-release ]")
 	if err := f.bb.Modify(func(s *models.State) error {
 		s.Config.PostWorktreeCmd = &setup
 		s.Agents[other.ID] = s.Agents[boundaryReviewer]

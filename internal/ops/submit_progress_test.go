@@ -18,7 +18,7 @@ import (
 
 // gatedScript records each canonical run, then blocks until the test opens
 // the gate, so a test can observe a submit while its batch runs.
-const gatedScript = "echo run >> ../../runs\nwhile [ ! -f ../../gate ]; do sleep 0.02; done\n"
+var gatedScript = "echo run >> ../../runs\n" + testhelpers.ShellPoll("[ -f ../../gate ]") + "\n"
 
 func shortSubmitHeartbeat(t *testing.T) {
 	t.Helper()
