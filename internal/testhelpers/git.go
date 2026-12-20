@@ -41,3 +41,22 @@ func IsolateGlobalGitConfig(t *testing.T) {
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", path)
 }
+
+// RunWithEmptyGlobalGitConfig runs a package's tests from TestMain with an
+// empty global git config, as IsolateGlobalGitConfig does for one test. A test
+// may still set GIT_CONFIG_GLOBAL itself.
+func RunWithEmptyGlobalGitConfig(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "gitconfig-")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "gitconfig")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		panic(err)
+	}
+	if err := os.Setenv("GIT_CONFIG_GLOBAL", path); err != nil {
+		panic(err)
+	}
+	return m.Run()
+}
