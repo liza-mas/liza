@@ -24,6 +24,8 @@ func TestMain(m *testing.M) {
 	// The detached runner re-executes os.Executable(), which is this test
 	// binary here; tests drive the runner directly instead.
 	startDeferredValidationProcess = func(string) error { return nil }
+	// Tests whose post-worktree setup fails need the retry, not its pause.
+	SetPostWorktreeSetupRetryDelayForTest(0)
 	os.Exit(m.Run())
 }
 
