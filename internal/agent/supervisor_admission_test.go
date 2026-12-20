@@ -33,10 +33,13 @@ func TestRunSupervisorWaitAdmission(t *testing.T) {
 		{"cancel_while_paused", "code-reviewer", "event", "cancel"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// Both stay well below the paused window checked further down, so the
-			// ticker case wakes inside it and reaches the pause gate.
-			withAbortTickInterval(t, 100*time.Millisecond)
 			withPausePollInterval(t, 100*time.Millisecond)
+			if tc.wake == "ticker" {
+				// Wake inside the paused window checked further down. Only here: in the
+				// event cases a tick that wins the race leaves the notification
+				// without a receiver.
+				withAbortTickInterval(t, 100*time.Millisecond)
+			}
 			root := t.TempDir()
 			testhelpers.SetupTestGitRepo(t, root)
 			statePath, _ := testhelpers.SetupLizaDir(t, root)
