@@ -424,6 +424,7 @@ func TestSubmitForReview_OutputRefFragments(t *testing.T) {
 }
 
 func TestSubmitForReview_OutputRefFragmentAfterRebase(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		change    string

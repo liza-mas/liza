@@ -90,6 +90,7 @@ func TestIndependentlyApprovedPlanAcceptsEveryAmendableOriginalType(t *testing.T
 }
 
 func TestPlanAmendmentAcceptanceUnchangedAndRepeatedAllocations(t *testing.T) {
+	t.Parallel()
 	for _, changed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("changed=%t", changed), func(t *testing.T) {
 			f := newAcceptanceCreationFixture(t)

@@ -6,11 +6,13 @@ import (
 	"math"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/models"
+	"github.com/liza-mas/liza/internal/paths"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
@@ -104,8 +106,38 @@ func setupAwaitPolicyFixture(t *testing.T, caller string, seconds int) (string, 
 	return root, bb, agentID
 }
 
-// These tests replace process-global watcher constructors and run sequentially.
+// awaitWatcherOverrides holds the watcher constructor of single fixtures, keyed
+// by their shared blackboard, so tests that replace it can run in parallel.
+var awaitWatcherOverrides sync.Map
+
+// dispatchAwaitWatcherOverrides makes both await commands consult the
+// overrides. TestMain calls it once, before any test runs.
+func dispatchAwaitWatcherOverrides() {
+	verdict, resubmission := newAwaitVerdictWatcher, newAwaitResubmissionWatcher
+	newAwaitVerdictWatcher = func(bb *db.Blackboard) (awaitVerdictWatcher, error) {
+		if build, ok := awaitWatcherOverrides.Load(bb); ok {
+			return build.(func() (awaitVerdictWatcher, error))()
+		}
+		return verdict(bb)
+	}
+	newAwaitResubmissionWatcher = func(bb *db.Blackboard) (awaitResubmissionWatcher, error) {
+		if build, ok := awaitWatcherOverrides.Load(bb); ok {
+			return build.(func() (awaitVerdictWatcher, error))()
+		}
+		return resubmission(bb)
+	}
+}
+
+// overrideAwaitWatcher replaces the watcher constructor for waits on root only.
+func overrideAwaitWatcher(t *testing.T, root string, build func() (awaitVerdictWatcher, error)) {
+	t.Helper()
+	bb := db.For(paths.New(root).StatePath())
+	awaitWatcherOverrides.Store(bb, build)
+	t.Cleanup(func() { awaitWatcherOverrides.Delete(bb) })
+}
+
 func TestAwaitPollingPolicyRoutes(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("slow test: skipped in -short mode")
 	}
@@ -137,43 +169,21 @@ func TestAwaitPollingPolicyRoutes(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if caller == "doer" {
-					previous := newAwaitVerdictWatcher
-					t.Cleanup(func() { newAwaitVerdictWatcher = previous })
-					newAwaitVerdictWatcher = func(bb *db.Blackboard) (awaitVerdictWatcher, error) {
-						if route == "event" {
-							watcher, err := previous(bb)
-							if err != nil {
-								return nil, err
-							}
-							inject()
-							return watcher, nil
+				overrideAwaitWatcher(t, root, func() (awaitVerdictWatcher, error) {
+					if route == "event" {
+						watcher, err := bb.WatchForChanges()
+						if err != nil {
+							return nil, err
 						}
 						inject()
-						if route == "fallback" {
-							return nil, errors.New("test watcher unavailable")
-						}
-						return silentAwaitVerdictWatcher{}, nil
+						return watcher, nil
 					}
-				} else {
-					previous := newAwaitResubmissionWatcher
-					t.Cleanup(func() { newAwaitResubmissionWatcher = previous })
-					newAwaitResubmissionWatcher = func(bb *db.Blackboard) (awaitResubmissionWatcher, error) {
-						if route == "event" {
-							watcher, err := previous(bb)
-							if err != nil {
-								return nil, err
-							}
-							inject()
-							return watcher, nil
-						}
-						inject()
-						if route == "fallback" {
-							return nil, errors.New("test watcher unavailable")
-						}
-						return silentAwaitVerdictWatcher{}, nil
+					inject()
+					if route == "fallback" {
+						return nil, errors.New("test watcher unavailable")
 					}
-				}
+					return silentAwaitVerdictWatcher{}, nil
+				})
 				timeout := 4 * time.Second
 				if route == "deadline" {
 					timeout = 30 * time.Millisecond

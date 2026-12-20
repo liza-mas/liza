@@ -17,6 +17,7 @@ import (
 )
 
 func TestDeepReviewClaimsSharePinnedWorktreeAndPreserveEvidence(t *testing.T) {
+	t.Parallel()
 	fixture := newReconcileFixture(t, false)
 	if _, err := reconcileIntegrationAnalyses(fixture.projectRoot, false); err != nil {
 		t.Fatal(err)

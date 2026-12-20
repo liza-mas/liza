@@ -95,6 +95,7 @@ func releaseEntries(task *models.Task) []models.TaskHistoryEntry {
 }
 
 func TestReleaseBlockedChainRefusalsLeaveStateUnchanged(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, task, reason, want string
 		setup                    func(t *testing.T, root, statePath string)

@@ -10,6 +10,7 @@ import (
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/errors"
 	"github.com/liza-mas/liza/internal/models"
+	"github.com/liza-mas/liza/internal/paths"
 	"github.com/liza-mas/liza/internal/pipeline"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
@@ -883,6 +884,7 @@ func TestAwaitVerdict_Rejected_ObservedByTickWhenWatcherSilent(t *testing.T) {
 // leaves only the 10s fallback tick, which equals the test budget. This test
 // swaps a package seam, so neither it nor its subtests run in parallel.
 func TestAwaitVerdict_Rejected_NewAttempt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		setupDelay time.Duration
@@ -895,17 +897,7 @@ func TestAwaitVerdict_Rejected_NewAttempt(t *testing.T) {
 			testhelpers.SetupTestGitRepo(t, tmpDir)
 			stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
 
-			watcherReady := make(chan struct{})
-			originalWatcher := newAwaitVerdictWatcher
-			newAwaitVerdictWatcher = func(bb *db.Blackboard) (awaitVerdictWatcher, error) {
-				if tc.setupDelay > 0 {
-					<-time.After(tc.setupDelay)
-				}
-				watcher, err := originalWatcher(bb)
-				close(watcherReady)
-				return watcher, err
-			}
-			t.Cleanup(func() { newAwaitVerdictWatcher = originalWatcher })
+			watcherReady := installReadyAwaitVerdictWatcher(t, tmpDir, tc.setupDelay)
 
 			now := time.Now().UTC()
 			state := testhelpers.CreateValidState()
@@ -992,24 +984,22 @@ var awaitSetupCases = []struct {
 	{name: "slow setup", setupDelay: time.Second},
 }
 
-// installReadyAwaitVerdictWatcher swaps newAwaitVerdictWatcher for a wrapper
-// that waits setupDelay, builds the real watcher and then closes the returned
+// installReadyAwaitVerdictWatcher overrides root's await watcher with one that
+// waits setupDelay, builds the real watcher and then closes the returned
 // channel, so a test writes state only once the watcher has registered. The
-// seam is restored on cleanup; callers register their await-goroutine wait
-// after this call so it runs before the restore.
-func installReadyAwaitVerdictWatcher(t *testing.T, setupDelay time.Duration) <-chan struct{} {
+// override is removed on cleanup; callers register their await-goroutine wait
+// after this call so it runs before the removal.
+func installReadyAwaitVerdictWatcher(t *testing.T, root string, setupDelay time.Duration) <-chan struct{} {
 	t.Helper()
 	ready := make(chan struct{})
-	original := newAwaitVerdictWatcher
-	newAwaitVerdictWatcher = func(bb *db.Blackboard) (awaitVerdictWatcher, error) {
+	overrideAwaitWatcher(t, root, func() (awaitVerdictWatcher, error) {
 		if setupDelay > 0 {
 			<-time.After(setupDelay)
 		}
-		watcher, err := original(bb)
+		watcher, err := db.For(paths.New(root).StatePath()).WatchForChanges()
 		close(ready)
 		return watcher, err
-	}
-	t.Cleanup(func() { newAwaitVerdictWatcher = original })
+	})
 	return ready
 }
 
@@ -1017,11 +1007,12 @@ func installReadyAwaitVerdictWatcher(t *testing.T, setupDelay time.Duration) <-c
 // exists whatever the set-up duration. This test swaps a package seam, so
 // neither it nor its subtests run in parallel.
 func TestAwaitVerdict_Terminal(t *testing.T) {
+	t.Parallel()
 	for _, tc := range awaitSetupCases {
 		t.Run(tc.name, func(t *testing.T) {
 			tmpDir := t.TempDir()
 			stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
-			watcherReady := installReadyAwaitVerdictWatcher(t, tc.setupDelay)
+			watcherReady := installReadyAwaitVerdictWatcher(t, tmpDir, tc.setupDelay)
 
 			now := time.Now().UTC()
 			state := testhelpers.CreateValidState()
@@ -2007,6 +1998,7 @@ func (*delayedErrorWatcher) Close() error { return nil }
 // command must degrade the agent there too — otherwise this path retries the
 // failing worktree without a bound (ADR-0117).
 func TestAwaitVerdict_RejectedAutoReclaim_PostWorktreeCmdFailureDegradesAgent(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("slow test: skipped in -short mode")
 	}
@@ -2015,7 +2007,7 @@ func TestAwaitVerdict_RejectedAutoReclaim_PostWorktreeCmdFailureDegradesAgent(t 
 			tmpDir := t.TempDir()
 			testhelpers.SetupTestGitRepo(t, tmpDir)
 			stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
-			watcherReady := installReadyAwaitVerdictWatcher(t, tc.setupDelay)
+			watcherReady := installReadyAwaitVerdictWatcher(t, tmpDir, tc.setupDelay)
 
 			now := time.Now().UTC()
 			state := testhelpers.CreateValidState()

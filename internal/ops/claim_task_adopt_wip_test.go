@@ -148,6 +148,7 @@ func TestClaimTask_PreservedInitialInterruptedMergeIsNotAdopted(t *testing.T) {
 // commit fail after staging (the task branch ref is locked). Nothing may be
 // lost: HEAD stays, the work stays on disk, and the task is blocked for repair.
 func TestClaimTask_PreservedInitialFailedAdoptionPreservesWork(t *testing.T) {
+	t.Parallel()
 	fixture := newPreservedInitialClaimFixture(t)
 	leaveUncommittedWork(t, fixture)
 	commonDir := testhelpers.MustGit(t, fixture.worktreeDir, "rev-parse", "--path-format=absolute", "--git-common-dir")

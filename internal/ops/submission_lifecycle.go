@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/liza-mas/liza/internal/brand"
@@ -160,9 +161,10 @@ func classifySubmissionError(task *models.Task, err error, effects bool) error {
 	return WrapLifecycleError(integrationOperationSubmitForReview, task, err, outcome, action, observed)
 }
 
-// submitBatchTimeoutBlockTestHook runs after a batch-timeout submit released
-// its locks and before it blocks the task; tests use it to race the block.
-var submitBatchTimeoutBlockTestHook func()
+// submitBatchTimeoutBlockTestHooks run after a batch-timeout submit released
+// its locks and before it blocks the task; tests use them to race the block.
+// They are keyed by project root so parallel tests stay isolated.
+var submitBatchTimeoutBlockTestHooks sync.Map
 
 // blockBatchTimeoutRefusal moves a task whose submit settled a batch timeout
 // under the admission timeout retry policy to BLOCKED for a budget ruling,
@@ -179,8 +181,8 @@ func blockBatchTimeoutRefusal(projectRoot, taskID, agentID string, authority *mo
 		refusal.BlockSkipped = "the task's state after this submit could not be confirmed; inspect it before blocking"
 		return
 	}
-	if submitBatchTimeoutBlockTestHook != nil {
-		submitBatchTimeoutBlockTestHook()
+	if hook, ok := submitBatchTimeoutBlockTestHooks.Load(projectRoot); ok {
+		hook.(func())()
 	}
 	transition := retired.Outcome.TransitionID
 	reason := fmt.Sprintf("canonical admission timed out under admission_timeout_retry (ruling %s): %s", refusal.Ruling, refusal.Reason)

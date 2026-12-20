@@ -104,6 +104,7 @@ func TestClassificationCapabilityValues(t *testing.T) {
 // capability method is declared only by its ops type, and no struct embeds an
 // ops error type or a capability interface (which would promote the methods).
 func TestNoOtherModuleTypeImplementsOrEmbedsACapability(t *testing.T) {
+	t.Parallel()
 	_, thisFile, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("cannot locate the module root")

@@ -290,9 +290,9 @@ func TestSubmitRefusesABudgetChangedAfterTheMarkerWasPublished(t *testing.T) {
 // The block is fenced to the transition the timed-out submit left: a task
 // released and reclaimed by the same agent meanwhile is not blocked.
 func TestSubmitTimeoutBlockSkipsATaskThatMovedOn(t *testing.T) {
+	t.Parallel()
 	scenario, _ := timeoutRetryScenario(t, "sleep 10\n", 1, retryPolicy(2))
-	previous := submitBatchTimeoutBlockTestHook
-	submitBatchTimeoutBlockTestHook = func() {
+	submitBatchTimeoutBlockTestHooks.Store(scenario.Root, func() {
 		if err := scenario.BB.Modify(func(state *models.State) error {
 			task := state.FindTask(scenario.TaskID)
 			agent := scenario.Authority.ID
@@ -302,8 +302,8 @@ func TestSubmitTimeoutBlockSkipsATaskThatMovedOn(t *testing.T) {
 		}); err != nil {
 			t.Errorf("reclaim: %v", err)
 		}
-	}
-	t.Cleanup(func() { submitBatchTimeoutBlockTestHook = previous })
+	})
+	t.Cleanup(func() { submitBatchTimeoutBlockTestHooks.Delete(scenario.Root) })
 
 	_, err := SubmitForReviewWithAuthority(scenario.Root, scenario.TaskID, scenario.Commit, scenario.Authority)
 
@@ -319,15 +319,15 @@ func TestSubmitTimeoutBlockSkipsATaskThatMovedOn(t *testing.T) {
 // A block that fails for an operational reason, the task unchanged, is not
 // reported as the task having moved on: the doer is told to block it.
 func TestSubmitTimeoutBlockFailureIsNotMistakenForMovement(t *testing.T) {
+	t.Parallel()
 	scenario, _ := timeoutRetryScenario(t, "sleep 10\n", 1, retryPolicy(2))
-	previous := submitBatchTimeoutBlockTestHook
-	submitBatchTimeoutBlockTestHook = func() {
+	submitBatchTimeoutBlockTestHooks.Store(scenario.Root, func() {
 		// mark-blocked cannot load the pipeline, before it reads the task.
 		if err := os.WriteFile(filepath.Join(paths.New(scenario.Root).LizaDir(), "pipeline.yaml"), []byte(": not yaml ["), 0o644); err != nil {
 			t.Errorf("break pipeline: %v", err)
 		}
-	}
-	t.Cleanup(func() { submitBatchTimeoutBlockTestHook = previous })
+	})
+	t.Cleanup(func() { submitBatchTimeoutBlockTestHooks.Delete(scenario.Root) })
 
 	_, err := SubmitForReviewWithAuthority(scenario.Root, scenario.TaskID, scenario.Commit, scenario.Authority)
 

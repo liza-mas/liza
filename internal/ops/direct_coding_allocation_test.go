@@ -313,6 +313,7 @@ func TestArchitectureMixedRouteInheritanceRefusesPublicGenerationAndRecovery(t *
 }
 
 func TestArchitectureMixedRouteExplicitWriterOrderingPublicGenerationAndRecovery(t *testing.T) {
+	t.Parallel()
 	for _, recovery := range []bool{false, true} {
 		for _, operation := range []string{"proceed", "transition-report"} {
 			t.Run(operation+"/"+map[bool]string{false: "generation", true: "recovery"}[recovery], func(t *testing.T) {

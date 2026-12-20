@@ -17,6 +17,7 @@ import (
 // bound, so the apply-time drift check may not refuse on size either; it
 // still refuses when the cited section drifted.
 func TestAmendmentArtifactsCheckOversizeScalarSpecBySection(t *testing.T) {
+	t.Parallel()
 	f := newAcceptanceCreationFixture(t)
 	state := replacementState(t, f)
 	parent := state.FindTask("acceptance-parent")
@@ -70,6 +71,7 @@ func TestAmendmentArtifactsCheckOversizeScalarSpecBySection(t *testing.T) {
 }
 
 func TestAmendmentArtifactsCheckScalarOnlyArchitectureScope(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []models.PlanAmendmentMode{models.PlanAmendmentContract, models.PlanAmendmentPreserveIdentity} {
 		t.Run(string(mode), func(t *testing.T) {
 			f := newAcceptanceCreationFixture(t)

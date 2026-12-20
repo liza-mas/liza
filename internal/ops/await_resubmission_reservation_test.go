@@ -174,6 +174,7 @@ func testOldAwaitEndsOnLostReservation(t *testing.T, path string, lose func(*tes
 // The loss lands after the last observation, so only the cleanup on timeout or
 // cancellation sees it.
 func TestAwaitResubmission_OwnershipLostBeforeCleanupIsFinal(t *testing.T) {
+	t.Parallel()
 	for _, loss := range reservationLosses {
 		for _, exit := range []string{"timeout", "cancellation"} {
 			t.Run(loss.name+"/"+exit, func(t *testing.T) {
@@ -185,11 +186,7 @@ func TestAwaitResubmission_OwnershipLostBeforeCleanupIsFinal(t *testing.T) {
 
 func testOwnershipLostBeforeCleanup(t *testing.T, exit string, lose func(*testing.T, string, *db.Blackboard), verify func(*testing.T, *db.Blackboard)) {
 	root, bb := setupReservationFixture(t)
-	previousWatcher := newAwaitResubmissionWatcher
-	t.Cleanup(func() { newAwaitResubmissionWatcher = previousWatcher })
-	newAwaitResubmissionWatcher = func(*db.Blackboard) (awaitResubmissionWatcher, error) {
-		return silentAwaitVerdictWatcher{}, nil
-	}
+	overrideAwaitWatcher(t, root, func() (awaitVerdictWatcher, error) { return silentAwaitVerdictWatcher{}, nil })
 	timeout := time.Minute
 	if exit == "timeout" {
 		timeout = 1500 * time.Millisecond

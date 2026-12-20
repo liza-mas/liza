@@ -55,6 +55,7 @@ func prematureRecoveryFixture(t *testing.T) (*reconcileFixture, string) {
 }
 
 func TestRecoverIntegrationPreservesEvidenceAndReplays(t *testing.T) {
+	t.Parallel()
 	f, id := prematureRecoveryFixture(t)
 	before := f.readState(t)
 	old := before.FindTask(id)
