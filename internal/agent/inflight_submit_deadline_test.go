@@ -33,14 +33,16 @@ func TestExecuteAgentLetsLateSubmitPublishPastSupervisorClocks(t *testing.T) {
 		stall time.Duration
 	}{
 		{"prompt start", 0},
-		// The submit's preparation outlasts both the 1 s progress and the 2 s
-		// execution clocks.
-		{"stalled preparation", 2500 * time.Millisecond},
+		// The submit's preparation outlasts both the 1 s progress and the
+		// 400 ms execution clocks.
+		{"stalled preparation", 1200 * time.Millisecond},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// GIVEN a quiet 4 s canonical command, a 2 s execution budget and a 1 s
-			// progress timeout; the session spends 0.5 s before submitting
-			scenario := testhelpers.SetupAcceptanceSubmitScenario(t, "sleep 4\nprintf 'PASS identity assertion\\n'\n", 30)
+			// GIVEN a quiet 1.6 s canonical command, a 400 ms execution budget and a
+			// 1 s progress timeout; the session spends 100 ms before submitting. The
+			// progress timeout must outlast one watchdog poll on a loaded host: a poll
+			// that straddles the publication otherwise stops the submitted session.
+			scenario := testhelpers.SetupAcceptanceSubmitScenario(t, "sleep 1.6\nprintf 'PASS identity assertion\\n'\n", 30)
 			previous := executionDeadlineRecheckInterval
 			executionDeadlineRecheckInterval = 100 * time.Millisecond
 			t.Cleanup(func() { executionDeadlineRecheckInterval = previous })
@@ -58,7 +60,7 @@ func TestExecuteAgentLetsLateSubmitPublishPastSupervisorClocks(t *testing.T) {
 			mock := &MockLLMAgent{
 				OnExecute: func(ctx context.Context, _ string, _ string, _ string, _ string, _ []string) error {
 					select {
-					case <-time.After(500 * time.Millisecond):
+					case <-time.After(100 * time.Millisecond):
 					case <-ctx.Done():
 						cancelledBeforeSubmit = true
 						return ctx.Err()
@@ -109,7 +111,7 @@ func TestExecuteAgentLetsLateSubmitPublishPastSupervisorClocks(t *testing.T) {
 				StatePath:                scenario.StatePath,
 				CLIName:                  "codex",
 				LLMAgent:                 mock,
-				ExecutionTimeout:         2 * time.Second,
+				ExecutionTimeout:         400 * time.Millisecond,
 				ExecutionProgressTimeout: time.Second,
 			}
 
@@ -191,15 +193,16 @@ func holdProjectLifecycleLock(t *testing.T, root string, d time.Duration) {
 }
 
 // lateSubmitSession runs a coder session whose submit starts after startDelay,
-// with a 1 s execution budget, and records whether the session was still live
-// when the submit returned. A non-zero stall holds the project lifecycle lock
-// for that long first, so the submit's preparation outlasts the supervisor's
-// clocks. The agent then waits for the session's end, as an agent that never
-// settles the outcome would. With holdMarker, a marker of the session's own
-// submit is written before the session starts, so the deferral of the
-// execution timeout does not depend on when the submit gets to write its own;
-// the agent removes it right after recording liveAtReturn, which starts the
-// hand-back.
+// with a 200 ms execution budget, and records whether the session was still
+// live when the submit returned. The submit must return well after that budget,
+// or the timeout finds no submit to defer to: callers leave 500 ms between
+// them. A non-zero stall holds the project lifecycle lock for that long first,
+// so the submit's preparation outlasts the supervisor's clocks. The agent then
+// waits for the session's end, as an agent that never settles the outcome
+// would. With holdMarker, a marker of the session's own submit is written
+// before the session starts, so the deferral of the execution timeout does not
+// depend on when the submit gets to write its own; the agent removes it right
+// after recording liveAtReturn, which starts the hand-back.
 func lateSubmitSession(t *testing.T, scenario *testhelpers.AcceptanceSubmitScenario, progressTimeout, startDelay, stall time.Duration, holdMarker bool) (exitCode int, liveAtReturn bool, handback time.Duration, submitErr error) {
 	t.Helper()
 	previous := executionDeadlineRecheckInterval
@@ -242,7 +245,7 @@ func lateSubmitSession(t *testing.T, scenario *testhelpers.AcceptanceSubmitScena
 		StatePath:                scenario.StatePath,
 		CLIName:                  "codex",
 		LLMAgent:                 mock,
-		ExecutionTimeout:         time.Second,
+		ExecutionTimeout:         200 * time.Millisecond,
 		ExecutionProgressTimeout: progressTimeout,
 	}
 	exitCode, _, execErr := executeAgent(context.Background(), config, "prompt", nil, scenario.TaskID, state.Config)
@@ -283,16 +286,16 @@ func TestExecuteAgentBlocksUnadmittedLateSubmitAfterHandback(t *testing.T) {
 		stall time.Duration
 	}{
 		{"prompt start", 0},
-		// The submit's preparation outlasts the 1 s execution timeout.
-		{"stalled preparation", 1500 * time.Millisecond},
+		// The submit's preparation outlasts the 200 ms execution timeout.
+		{"stalled preparation", 400 * time.Millisecond},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// GIVEN a canonical command that fails after the 1 s execution budget
-			scenario := testhelpers.SetupAcceptanceSubmitScenario(t, "sleep 1\nexit 3\n", 30)
+			// GIVEN a canonical command that fails after the 200 ms execution budget
+			scenario := testhelpers.SetupAcceptanceSubmitScenario(t, "sleep 0.6\nexit 3\n", 30)
 			shortenSubmitHandback(t, 500*time.Millisecond)
 
 			// WHEN the agent submits late and then idles
-			exitCode, liveAtReturn, handback, submitErr := lateSubmitSession(t, &scenario, time.Hour, 500*time.Millisecond, tc.stall, true)
+			exitCode, liveAtReturn, handback, submitErr := lateSubmitSession(t, &scenario, time.Hour, 100*time.Millisecond, tc.stall, true)
 
 			// THEN the agent saw the failure in a live session, kept the hand-back,
 			// and the task ended BLOCKED with the hand-back reason
@@ -324,15 +327,15 @@ func TestExecuteAgentProgressWatchdogStillBlocksDuringHandback(t *testing.T) {
 		name       string
 		startDelay time.Duration
 	}{
-		{"prompt start", 500 * time.Millisecond},
-		// The agent's first action comes after the 1 s execution timeout.
-		{"late start", 1500 * time.Millisecond},
+		{"prompt start", 100 * time.Millisecond},
+		// The agent's first action comes after the 200 ms execution timeout.
+		{"late start", 500 * time.Millisecond},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			scenario := testhelpers.SetupAcceptanceSubmitScenario(t, "sleep 1\nexit 3\n", 30)
+			scenario := testhelpers.SetupAcceptanceSubmitScenario(t, "sleep 0.6\nexit 3\n", 30)
 			shortenSubmitHandback(t, time.Hour)
 
-			exitCode, liveAtReturn, _, _ := lateSubmitSession(t, &scenario, 2*time.Second, tc.startDelay, 0, true) // above the idle time; the held marker exempts the watchdog until the agent releases it
+			exitCode, liveAtReturn, _, _ := lateSubmitSession(t, &scenario, 400*time.Millisecond, tc.startDelay, 0, true) // the held marker exempts the watchdog until the agent releases it
 
 			if !liveAtReturn {
 				t.Fatal("the session was cancelled before the agent saw its submit's outcome")
