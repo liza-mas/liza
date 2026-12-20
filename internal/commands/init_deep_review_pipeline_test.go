@@ -279,8 +279,8 @@ func TestInitRefusesDeepReviewPairWithoutRepairTransition(t *testing.T) {
 	}
 }
 
-// A custom pipeline hard-linked to the global file is still the person's own
-// file, not the global entry setup --force owns, so it gets the manual fix.
+// A custom pipeline hard-linked to the global file keeps its stale content
+// after setup --force replaces the global entry, so it gets the manual fix.
 func TestInitRefusalForHardLinkedCustomPipelineGivesTheManualFix(t *testing.T) {
 	projectDir, fakeHome := initPreDeepReviewProject(t)
 	globalPipeline := filepath.Join(fakeHome, paths.GlobalDirName(), "pipeline.yaml")
@@ -295,6 +295,47 @@ func TestInitRefusalForHardLinkedCustomPipelineGivesTheManualFix(t *testing.T) {
 	err := InitCommandWithConfig(InitParams{Description: "Implementation goal", SpecRef: "specs/vision.md", ConfigPath: customPipeline})
 	if err == nil || strings.Contains(err.Error(), brand.Command("setup", "--force")) || !strings.Contains(err.Error(), "deep-review-to-fix") {
 		t.Fatalf("init error for a hard-linked custom pipeline must give the manual fix, not setup --force: %v", err)
+	}
+}
+
+// The global pipeline gets the setup --force fix even when a custom pipeline is
+// hard-linked to it: setup replaces the global entry and leaves the custom file.
+func TestInitRefusalForHardLinkedGlobalPipelineGivesASafeSetupForce(t *testing.T) {
+	_, fakeHome := initPreDeepReviewProject(t)
+	globalDir := filepath.Join(fakeHome, paths.GlobalDirName())
+	globalPipeline := filepath.Join(globalDir, "pipeline.yaml")
+	stale := preDeepReviewPipelineYAML(t)
+	if err := os.WriteFile(globalPipeline, []byte(stale), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(globalPipeline, 0o600); err != nil { // the file may exist with another mode
+		t.Fatal(err)
+	}
+	before, err := os.Stat(globalPipeline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	customPipeline := filepath.Join(fakeHome, "custom-pipeline.yaml")
+	if err := os.Link(globalPipeline, customPipeline); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	params := InitParams{Description: "Implementation goal", SpecRef: "specs/vision.md", ConfigPath: globalPipeline}
+
+	err = InitCommandWithConfig(params)
+	if err == nil || !strings.Contains(err.Error(), brand.Command("setup", "--force")+" to install this release's pipeline there") {
+		t.Fatalf("init error for the global pipeline = %v, want the setup --force fix", err)
+	}
+	if err := SetupCommand(SetupParams{TargetDir: globalDir, HomeDir: fakeHome, Force: true, AutoConfirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := os.ReadFile(customPipeline); err != nil || string(kept) != stale {
+		t.Errorf("setup --force changed the custom pipeline hard-linked to the global one (read error %v)", err)
+	}
+	if info, err := os.Stat(globalPipeline); err != nil || info.Mode() != before.Mode() {
+		t.Errorf("setup --force changed the global pipeline's mode: %v, %v, want %v", info, err, before.Mode())
+	}
+	if err := InitCommandWithConfig(params); err != nil {
+		t.Errorf("init after the advised setup --force: %v", err)
 	}
 }
 

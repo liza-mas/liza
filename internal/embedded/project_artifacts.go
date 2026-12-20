@@ -94,10 +94,21 @@ func WritePipelineConfigWithOptions(targetDir string, stdin *bufio.Reader, opts 
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("checking pipeline.yaml: %w", err)
 	}
-	if err := os.WriteFile(pipelinePath, pipelineConfigContent, 0644); err != nil {
+	if err := replacePipelineConfig(pipelinePath); err != nil {
 		return fmt.Errorf("failed to write pipeline.yaml: %w", err)
 	}
 	return nil
+}
+
+// replacePipelineConfig writes the embedded pipeline to path. An existing
+// regular file is replaced by a new one, not rewritten in place: a pipeline of
+// the person's own hard-linked to it keeps its content. A symlink is written
+// through, so it stays a link.
+func replacePipelineConfig(path string) error {
+	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+		return writeFileAtomicMode(path, pipelineConfigContent, info.Mode().Perm())
+	}
+	return os.WriteFile(path, pipelineConfigContent, 0644)
 }
 
 // WriteGuardrails writes the embedded guardrails template to GUARDRAILS.md
