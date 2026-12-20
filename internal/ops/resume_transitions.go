@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -28,6 +29,67 @@ func latestHaltBoundary(s *models.State) int {
 	return -1
 }
 
+// operatorReview is what a checked resume approved: the state its transaction
+// committed. It bounds operator admission in the post-commit transition pass.
+type operatorReview struct {
+	sprint       models.Sprint
+	haltBoundary int
+	plans        map[string]string // reviewedPlanDigest of each pending hand-off
+}
+
+// operatorReviewOf records the review of the state s a checked resume commits.
+// Without a readable pipeline it covers no plan; the pass reports that error.
+func operatorReviewOf(s *models.State, projectRoot string) *operatorReview {
+	review := &operatorReview{sprint: s.Sprint, haltBoundary: latestHaltBoundary(s), plans: make(map[string]string)}
+	domain, err := LoadPlanHandoffDomain(projectRoot)
+	if err != nil {
+		return review
+	}
+	for i := range s.Tasks {
+		if domain.Pending(&s.Tasks[i]) {
+			review.plans[s.Tasks[i].ID] = reviewedPlanDigest(domain, s, &s.Tasks[i])
+		}
+	}
+	return review
+}
+
+// reviewedPlanDigest identifies what approving task's hand-off approved: its
+// output, amendments and dependencies, and the dispositions and released concerns
+// up to then, so a hold or concern stays visible after its release. (An open one
+// refuses the hand-off itself.)
+func reviewedPlanDigest(domain PlanHandoffDomain, s *models.State, task *models.Task) string {
+	dispositions := 0
+	for i := range task.History {
+		if task.History[i].Event == models.TaskEventPlanCheck {
+			dispositions++
+		}
+	}
+	encoded, err := json.Marshal(map[string]any{
+		"output": task.Output, "plan_amendment": task.PlanAmendment, "depends_on": task.DependsOn, "dispositions": dispositions,
+		"concern_release": models.ConcernReleaseIdentity(s.Tasks, task, domain.Resolver(), models.ConcernHandoff),
+	})
+	if err != nil {
+		return ""
+	}
+	return lifecycleDigest(encoded)
+}
+
+// covered returns the pending plans of s the review still covers: none once a
+// checkpoint or HALT intervened or the sprint changed, else those unchanged
+// since the resume committed.
+func (r *operatorReview) covered(domain PlanHandoffDomain, s *models.State) map[string]bool {
+	covered := make(map[string]bool)
+	if sprintMovedSinceResume(s.Sprint, r.sprint) || latestHaltBoundary(s) != r.haltBoundary {
+		return covered
+	}
+	for i := range s.Tasks {
+		task := &s.Tasks[i]
+		digest := r.plans[task.ID]
+		covered[task.ID] = digest != "" && domain.Pending(task) && digest == reviewedPlanDigest(domain, s, task)
+	}
+	return covered
+}
+
 // resumeTransitionReport is the post-commit outcome of a resume's transition pass.
 type resumeTransitionReport struct {
 	executed int    // transitions fired
@@ -42,16 +104,16 @@ type resumeTransitionReport struct {
 // a separate orchestrator PreWork cycle. The human already reviewed by resuming
 // from the checkpoint/COMPLETED state; transitions are idempotent via
 // TransitionsExecuted. Failures are reported, never returned: the committed
-// resume stands. A non-nil operatorScope bounds the operator's review (see
+// resume stands. A non-nil review bounds the operator's admission (see
 // executeTransitionsReportScoped).
-func reportResumeTransitions(projectRoot string, origin resumeOrigin, resumedCheckpoint models.Sprint, operatorScope func(*models.State) bool) resumeTransitionReport {
+func reportResumeTransitions(projectRoot string, origin resumeOrigin, resumedCheckpoint models.Sprint, review *operatorReview) resumeTransitionReport {
 	// An automatic resume carries no human review, so the reviewed plan
 	// hand-off needs the orchestrator's pass; an operator resume is that review.
 	admission := AdmitOperator
 	if origin == resumeOriginAutomatic {
 		admission = AdmitReviewed
 	}
-	report, err := executeTransitionsReportScoped(projectRoot, "", admission, operatorScope)
+	report, err := executeTransitionsReportScoped(projectRoot, "", admission, review)
 	if errors.Is(err, errCheckedTransitionBlocked) {
 		return resumeTransitionReport{}
 	}
@@ -62,7 +124,7 @@ func reportResumeTransitions(projectRoot string, origin resumeOrigin, resumedChe
 	for _, failure := range report.Failures {
 		failures = append(failures, failure.String())
 	}
-	if err := clearTransitionCheckpointTriggerScoped(projectRoot, resumedCheckpoint, operatorScope != nil); err != nil {
+	if err := clearTransitionCheckpointTriggerScoped(projectRoot, resumedCheckpoint, review != nil); err != nil {
 		failures = append(failures, err.Error())
 	}
 	return resumeTransitionReport{executed: len(report.Results), failure: strings.Join(failures, "; ")}

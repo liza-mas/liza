@@ -3,6 +3,7 @@ package ops
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -399,8 +400,51 @@ func TestResumeChecked_PostCommitGate(t *testing.T) {
 		intervene     func(*testing.T, string, string)
 		wantPassed    bool
 		wantUndecided bool
+		wantLate      bool
 	}{
 		{name: "unchanged", wantPassed: true, wantUndecided: true},
+		{name: "another plan merged", wantPassed: true, wantUndecided: true, intervene: func(t *testing.T, _, file string) {
+			modifyCheckedTestTask(t, file, "late", func(task *models.Task) { task.Status = models.TaskStatusMerged })
+		}},
+		{name: "another plan merged and passed", wantPassed: true, wantUndecided: true, wantLate: true, intervene: func(t *testing.T, _, file string) {
+			modifyCheckedTestTask(t, file, "late", func(task *models.Task) {
+				*task = withPlanCheck(*task, models.PlanCheckPassed, "")
+				task.Status = models.TaskStatusMerged
+			})
+		}},
+		// dependent stays pending with it, or its children would lose the barrier.
+		{name: "approved plan amended", wantPassed: true, intervene: func(t *testing.T, _, file string) {
+			modifyCheckedTestTask(t, file, "undecided", func(task *models.Task) {
+				task.PlanAmendment = &models.PlanAmendment{OriginalOutput: task.Output, Corrections: []string{"fix"}, Applied: []string{"fix"}}
+			})
+		}},
+		{name: "approved plan's output changed", wantPassed: true, intervene: func(t *testing.T, _, file string) {
+			modifyCheckedTestTask(t, file, "undecided", func(task *models.Task) { task.Output[0].Scope = "cmd/" })
+		}},
+		{name: "approved plan retargeted", wantPassed: true, intervene: func(t *testing.T, _, file string) {
+			modifyCheckedTestTask(t, file, "undecided", func(task *models.Task) { task.DependsOn = []string{"passed"} })
+		}},
+		{name: "held plan released", wantPassed: true, wantUndecided: true, intervene: func(t *testing.T, _, file string) {
+			modifyCheckedTestTask(t, file, "held", clearCheckedTestHold)
+		}},
+		{name: "approved plan held and released", wantPassed: true, intervene: func(t *testing.T, _, file string) {
+			modifyCheckedTestTask(t, file, "undecided", func(task *models.Task) {
+				persistPlanCheck(task, planCheckChange{
+					check: &models.PlanCheck{Verdict: models.PlanCheckHeld, Ask: "wait", By: "orchestrator-1", At: time.Now().UTC()},
+					note:  "held: wait", changed: true,
+				}, "orchestrator-1")
+			})
+			modifyCheckedTestTask(t, file, "undecided", clearCheckedTestHold)
+		}},
+		{name: "concern raised on the approved plan and released", wantPassed: true, intervene: func(t *testing.T, _, file string) {
+			modifyCheckedTestTask(t, file, "undecided", func(task *models.Task) {
+				now := time.Now().UTC()
+				task.DecompositionConcerns = []models.DecompositionConcern{{Reports: []models.ConcernReport{{
+					Input: models.ConcernInput{ID: "c1", Handoffs: []string{"undecided"}}, ReportedAt: now,
+					Decisions: []models.ConcernDecision{{Disposition: models.ConcernDismissed, At: now}},
+				}}}}
+			})
+		}},
 		{name: "new sprint checkpoint", intervene: func(t *testing.T, _, file string) {
 			moveCheckedTestCheckpoint(t, file, models.SprintStatusCheckpoint)
 		}},
@@ -419,14 +463,21 @@ func TestResumeChecked_PostCommitGate(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
+			// late is still unmerged when the checkpoint is resumed.
+			late := handoffPlan("late", "code-planning-pair")
+			late.Status = models.TaskStatusCodingPlanApproved
 			stateFile := writeCheckedResumeState(t, root, &checkedResumeStamp, func(s *models.State) {
 				s.PipelineVersion = 2
 				s.Sprint.CheckpointTrigger = models.CheckpointTriggerPlanningComplete
 				s.Tasks = []models.Task{
 					withPlanCheck(handoffPlan("passed", "code-planning-pair"), models.PlanCheckPassed, ""),
 					handoffPlan("undecided", "code-planning-pair"),
+					// Waits on undecided, so only the operator's review expands it.
+					withPlanCheck(handoffPlan("dependent", "code-planning-pair", "undecided"), models.PlanCheckPassed, ""),
+					withPlanCheck(handoffPlan("held", "code-planning-pair"), models.PlanCheckHeld, "provision the database"),
+					late,
 				}
-				s.Sprint.Scope.Planned = []string{"passed", "undecided"}
+				s.Sprint.Scope.Planned = []string{"passed", "undecided", "dependent", "held", "late"}
 			})
 			var intervened []byte
 			afterResumeCommitTestHook = func() {
@@ -452,12 +503,202 @@ func TestResumeChecked_PostCommitGate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for id, want := range map[string]bool{"passed": tc.wantPassed, "undecided": tc.wantUndecided} {
+			for id, want := range map[string]bool{
+				"passed": tc.wantPassed, "undecided": tc.wantUndecided, "dependent": tc.wantUndecided, "held": false, "late": tc.wantLate,
+			} {
 				if got := after.FindTask(id).TransitionsExecuted["code-plan-to-coding"]; got != want {
 					t.Errorf("%s plan expanded = %v, want %v", id, got, want)
 				}
 			}
 		})
+	}
+}
+
+// An approved plan expands only after every plan it depends on has: expanded
+// first, its children would lose the dependency on that upstream's children.
+// That holds wherever the upstream sits in the task list, and whether the plan
+// names it or the superseded plan it replaced.
+func TestResumeChecked_ApprovedPlanWaitsForItsUpstream(t *testing.T) {
+	const transition = "code-plan-to-coding"
+	pass := func(task *models.Task) {
+		persistPlanCheck(task, planCheckChange{
+			check: &models.PlanCheck{Verdict: models.PlanCheckPassed, By: "orchestrator-1", At: time.Now().UTC()}, note: "passed", changed: true,
+		}, "orchestrator-1")
+	}
+	breakOutput := func(task *models.Task) { task.Output[0].InheritInputs = invalidHandoffPlan().Output[0].InheritInputs }
+	cases := []struct {
+		name        string
+		upstream    func(*models.Task) // as the resume finds it
+		refusedOnce bool               // refused by an earlier pass, then held
+		intervene   func(*models.Task)
+		wantExpands bool
+		wantError   bool // the upstream's own refusal is reported
+	}{
+		{name: "approved with it", wantExpands: true},
+		{name: "merged late and passed", wantExpands: true,
+			upstream:  func(up *models.Task) { up.Status = models.TaskStatusCodingPlanApproved },
+			intervene: func(up *models.Task) { up.Status = models.TaskStatusMerged; pass(up) }},
+		{name: "still unmerged",
+			upstream: func(up *models.Task) { up.Status = models.TaskStatusCodingPlanApproved }},
+		{name: "approved but refused", wantError: true,
+			upstream: func(up *models.Task) { breakOutput(up) }},
+		{name: "merged late, passed and refused", wantError: true,
+			upstream: func(up *models.Task) {
+				breakOutput(up)
+				up.Status = models.TaskStatusCodingPlanApproved
+			},
+			intervene: func(up *models.Task) { up.Status = models.TaskStatusMerged; pass(up) }},
+		{name: "refused before, then released and passed",
+			upstream: func(up *models.Task) { breakOutput(up); pass(up) }, refusedOnce: true,
+			intervene: func(up *models.Task) { clearCheckedTestHold(up); pass(up) }},
+		{name: "held", upstream: func(up *models.Task) { *up = withPlanCheck(*up, models.PlanCheckHeld, "wait") }},
+		{name: "replanned since", intervene: func(up *models.Task) {
+			up.TransitionsExecuted = map[string]bool{models.ReplannedTransition: true, transition: true}
+		}},
+		{name: "retired since", intervene: func(up *models.Task) {
+			*up = withPlanCheck(*up, models.PlanCheckRetired, "")
+			up.PlanCheck.Ruling = "D-1"
+		}},
+	}
+	for i := range 4 * len(cases) {
+		tc, superseded, last := cases[i/4], i%2 == 1, i/2%2 == 1
+		t.Run(fmt.Sprintf("%s/superseded edge %v/upstream last %v", tc.name, superseded, last), func(t *testing.T) {
+			root := t.TempDir()
+			up := handoffPlan("up", "code-planning-pair")
+			if tc.upstream != nil {
+				tc.upstream(&up)
+			}
+			file := writeCheckedResumeState(t, root, &checkedResumeStamp, func(s *models.State) {
+				s.PipelineVersion = 2
+				s.Sprint.CheckpointTrigger = models.CheckpointTriggerPlanningComplete
+				edge := "up"
+				if superseded {
+					edge = "old"
+					old := testhelpers.BuildTaskByStatus("old", models.TaskStatusSuperseded, time.Now().UTC())
+					old.RolePair, old.SupersededBy, up.Supersedes = up.RolePair, []string{"up"}, &old.ID
+					s.Tasks = []models.Task{old}
+				} else {
+					s.Tasks = nil
+				}
+				s.Tasks = append(s.Tasks, up, handoffPlan("down", "code-planning-pair", edge), handoffPlan("tail", "code-planning-pair", "down"))
+				if last {
+					slices.Reverse(s.Tasks)
+				}
+				s.Sprint.Scope.Planned = []string{"up", "down", "tail"}
+			})
+			if tc.refusedOnce {
+				if _, err := ExecuteTransitionsReportWith(root, "", AdmitReviewed); err != nil {
+					t.Fatal(err)
+				}
+				modifyCheckedTestTask(t, file, "up", func(task *models.Task) {
+					if handoffFailureCount(task) != 1 {
+						t.Fatal("fixture recorded no refusal")
+					}
+					*task = withPlanCheck(*task, models.PlanCheckHeld, "wait")
+				})
+			}
+			afterResumeCommitTestHook = func() {
+				if tc.intervene != nil {
+					modifyCheckedTestTask(t, file, "up", tc.intervene)
+				}
+			}
+			t.Cleanup(func() { afterResumeCommitTestHook = nil })
+
+			result, err := ResumeAtCheckpoint(root, "human", checkedResumeStamp)
+			if err != nil || (result.TransitionError != "") != tc.wantError {
+				t.Fatalf("checked resume = %+v, %v, want a transition error: %v", result, err, tc.wantError)
+			}
+			after, err := db.For(file).Read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for id, upstream := range map[string]string{"down": "up", "tail": "down"} {
+				if got := after.FindTask(id).TransitionsExecuted[transition]; got != tc.wantExpands {
+					t.Errorf("%s expanded = %v, want %v", id, got, tc.wantExpands)
+				}
+				child, want := after.FindTask(perSubtaskChildID(id, "code", 0)), []string{perSubtaskChildID(upstream, "code", 0)}
+				if (child != nil) != tc.wantExpands {
+					t.Errorf("%s has a child = %v, want %v", id, child != nil, tc.wantExpands)
+				} else if child != nil && !slices.Equal(child.DependsOn, want) {
+					t.Errorf("%s child depends on %v, want %v", id, child.DependsOn, want)
+				}
+			}
+		})
+	}
+}
+
+// A plan expanded earlier in the pass may supersede the upstream itself.
+func TestResumeChecked_ApprovedPlanWaitsForAnUpstreamSupersededInThePass(t *testing.T) {
+	root := t.TempDir()
+	file := writeCheckedResumeState(t, root, &checkedResumeStamp, func(s *models.State) {
+		s.PipelineVersion = 2
+		s.Sprint.CheckpointTrigger = models.CheckpointTriggerPlanningComplete
+		up := handoffPlan("up", "code-planning-pair")
+		up.Status, up.Output = models.TaskStatusDraftCodingPlan, nil
+		arch := handoffPlan("arch", "architecture-pair")
+		arch.Output[0].Supersedes = "up"
+		s.Tasks = []models.Task{arch, up, handoffPlan("down", "code-planning-pair", "up")}
+		s.Sprint.Scope.Planned = []string{"arch", "up", "down"}
+	})
+
+	result, err := ResumeAtCheckpoint(root, "human", checkedResumeStamp)
+	if err != nil || result.TransitionError != "" {
+		t.Fatalf("checked resume = %+v, %v", result, err)
+	}
+	after, err := db.For(file).Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := after.FindTask("up").Status; got != models.TaskStatusSuperseded {
+		t.Fatalf("fixture: up is %s, want it superseded by arch's child", got)
+	}
+	if after.FindTask("down").TransitionsExecuted["code-plan-to-coding"] {
+		t.Error("down expanded before the plan that replaced its upstream")
+	}
+}
+
+func TestResumeChecked_NamedCorrection(t *testing.T) {
+	original := handoffPlan("original", "code-planning-pair")
+	correction := handoffPlan("correction", original.RolePair, original.ID)
+	root, file := setupPlanCheckTest(t, original, correction)
+	if _, err := RecordPlanCheck(root, PlanCheckInput{
+		TaskID: original.ID, Action: PlanCheckActionReplace, ReplacedBy: correction.ID, ChangedBy: "operator",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RecordPlanCheck(root, PlanCheckInput{
+		TaskID: correction.ID, Action: PlanCheckActionPass, Authority: orchestratorAuthority(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, err := SprintCheckpoint(root, models.CheckpointTriggerPlanningComplete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := ResumeAtCheckpoint(root, "human", checkpoint.CheckpointAt)
+	if err != nil || result.TransitionError != "" {
+		t.Fatalf("checked resume = %+v, %v", result, err)
+	}
+	after, err := db.For(file).Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.FindTask("correction-code-0") == nil || after.FindTask("original-code-0") != nil {
+		t.Fatal("only the named correction should create a child")
+	}
+}
+
+func clearCheckedTestHold(task *models.Task) {
+	persistPlanCheck(task, planCheckChange{note: "cleared held", changed: true}, "human")
+}
+
+func modifyCheckedTestTask(t *testing.T, file, id string, change func(*models.Task)) {
+	t.Helper()
+	if err := db.For(file).Modify(func(s *models.State) error {
+		change(s.FindTask(id))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

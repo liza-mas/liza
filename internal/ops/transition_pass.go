@@ -38,13 +38,13 @@ type transitionPass struct {
 	projectRoot   string
 	triggerFilter string
 	admission     TransitionAdmission
-	// operatorScope, when set, bounds an AdmitOperator pass: inside the state
-	// transaction it reports whether the operator's review still covers the
-	// current state; when it does not, the pass runs under AdmitReviewed.
-	operatorScope func(*models.State) bool
-	resolver      *pipeline.Resolver
-	handoff       PlanHandoffDomain
-	blackboard    *db.Blackboard
+	// review, when set, bounds admission to the plans a checked resume approved;
+	// covered is that set, judged inside the state transaction.
+	review     *operatorReview
+	covered    map[string]bool
+	resolver   *pipeline.Resolver
+	handoff    PlanHandoffDomain
+	blackboard *db.Blackboard
 
 	directChecks    map[string]directCodingGenerationCheck
 	integrationHEAD string
@@ -107,20 +107,41 @@ func (p *transitionPass) needsGeneration(preState *models.State, task *models.Ta
 
 // execute is the pass body, run inside the single state transaction.
 func (p *transitionPass) execute(s *models.State) error {
-	if p.operatorScope != nil && checkedTransitionBlocked(s) {
-		return errCheckedTransitionBlocked
+	if p.review != nil {
+		if checkedTransitionBlocked(s) {
+			return errCheckedTransitionBlocked
+		}
+		p.covered = p.review.covered(p.handoff, s)
 	}
 	p.now = time.Now().UTC()
-	if p.admission == AdmitOperator && p.operatorScope != nil && !p.operatorScope(s) {
-		p.admission = AdmitReviewed
-	}
 	pending := p.fenceDirectCoding(s, p.collect(s))
+	if p.review != nil {
+		p.canonicalizeDependencies(s, pending)
+	}
 	sorted, cycles, downstreamBlocked := topoSortPending(pending, s)
 	p.recordCycles(s, cycles, downstreamBlocked)
 	p.executeSorted(s, sorted)
 	p.snapshotBaseCommit(s)
 	p.planChildren(s)
 	return nil
+}
+
+// admissionFor is the pass's admission for one plan: a plan outside a checked
+// resume's review needs the orchestrator's pass.
+func (p *transitionPass) admissionFor(taskID string) TransitionAdmission {
+	if p.review != nil && !p.covered[taskID] {
+		return AdmitReviewed
+	}
+	return p.admission
+}
+
+// canonicalizeDependencies points the pending plans at the replacements of their
+// superseded dependencies before the pass orders and checks them by dependency
+// (ADR-0077). One it cannot resolve is left as is: executeOne refuses that plan.
+func (p *transitionPass) canonicalizeDependencies(s *models.State, pending []pendingTx) {
+	for _, tx := range pending {
+		_ = canonicalizeTaskDependsOnForTransition(s, p.resolver, s.FindTask(tx.taskID))
+	}
 }
 
 // collect gathers the available transitions, then the incomplete ones (crash
@@ -188,10 +209,11 @@ func (p *transitionPass) admitsAvailable(s *models.State, task *models.Task, nam
 	if !p.resolver.TransitionApplies(name, task.Output) {
 		return false
 	}
-	if p.admission == AdmitReviewed && p.handoff.TransitionFailure(s, task, name) != nil {
+	admission := p.admissionFor(task.ID)
+	if admission == AdmitReviewed && p.handoff.TransitionFailure(s, task, name) != nil {
 		return false
 	}
-	return !p.handoff.GatesTransition(task, name) || admitsHandoff(p.handoff, s, task, p.admission)
+	return !p.handoff.GatesTransition(task, name) || admitsHandoff(p.handoff, s, task, admission)
 }
 
 // collectIncomplete queues executed transitions whose children are not all present.
@@ -305,8 +327,16 @@ func (p *transitionPass) executeSorted(s *models.State, sorted []pendingTx) {
 	for _, tx := range sorted {
 		task := s.FindTask(tx.taskID)
 		// Earlier transitions in this pass may have repaired selected inputs.
-		if p.admission == AdmitReviewed && p.handoff.TransitionFailure(s, task, tx.name) != nil {
+		if p.admissionFor(tx.taskID) == AdmitReviewed && p.handoff.TransitionFailure(s, task, tx.name) != nil {
 			continue
+		}
+		// Upstreams were attempted first: a checked resume checks they expanded,
+		// resolving again one that an earlier transition superseded.
+		if p.review != nil && p.handoff.GatesTransition(task, tx.name) && !task.TransitionsExecuted[tx.name] {
+			p.canonicalizeDependencies(s, []pendingTx{tx})
+			if p.handoff.awaitsUpstream(s, task) {
+				continue
+			}
 		}
 		if !planningAttemptStamped && p.handoff.Pending(task) && !task.TransitionsExecuted[tx.name] {
 			passStart := p.now

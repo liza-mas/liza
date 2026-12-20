@@ -578,8 +578,7 @@ func resume(projectRoot, changedBy string, origin resumeOrigin, expectedCheckpoi
 	}
 
 	var decision resumeDecision
-	var resumed models.Sprint // the sprint the resume committed
-	var haltBoundary int
+	var review *operatorReview // what a checked resume approved
 	resumeMutation := func(completionAuthorization *effectiveIntegrationCompletionAuthorization) error {
 		decision = resumeDecision{}
 		return blackboard.Modify(func(s *models.State) error {
@@ -589,9 +588,8 @@ func resume(projectRoot, changedBy string, origin resumeOrigin, expectedCheckpoi
 			if err := decision.apply(s, projectRoot, changedBy, origin, expectedCheckpoint, completionAuthorization); err != nil {
 				return err
 			}
-			resumed = s.Sprint
 			if expectedCheckpoint != nil && decision.runTransitions {
-				haltBoundary = latestHaltBoundary(s)
+				review = operatorReviewOf(s, projectRoot)
 			}
 			return nil
 		})
@@ -618,15 +616,7 @@ func resume(projectRoot, changedBy string, origin resumeOrigin, expectedCheckpoi
 	}
 	var transitions resumeTransitionReport
 	if decision.runTransitions {
-		// A checked resume reviewed one checkpoint: a checkpoint opened after
-		// its commit or an intervening HALT invalidates that review.
-		var operatorScope func(*models.State) bool
-		if expectedCheckpoint != nil {
-			operatorScope = func(s *models.State) bool {
-				return !sprintMovedSinceResume(s.Sprint, resumed) && latestHaltBoundary(s) == haltBoundary
-			}
-		}
-		transitions = reportResumeTransitions(projectRoot, origin, decision.checkpoint, operatorScope)
+		transitions = reportResumeTransitions(projectRoot, origin, decision.checkpoint, review)
 	}
 
 	return &ResumeResult{

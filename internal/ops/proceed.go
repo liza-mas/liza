@@ -481,17 +481,17 @@ func ExecuteTransitionsReportWith(projectRoot string, triggerFilter string, admi
 }
 
 // executeTransitionsReportScoped is ExecuteTransitionsReportWith whose
-// checked pass skips active checkpoints and HALTs under the lock. Otherwise an
-// AdmitOperator pass falls back to AdmitReviewed when operatorScope, judged
-// inside the state transaction, reports the operator's review no longer covers
-// the state. A nil operatorScope never falls back.
-func executeTransitionsReportScoped(projectRoot string, triggerFilter string, admission TransitionAdmission, operatorScope func(*models.State) bool) (TransitionReport, error) {
+// checked pass skips active checkpoints and HALTs under the lock. Otherwise its
+// admission applies only to the plans review, judged inside the state
+// transaction, still covers; any other plan needs AdmitReviewed. A nil review
+// bounds nothing.
+func executeTransitionsReportScoped(projectRoot string, triggerFilter string, admission TransitionAdmission, review *operatorReview) (TransitionReport, error) {
 	resolver, _, err := loadResolverWithRuntimePolicy(projectRoot)
 	if err != nil {
 		return TransitionReport{}, fmt.Errorf("failed to load pipeline config: %w", err)
 	}
 	pass := &transitionPass{
-		projectRoot: projectRoot, triggerFilter: triggerFilter, admission: admission, operatorScope: operatorScope,
+		projectRoot: projectRoot, triggerFilter: triggerFilter, admission: admission, review: review,
 		resolver: resolver, handoff: NewPlanHandoffDomain(resolver), blackboard: db.For(paths.New(projectRoot).StatePath()),
 	}
 	preState := pass.readInputs()

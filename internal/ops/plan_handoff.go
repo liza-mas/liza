@@ -2,6 +2,7 @@ package ops
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/pipeline"
@@ -295,6 +296,29 @@ func (d PlanHandoffDomain) replacementBlocker(state *models.State, task *models.
 		}
 	}
 	return worst, blocker
+}
+
+// awaitsUpstream reports whether a planning dependency of task has not run its
+// own hand-off, whatever the reason: not merged yet, still pending (undecided,
+// held, refused), replanned or retired. Task's children would inherit no
+// dependency on that upstream's. Unlike upstreamBlocker it trusts no admission.
+// Task's dependencies must be canonical.
+func (d PlanHandoffDomain) awaitsUpstream(state *models.State, task *models.Task) bool {
+	return slices.ContainsFunc(task.DependsOn, func(id string) bool {
+		dep := state.FindTask(id)
+		switch {
+		case dep == nil:
+			return false
+		case dep.Status == models.TaskStatusMerged:
+			// The named correction may depend on the original it replaces (ADR-0159).
+			if dep.PlanCheckVerdictOf() == models.PlanCheckReplaced && dep.PlanCheck.ReplacedBy == task.ID {
+				return false
+			}
+			return d.InDomain(dep) && (d.Pending(dep) || dep.TransitionsExecuted[models.ReplannedTransition] || dep.PlanHandoffRetired())
+		default:
+			return !dep.Status.IsTerminal() && len(d.gatedByPair[dep.RolePair]) > 0
+		}
+	})
 }
 
 type upstreamKind int
