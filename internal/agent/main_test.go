@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/liza-mas/liza/internal/agentlaunch"
+	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/providers"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
@@ -26,5 +27,7 @@ import (
 func TestMain(m *testing.M) {
 	agentlaunch.UseRuntimeCatalog(providers.EmbeddedCatalog())
 	testhelpers.DisableIndexEnvGates()
+	// Tests whose post-worktree setup fails need the retry, not its pause.
+	ops.SetPostWorktreeSetupRetryDelayForTest(0)
 	os.Exit(m.Run())
 }
