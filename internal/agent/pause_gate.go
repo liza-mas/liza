@@ -114,8 +114,8 @@ func awaitRoleGate(ctx context.Context, projectRoot, roleType string, checkHeart
 }
 
 // pausePollInterval is how often a paused supervisor re-reads the state to see
-// whether the pause was lifted.
-const pausePollInterval = 5 * time.Second
+// whether the pause was lifted. Overridable in tests.
+var pausePollInterval = 5 * time.Second
 
 func waitWhilePaused(ctx context.Context, projectRoot string, roleType string) error {
 	logger := GetLogger()

@@ -33,6 +33,10 @@ func TestRunSupervisorWaitAdmission(t *testing.T) {
 		{"cancel_while_paused", "code-reviewer", "event", "cancel"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// Both stay well below the paused window checked further down, so the
+			// ticker case wakes inside it and reaches the pause gate.
+			withAbortTickInterval(t, 100*time.Millisecond)
+			withPausePollInterval(t, 100*time.Millisecond)
 			root := t.TempDir()
 			testhelpers.SetupTestGitRepo(t, root)
 			statePath, _ := testhelpers.SetupLizaDir(t, root)
@@ -130,7 +134,7 @@ func TestRunSupervisorWaitAdmission(t *testing.T) {
 				}
 			}
 
-			// Cover the one-second ticker/poll paths as well as notification.
+			// Outlast the fallback tick and the one-second poll as well as notification.
 			select {
 			case <-providerStarted:
 				t.Fatal("provider started after PAUSED work became available")

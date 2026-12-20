@@ -1293,6 +1293,15 @@ func withAbortTickInterval(t *testing.T, d time.Duration) {
 	t.Cleanup(func() { abortTickInterval = original })
 }
 
+// withPausePollInterval shortens how often a paused supervisor re-reads the
+// state, for tests that resume or stop it.
+func withPausePollInterval(t *testing.T, d time.Duration) {
+	t.Helper()
+	original := pausePollInterval
+	pausePollInterval = d
+	t.Cleanup(func() { pausePollInterval = original })
+}
+
 // silentWatcher is a watcher whose Events channel never fires,
 // simulating the TOCTOU race where fsnotify misses a state change.
 type silentWatcher struct {
