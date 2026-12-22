@@ -102,7 +102,7 @@ Then choose the depth from what they said and say it in one plain line with its 
 | Phase 0 | One plain line on who decides what; nothing to accept | Same | Contract gate: the ownership split accepted |
 | Orientation | One line per turn | Same | Same, plus the phase header block on phase entry |
 | Phase 2 | Consequential decisions, and every acceptance criterion's proof cost | Every decision | Every decision |
-| Phase 4 | Readiness check alone, from a session that did not coach the document | Cold adversarial review, optional `systemic-thinking`, then the readiness check | Same |
+| Phase 4 | Readiness check alone, from a session that did not coach the document | Cold adversarial review, then the readiness check | Same |
 
 `full` is the process as it stood before depths existed. Depth changes how and when the core rules apply, never whether: at every depth each product decision is the human's, unclaimed markers and the decision record stay, the problem statement settles before any option is ranked, and the gate runs from an independent session.
 
@@ -124,7 +124,7 @@ Then choose the depth from what they said and say it in one plain line with its 
 
 **Phase 3 — Record.** Draft the document section by section from the decision record, following the altitude's section set. Every product decision must trace to a human turn in phase 1 or 2, or to the human's own words in the phase 0 opening conversation; mark anything else unclaimed and resolve it before moving on. Present sections for correction as you go, not as a finished document.
 
-**Phase 4 — Verify.** Authoring is complete when the human says the draft says what they mean. Reconcile the decision record first. At `standard` and `full`, then, in this order: hand the document to an independent session for adversarial review (see below), which applies `check-§BRAND_NAME_LOWER§-input-readiness` as the structured half of its pass; optionally run `systemic-thinking`; resolve every finding; then that same session issues the readiness verdict on the document as it now stands. At `light`, the independent session runs `check-§BRAND_NAME_LOWER§-input-readiness` alone. At every depth the verdict is the last thing that happens in phase 4, and this session is not what issues it.
+**Phase 4 — Verify.** Authoring is complete when the human says the draft says what they mean. Reconcile the decision record first. At `standard` and `full`, then, in this order: hand the document to an independent session for adversarial review (see below), which applies `check-§BRAND_NAME_LOWER§-input-readiness` as the structured half of its pass; resolve every finding; then that same session issues the readiness verdict on the document as it now stands. At `light`, the independent session runs `check-§BRAND_NAME_LOWER§-input-readiness` alone. At every depth the verdict is the last thing that happens in phase 4, and this session is not what issues it.
 
 Resolve does not mean obey. Each finding is fixed, fixed with the objection recorded, or contested naming a concrete harm — the reviewer then Accepts, Counters, Refutes, or Escalates. An escalated finding needs a human disposition before phase 4 closes; without one the run is incomplete, not complete.
 
@@ -239,7 +239,7 @@ Every obligation here states when it does not apply — by depth, altitude, or t
 | Skill | Relationship |
 |---|---|
 | `check-§BRAND_NAME_LOWER§-input-readiness` | The judge to this producer. Owns the pass/fail rubric; run at the end of phase 4 by an independent session, never by this one. |
-| `systemic-thinking` | Optional final pass at phase 4, at `standard` and `full`, for frame-level and dynamic risk. |
+| `systemic-thinking` | Run by the readiness check at every depth, for frame-level and dynamic risk. No separate pass here. |
 | `feynman` | Use at phase 2 when a decision resists plain-language statement. |
 | `code-review` | The two-sided protocol the phase-4 adversarial review runs under. Read it completely before reviewing or answering. |
 | `epic-writing`, `user-story-writing`, `architecture-planning` | Downstream agent-side producers that consume this document. Do not run them here. |

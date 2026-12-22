@@ -27,7 +27,7 @@
 + .liza/skills/black-box-red-testing directory 0755 -
 + .liza/skills/black-box-red-testing/SKILL.md file 0644 18e751d7937eb458276b5b7e5895bc9d86a490f01645f3f02ed3edaf8a5ad180
 + .liza/skills/check-liza-input-readiness directory 0755 -
-+ .liza/skills/check-liza-input-readiness/SKILL.md file 0644 62bdba842d6902aa599130cd6074d66ae3696a5dbd45aa5dee9afcab5384a63e
++ .liza/skills/check-liza-input-readiness/SKILL.md file 0644 1910890711552b468112e325b15b952319aca75702c0f3c5e5692ea1d7464996
 + .liza/skills/checkpoint-summary directory 0755 -
 + .liza/skills/checkpoint-summary/SKILL.md file 0644 8fa23cd601f26324e960daa8cfe038abd5f6524632e6066a86baf378cf9f41e1
 + .liza/skills/clean-code directory 0755 -
@@ -69,7 +69,7 @@
 + .liza/skills/generic-subagent directory 0755 -
 + .liza/skills/generic-subagent/SKILL.md file 0644 984427acba8bae90f92ef334905f88b08355d0f01cc10d412b4a065f49b6cfcc
 + .liza/skills/goal-writing directory 0755 -
-+ .liza/skills/goal-writing/SKILL.md file 0644 b62286485948cc97dc04b3516ba3944d62d8117ad8e3aa54f854745840cb4038
++ .liza/skills/goal-writing/SKILL.md file 0644 537eb489ef4ee476b4509b0c0c4b44ab092139c8838f24652a29722c7af403b2
 + .liza/skills/goal-writing/references directory 0755 -
 + .liza/skills/goal-writing/references/rubrics.md file 0644 c089e09678bf632c6aa36efab1a06245d56a9df69646f90d1dea56038933ba81
 + .liza/skills/have-you-considered directory 0755 -
@@ -146,4 +146,4 @@
 + .liza/support-docs/TROUBLESHOOTING.md file 0644 0b78f07a8b07b3bba850de2fc8484423b0aa910c4075c1d855831011a7bb90a9
 + .liza/support-docs/USAGE_MULTI_AGENTS.md file 0644 157d89a75db9053372e61b01ec2972f383a240382cf5d6cdabf5360fe28fb547
 + .liza/support-docs/USAGE_PAIRING.md file 0644 9b65415ef39b9291b3566bea8c8d5a9c0b66064f93a8bdb03017461d7b256d27
-+ .liza/support-docs/how-to-produce-a-goal.md file 0644 cbf7af9df2c899d32aae195048d6ad38dade38d07cc104550f9c9a101a7c0645
++ .liza/support-docs/how-to-produce-a-goal.md file 0644 a23b9659da1367db2d15944d68df6cbbb2d29fdb155957060db33493db946db9

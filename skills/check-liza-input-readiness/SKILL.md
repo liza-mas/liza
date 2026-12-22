@@ -136,7 +136,17 @@ Blockers:
 - Tests or validation strategy are missing.
 - The document requires agents to discover major design decisions from scratch.
 
-## 5. Report
+## 5. Run the Systemic Pass
+
+In rigorous mode, always invoke `systemic-thinking` on the document, whatever steps 2 to 4 found. They check that each part is present and clear; this pass checks that the parts hold together once the system runs. Without it, issue no verdict.
+
+Classify each finding:
+- **Blocker**: it leaves open a decision this run needs and the human owns at this entry point, including two requirements that cannot both hold.
+- **Note**: a downstream stage may resolve it, or nothing in this run depends on it.
+
+A systemic blocker's **Fix** is the question the human must answer, never a design. Proportionality still binds the answer: a finding does not justify more scope by itself. When a finding repeats a gap from steps 3 or 4, report it once. Assess every relevant issue, including previously documented ones. Findings stay in the report. Skip the skill's issue-registry filtering, persistence steps and save prompt.
+
+## 6. Report
 
 Use this format:
 
@@ -160,6 +170,7 @@ One-paragraph rationale.
 | Area | Status | Evidence | Gap |
 |------|--------|----------|-----|
 | Intent | Pass / Note / Blocker | [location] | [gap or "-"] |
+| Systemic coherence | Pass / Note / Blocker | [`[CATEGORY]` findings, or "No systemic issues identified."] | [gap or "-"] |
 
 ## Blockers
 
@@ -204,14 +215,14 @@ Use it before a document exists, or to see how far the material is from an entry
 
 An estimate is never a verdict: it never passes a gate and is never recorded as readiness. The session that wrote the material may run it; independence binds the rigorous mode only. It never modifies the material.
 
-## 6. Re-Check
+## 7. Re-Check
 
 A document routed to `goal-writing` and returned arrives here again. A re-check is not a fresh assessment:
 
 - Reconcile every prior blocker explicitly as **Resolved**, **Partially addressed**, or **Still present**. Do not re-derive them from scratch, and do not restate a resolved one.
 - Any critical-path gap present in the document may block, whenever it is found. A gap missed in round 1 does not become acceptable by having been missed; unlike a code review, which is bounded by a diff, this gate is bounded by nothing smaller than the whole document, and letting an unready document through is the failure it exists to prevent.
 - Anti-churn applies to the non-blocking half only: do not accumulate fresh `Note`s round after round on a document that is converging, and do not re-raise a resolved finding.
-- Assess the document as it now stands, not the delta. The document is what converges — the finding set follows it down as gaps close, and may still grow when the document has a gap nobody had reached yet.
+- Assess the document as it now stands, not the delta, systemic pass included. The document is what converges — the finding set follows it down as gaps close, and may still grow when the document has a gap nobody had reached yet.
 - Open the report with `Round N — blockers X→Y`.
 
 If blockers are not falling while the document grows, say so and stop: that is a document whose problem is its framing or its entry point, and another round will not find it.
@@ -231,6 +242,7 @@ If blockers are not falling while the document grows, say so and stop: that is a
 |-------|--------------|
 | `goal-writing` | Upstream producer for every entry point. Receives `Not ready`, and `Wrong entry point` only when the human chooses to revise rather than switch altitude; `Ready` and `Ready with notes` go to initialization, not back. Independence runs both ways: it must not run this skill's rigorous mode on its own output, and this skill must not fix what it flags. It may run an estimate at any time. |
 | `spec-review` | Deeper corpus quality review. Use after or instead of this skill when the user wants a full consistency audit. |
+| `systemic-thinking` | Run inside every rigorous assessment (step 5). Not part of an estimate. |
 | `checkpoint-summary` | Downstream checkpoint digest after agents have already produced artifacts. |
 | `epic-writing` | Downstream producer for `general-objective` inputs. |
 | `user-story-writing` | Downstream producer after epic planning. |

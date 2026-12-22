@@ -90,13 +90,7 @@ Address the feedback and iterate until the reviewer agent approves.
 
 If you have multiple provider subscriptions, it is highly recommended to make different models review the goal spec.
 
-Optionally add a systemic pass, and address whatever it raises:
-
-```
-/systemic-thinking path/to/your-goal.md
-```
-
-The readiness gate goes **last**, after every edit those reviews produce — a verdict on a document you have since changed certifies nothing. The skill deliberately does not run it: a judge that coached the document is not independent. Run it from a fresh session:
+The readiness gate goes **last**, after every edit those reviews produce — a verdict on a document you have since changed certifies nothing. The skill deliberately does not run it: a judge that coached the document is not independent. The gate includes a `systemic-thinking` pass, so it also reports where the document's parts do not hold together. Run it from a fresh session:
 
 ```
 /check-§BRAND_NAME_LOWER§-input-readiness path/to/your-goal.md <entry-point>
