@@ -184,14 +184,25 @@ func TestAdmissionSlotsNeverExceedMaxConcurrent(t *testing.T) {
 		acquired := make(chan struct{}, waiters)
 		proceed := make(chan struct{})
 		var wg sync.WaitGroup
+		// A failed check must not leave waiters behind: holders would block on
+		// proceed forever, and queued ones would report on a finished test.
+		ctx, cancel := context.WithCancel(context.Background())
+		var closeProceed sync.Once
+		t.Cleanup(func() {
+			cancel()
+			closeProceed.Do(func() { close(proceed) })
+			wg.Wait()
+		})
 		for range waiters {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
 				slots := &admissionSlots{deadline: time.Now().Add(10 * time.Second)}
-				err := slots.acquire(context.Background(), root, []models.AdmissionLimit{limit})
+				err := slots.acquire(ctx, root, []models.AdmissionLimit{limit})
 				if err != nil {
-					t.Error(err)
+					if ctx.Err() == nil {
+						t.Error(err)
+					}
 				} else if holding.Add(1) > int32(max) {
 					t.Errorf("max_concurrent %d: more holders at once", max)
 				}
@@ -215,7 +226,7 @@ func TestAdmissionSlotsNeverExceedMaxConcurrent(t *testing.T) {
 			proceed <- struct{}{}
 			<-acquired
 		}
-		close(proceed)
+		closeProceed.Do(func() { close(proceed) })
 		wg.Wait()
 	}
 }
