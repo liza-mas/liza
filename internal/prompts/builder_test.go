@@ -1257,6 +1257,7 @@ func TestBlockParentTasksContext_WithEntries(t *testing.T) {
 	tmpl := template.Must(template.New("").Funcs(funcMap).ParseFiles(
 		"templates/blocks/artifact_ref_fallback.tmpl",
 		"templates/blocks/parent_tasks_context.tmpl",
+		"templates/blocks/reference_links.tmpl",
 	))
 
 	data := RoleContextData{
@@ -1312,6 +1313,7 @@ func TestBlockParentTasksContext_Empty(t *testing.T) {
 	tmpl := template.Must(template.New("").Funcs(funcMap).ParseFiles(
 		"templates/blocks/artifact_ref_fallback.tmpl",
 		"templates/blocks/parent_tasks_context.tmpl",
+		"templates/blocks/reference_links.tmpl",
 	))
 
 	data := RoleContextData{
@@ -1333,6 +1335,7 @@ func TestBlockParentTasksContext_EmptySlice(t *testing.T) {
 	tmpl := template.Must(template.New("").Funcs(funcMap).ParseFiles(
 		"templates/blocks/artifact_ref_fallback.tmpl",
 		"templates/blocks/parent_tasks_context.tmpl",
+		"templates/blocks/reference_links.tmpl",
 	))
 
 	data := RoleContextData{

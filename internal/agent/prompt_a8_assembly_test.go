@@ -179,10 +179,14 @@ func TestA8ReferenceHeadCapturedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildReferenceContextWithRepository: %v", err)
 	}
-	for _, want := range []string{"scalar", "parent range", "current range", "inherited"} {
+	underReview := `DOCUMENT UNDER REVIEW "specs/current.md" @ ` + currentReview
+	for _, want := range []string{"scalar", "parent range", underReview, "inherited"} {
 		if !strings.Contains(context, want) {
 			t.Fatalf("context lost %q:\n%s", want, context)
 		}
+	}
+	if strings.Contains(context, "current range") {
+		t.Fatalf("document under review was pasted:\n%s", context)
 	}
 	if len(legacy) != 0 {
 		t.Fatalf("legacy references = %+v, want none for strict carriers", legacy)

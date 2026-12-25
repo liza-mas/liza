@@ -103,6 +103,19 @@ agent in the same authority-fenced state transaction. Correct the failed source
 input or task routing before unblocking; cleared ownership alone does not repair
 a stale authoritative reference.
 
+A prompt over 1,000,000 characters is never launched as is. References it would
+paste become links, largest first, and the supervisor logs `Prompt reduced`.
+Two block reasons mean that was not enough:
+
+- `prompt too large, not launched`: no agent started.
+- `<provider> refused the prompt for its size`: the provider accepts less, and
+  refused one start.
+
+Both name the size, the limit and the largest contributors. Split the task, or
+shorten the documents named, before unblocking: the same prompt fails again. A
+`PROMPT TOO LARGE` alert from the orchestrator has no task to block; its prompt
+is retried until the state behind it shrinks.
+
 ## Recovery Commands
 
 ```bash

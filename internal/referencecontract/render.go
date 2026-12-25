@@ -60,10 +60,29 @@ type Reference struct {
 	Span           string
 	PinnedRevision string
 	Unresolved     string
+	// Obligations are the obligation IDs the declaring carrier's Obligation
+	// Coverage maps to this reference, in declaration order.
+	Obligations []string
+}
+
+// underReview reports whether the carrier is a document under review.
+func (c Carrier) underReview() bool { return c.Class == CarrierReview }
+
+// pastesReferences reports whether the carrier's selected references are
+// rendered in full rather than as pointers.
+func (c Carrier) pastesReferences() bool { return !c.PointerOnly && !c.ElideRefs }
+
+// selects reports whether the carrier's read set includes ref. Without an
+// explicit read set every declared reference is selected.
+func (c Carrier) selects(ref Reference) bool {
+	return c.InlineReferenceIDs == nil || c.InlineReferenceIDs[ref.ID]
 }
 
 // RenderCarriers reconciles observations of the same path and renders the
-// resolved reference context.
+// resolved reference context without reducing it.
+//
+// A document under review is a link at any size: its body is never rendered,
+// and a reference whose text it holds is a link too.
 //
 // Duplicate direct references are emitted once, identified by the text they
 // render rather than by the blob they were pinned at. A direct reference whose
@@ -94,29 +113,18 @@ func RenderCarriers(observations []Carrier) (string, error) {
 	if len(observations) == 0 {
 		return "", nil
 	}
-	winners, err := selectCarrierWinners(observations)
+	composition, err := Compose(observations)
 	if err != nil {
 		return "", err
 	}
-	if err := narrowAssignedSections(winners); err != nil {
-		return "", err
-	}
-	paths := sortedCarrierPaths(winners)
-	emitter := newReferenceEmitter(winners)
-	emitter.planEmission(paths)
-	var out strings.Builder
-	for _, path := range paths {
-		carrier := winners[path]
-		writeCarrierBody(&out, path, carrier)
-		emitter.writeCarrierReferences(&out, carrier)
-	}
-	return strings.TrimRight(out.String(), "\n"), nil
+	return composition.Render(0), nil
 }
 
 // driftNote discloses a reference whose section drifted under its pin, or ""
 // when it did not. A resolvable section shows the current text and names the
 // command that compares it with the pinned one; an unresolvable section shows
-// the pinned text and says why nothing current could be read.
+// the pinned text and says why nothing current could be read. It describes a
+// text the prompt shows; linkNote rewords it for one it does not.
 func driftNote(ref Reference) string {
 	if ref.PinnedRevision == "" {
 		return ""
@@ -126,6 +134,12 @@ func driftNote(ref Reference) string {
 	}
 	return fmt.Sprintf("section changed since its pinned revision %s; current text shown; compare: git diff %s %s -- %s",
 		ref.PinnedRevision, shellQuote(ref.PinnedRevision), shellQuote(ref.Revision), shellQuote(ref.Path))
+}
+
+// linkNote is driftNote for a line that points at the text instead of showing it.
+func linkNote(note string) string {
+	note = strings.Replace(note, "pinned text shown", "pinned section available via pointer", 1)
+	return strings.Replace(note, "current text shown", "current section available via pointer", 1)
 }
 
 func withNote(pointer, note string) string {

@@ -21,4 +21,5 @@ const (
 	alertCategoryIndexHooksUnavailable   = "INDEX HOOKS UNAVAILABLE"
 	alertCategoryCheckpointSummaryFailed = "CHECKPOINT SUMMARY FAILED"
 	alertCategoryLiveAgentTakeover       = "LIVE AGENT TAKEOVER"
+	alertCategoryPromptTooLarge          = "PROMPT TOO LARGE"
 )

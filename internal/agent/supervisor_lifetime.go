@@ -63,6 +63,9 @@ type loopTrackers struct {
 	runtimeFailure     *runtimeFailureTracker
 	backgroundTask     *runtimeFailureTracker
 	consecutiveCrashes int // across tasks; any exit 0 or 42 resets it
+	// oversizeAlerted: the current run of prompts too large to launch, with no
+	// task to block, has raised its alert.
+	oversizeAlerted bool
 }
 
 func newLoopTrackers() loopTrackers {

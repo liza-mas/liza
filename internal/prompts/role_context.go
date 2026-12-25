@@ -221,6 +221,30 @@ type LegacyArtifactReference struct {
 	File  string
 }
 
+// WorkUnderReview is a reviewed range that changes strict documents. They are
+// links at any prompt size: the reviewer assesses them, and reads them whole.
+type WorkUnderReview struct {
+	Documents  []DocumentUnderReview
+	OtherFiles []string
+}
+
+// DocumentUnderReview is one strict document of the reviewed range.
+type DocumentUnderReview struct {
+	Path       string
+	Revision   string
+	Characters int
+}
+
+// ReducedReference is a reference turned from pasted text into a link because
+// the prompt was over its character limit.
+type ReducedReference struct {
+	Target      string // quoted path#heading
+	Revision    string
+	Characters  int
+	Obligations []string
+	Required    bool // declared by the work under review
+}
+
 // TaskCorrectiveContext carries bounded evidence plus recorded scope exceptions,
 // which add file scope only; never lifecycle or review authority.
 type TaskCorrectiveContext struct {
@@ -318,6 +342,9 @@ type RoleContextData struct {
 	PriorAttemptRejection    string // reviewer feedback from prior attempt (empty unless AttemptNum == 2 and Note present)
 	ResolvedReferenceContext string // pre-rendered strict carrier and direct-reference spans, empty for legacy-only context
 	LegacyArtifactReferences []LegacyArtifactReference
+	WorkUnderReview          *WorkUnderReview   // nil when the reviewed range changes no strict document
+	ReducedReferences        []ReducedReference // empty when the prompt fits with every reference pasted
+	PromptCharacterLimit     int
 
 	// Review (populated for reviewer roles)
 	BaseCommit      string // git diff base for reviewer
@@ -405,6 +432,12 @@ type RoleContextData struct {
 	// Declarative (from pipeline YAML)
 	MandatoryDocs []string
 	Skills        []string
+}
+
+// HasReferenceLinks reports whether some strict context is a link the agent has
+// to follow rather than text in the prompt.
+func (d *RoleContextData) HasReferenceLinks() bool {
+	return d.WorkUnderReview != nil || len(d.ReducedReferences) > 0
 }
 
 // ShellIntegrationWorktree returns the worktree as one POSIX shell operand.

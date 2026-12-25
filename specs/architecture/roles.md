@@ -217,7 +217,11 @@ roots, parent-carrier references are also pointers except on the most-specific s
 current-review declarations retain full spans (ADR-0180). Architect/code-planner doers
 with an exact assigned Scope and explicit `**Direct references:** ["product-id", "shared-id"]` read set render
 only that section and selected spans; other carrier bodies/sections remain pinned navigation
-(ADR-0179). Full discovery, freshness, drift and proof checks still apply to every reference.
+(ADR-0179). A document under review is never inlined: its reviewer gets the range, its path and
+the review commit, and reads it whole. A prompt over 1,000,000 characters turns its largest inlined
+references into links, listed with their obligations, until it fits; one that cannot fit, or that a
+provider refuses for its size, blocks its task (ADR-0260).
+Full discovery, freshness, drift and proof checks still apply to every reference.
 New master and specialized architecture outputs require exact Scope-heading fragments.
 Bare refs, missing declarations, marker-free artifacts and other roles retain the above rendering;
 existing child adoption requires reviewed owner correction and authorized retargeting/recreation.
@@ -550,9 +554,10 @@ For code reviews, current integration drift is checked separately immediately be
 ### Reference-First Planning Artifact Review
 
 Epic Plan, US, Architecture, and Code Plan Reviewers apply `spec-review` plus the shared
-Reference-First Authoring contract. They review the assigned carrier and declared direct-reference
-spans, not every ancestor by default. Mechanical revision, path, freshness, and exact-heading span
-checks occur before launch. Reviewers remain responsible for semantic completeness: every assigned
+Reference-First Authoring contract. They read every document under review completely, in sections
+when it is long, and its declared direct references, not every ancestor by default. They open each
+reference the prompt marks REQUIRED and list in the verdict what they opened (ADR-0260).
+Mechanical revision, path, freshness, and exact-heading span checks occur before launch. Reviewers remain responsible for semantic completeness: every assigned
 behavior, boundary, dependency, proof, and effective finding must map to a carrier whose span
 actually contains it. Material changes outside the declared read set still require reviewer
 judgment and the existing current-spec/spec-change process.

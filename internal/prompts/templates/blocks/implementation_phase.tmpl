@@ -4,7 +4,7 @@
 --- IMPLEMENTATION PHASE ---
 {{- if ne .ResolvedReferenceContext ""}}
 Use the strict carrier and direct-reference spans in RESOLVED REFERENCE CONTEXT. Do not re-read
-their worktree or branch copies. Follow any legacy task-ref routes listed in that context.
+their worktree or branch copies. Follow any legacy task-ref routes listed in that context.{{template "linked-spans" .}}
 {{- if ne .PlanRef ""}}
 Use the implementation plan context identified by {{.PlanRef}} for task decomposition.
 {{- end}}
@@ -264,7 +264,7 @@ Won't scope (contract: Priority, Commitments and Proof Stage).
 1. Work ONLY in the worktree directory. Use git -C {{.Worktree}} for all git commands.
 2. Invoke skill: {{.RequireSkill "user-story-writing"}} FIRST.
 {{- if ne .ResolvedReferenceContext ""}}
-3. Use strict spans and any explicit legacy task-ref route in RESOLVED REFERENCE CONTEXT.
+3. Use strict spans and any explicit legacy task-ref route in RESOLVED REFERENCE CONTEXT.{{template "linked-spans" .}}
    Locate your assigned capability by matching task SCOPE.
 {{- else}}
 3. Artifact refs are repo-relative. Read {{.Worktree}}/{{.EpicRef}} first; if absent, use `git -C {{.Worktree}} show {{.IntegrationBranch}}:{{.EpicRef}}`.{{- if ne .EpicSection ""}} Then use section #{{.EpicSection}}.{{- end}}

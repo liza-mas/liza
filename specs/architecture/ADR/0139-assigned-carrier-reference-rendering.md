@@ -15,6 +15,10 @@ decomposition root's parent-carrier references as second-hop pointers, except
 on the most-specific scalar assignment's path. Current-review declarations
 remain full authority; ordinary tasks retain the classification below.
 
+[ADR-0260](0260-link-work-under-review-and-cap-prompt-size.md) links the
+current-review carriers themselves at any size and, over the prompt size limit,
+turns the largest pasted references into links.
+
 ## Context
 
 ADR-0133 bounds a task's read set to "the assigned section, its declared

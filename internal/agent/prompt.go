@@ -51,17 +51,24 @@ func baseConfigFrom(state *models.State, config SupervisorConfig, taskID string,
 // buildPromptWithContext builds a complete prompt for any task-based role:
 // base prompt + task lookup + role-specific context via BuildRoleContext + InitialTask suffix.
 func buildPromptWithContext(state *models.State, config SupervisorConfig, taskID string, resolver *pipeline.Resolver) (string, error) {
+	return buildPromptWithinLimit(state, config, taskID, resolver, promptCharacterLimit)
+}
+
+// buildPromptWithinLimit is buildPromptWithContext for a given character limit.
+// A prompt over it is assembled again with its largest pasted references as
+// links, until it fits.
+func buildPromptWithinLimit(state *models.State, config SupervisorConfig, taskID string, resolver *pipeline.Resolver, limit int) (string, error) {
 	task := state.FindTask(taskID)
 	if task == nil {
 		return "", &errors.NotFoundError{Entity: "task", ID: taskID}
 	}
 
-	data, err := buildTaskRoleContextData(task, state, config, resolver)
+	data, references, err := buildTaskRoleContext(task, state, config, resolver)
 	if err != nil {
 		return "", err
 	}
 
-	prompt, err := prompts.BuildBasePrompt(baseConfigFrom(
+	base, err := prompts.BuildBasePrompt(baseConfigFrom(
 		state,
 		config,
 		taskID,
@@ -84,17 +91,23 @@ func buildPromptWithContext(state *models.State, config SupervisorConfig, taskID
 		return "", err
 	}
 
-	context, err := prompts.BuildRoleContext(config.Role, sections, data)
-	if err != nil {
-		return "", err
-	}
-	prompt += context
+	data.PromptCharacterLimit = limit
+	return fitTaskPrompt(task.ID, limit, references, func(linked int) (string, error) {
+		references.apply(data, linked)
+		context, err := prompts.BuildRoleContext(config.Role, sections, data)
+		if err != nil {
+			return "", err
+		}
+		return base + context + resumeContext(config), nil
+	})
+}
 
-	if config.InitialTask != "" {
-		prompt += fmt.Sprintf("\n\n=== RESUME CONTEXT ===\nResuming task: %s\n", config.InitialTask)
+// resumeContext is the suffix naming the task a supervisor was started on.
+func resumeContext(config SupervisorConfig) string {
+	if config.InitialTask == "" {
+		return ""
 	}
-
-	return prompt, nil
+	return fmt.Sprintf("\n\n=== RESUME CONTEXT ===\nResuming task: %s\n", config.InitialTask)
 }
 
 // buildOrchestratorPromptContext builds the complete prompt for the orchestrator role.
@@ -133,13 +146,7 @@ func buildOrchestratorPromptForWake(state *models.State, config SupervisorConfig
 	if err != nil {
 		return "", err
 	}
-	prompt += context
-
-	if config.InitialTask != "" {
-		prompt += fmt.Sprintf("\n\n=== RESUME CONTEXT ===\nResuming task: %s\n", config.InitialTask)
-	}
-
-	return prompt, nil
+	return prompt + context + resumeContext(config), nil
 }
 
 func buildOrchestratorRoleContextData(state *models.State, config SupervisorConfig, resolver *pipeline.Resolver) (*prompts.RoleContextData, error) {
@@ -203,17 +210,25 @@ func admissionMatches(config models.Config) []string {
 	return matches
 }
 
-// buildTaskRoleContextData constructs RoleContextData for task-based roles (doers and reviewers).
+// buildTaskRoleContextData constructs RoleContextData for task-based roles (doers and reviewers),
+// with nothing reduced.
+func buildTaskRoleContextData(task *models.Task, state *models.State, config SupervisorConfig, resolver *pipeline.Resolver) (*prompts.RoleContextData, error) {
+	data, _, err := buildTaskRoleContext(task, state, config, resolver)
+	return data, err
+}
+
+// buildTaskRoleContext constructs the RoleContextData of a task-based role and
+// the references it can be reduced by.
 // The stages run in a fixed order: a stage that fails returns no partial record,
 // so the planner navigation stage always answers before the reference stage.
-func buildTaskRoleContextData(task *models.Task, state *models.State, config SupervisorConfig, resolver *pipeline.Resolver) (*prompts.RoleContextData, error) {
+func buildTaskRoleContext(task *models.Task, state *models.State, config SupervisorConfig, resolver *pipeline.Resolver) (*prompts.RoleContextData, *taskReferences, error) {
 	roleType, _ := resolver.RoleType(config.Role)
 
 	data := newTaskContextData(task, state, config, roleType)
 	populateRepositoryIntelligence(data, task, state)
 	populatePriorRejection(data, task)
 	if err := populatePlannerContext(task, state, config, data); err != nil {
-		return nil, fmt.Errorf("planner navigation context: %w", err)
+		return nil, nil, fmt.Errorf("planner navigation context: %w", err)
 	}
 	populatePriorAttempt(data, task)
 	populateCoderRecovery(data, task, config.Role, roleType)
@@ -228,25 +243,26 @@ func buildTaskRoleContextData(task *models.Task, state *models.State, config Sup
 	// Integration-specific: branch context for analyst and reviewer
 	if config.Role == roles.IntegrationAnalyst || config.Role == roles.IntegrationReviewer {
 		if err := populateIntegrationContext(task, state, resolver, config.ProjectRoot, data); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if isDeepReviewRole(config.Role) {
 		if err := populateDeepReviewContext(task, state, config.ProjectRoot, data); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
 	populateDeclarativeFields(data, config.Role, resolver)
 	if config.Role == roles.Architect {
 		if err := populateArchitectContext(data, task, state, config); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	if err := populateReferenceProvenance(data, task, state, config, resolver, roleType); err != nil {
-		return nil, err
+	references, err := populateReferenceProvenance(data, task, state, config, resolver, roleType)
+	if err != nil {
+		return nil, nil, err
 	}
-	return data, nil
+	return data, references, nil
 }
 
 // consumersValidateLocally reports whether every doer and reviewer role of the

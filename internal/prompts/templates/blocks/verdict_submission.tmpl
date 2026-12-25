@@ -2,11 +2,23 @@
 
 --- VERDICT SUBMISSION (MANDATORY - DO NOT SKIP) ---
 ⚠️  You MUST execute the {{binaryName}} submit-verdict CLI command IN THIS SAME SESSION:
+{{- if .WorkUnderReview}}
+  APPROVED (the reason is the list of what you opened, see WORK UNDER REVIEW):
+```bash
+{{binaryName}} submit-verdict {{.TaskID}} APPROVED --review-commit {{.ReviewCommit}} --reason-file - --agent-id {{.AgentID}} --json <<'VERDICT'
+Opened: <each document under review and each REQUIRED reference, or the file that lists them>
+VERDICT
+```
+{{- else}}
   APPROVED: {{binaryName}} submit-verdict {{.TaskID}} APPROVED --review-commit {{.ReviewCommit}} --agent-id {{.AgentID}} --json
+{{- end}}
   REJECTED (feed a bounded heredoc directly to avoid shell quoting issues with markdown):
 ```bash
 {{binaryName}} submit-verdict {{.TaskID}} REJECTED --review-commit {{.ReviewCommit}} --reason-file - --agent-id {{.AgentID}} --json <<'VERDICT'
 <detailed rejection — markdown, backticks, apostrophes all safe here>
+{{- if .WorkUnderReview}}
+Opened: <each document under review and each REQUIRED reference, or the file that lists them>
+{{- end}}
 VERDICT
 ```
 After submitting verdict, EXIT immediately. Your work is complete.

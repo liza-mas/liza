@@ -119,6 +119,24 @@ Fixture acceptance
 
 
 
+=== WORK UNDER REVIEW ===
+Range: a8e20539d6e9a7e9872e76198ed2a6e79350cb0f..8ec3392ef0ba9b5a3dbb25fa37a282c6e226ffcf
+This is what you assess, not inherited authority. It is linked, never pasted.
+DOCUMENTS UNDER REVIEW:
+- "specs/architecture.md" @ 8ec3392ef0ba9b5a3dbb25fa37a282c6e226ffcf (256 characters)
+OTHER CHANGED FILES:
+- "fixture.go"
+Read every document under review completely at the review commit, in sections when it is long.
+The ~80K and ~20K character limits on reading a full diff decide how you read it; they do not
+excuse skipping any part.
+Open every direct reference marked REQUIRED: the documents declare it and its text is not
+pasted. Reading a document under review completely covers the ones it holds. Links without that
+mark are inherited from parent documents: read them if needed.
+Declared references can be incomplete: still look for obligations that none of them covers.
+List in the verdict the documents and REQUIRED references you opened, APPROVED or REJECTED, as
+VERDICT SUBMISSION shows. When the list does not fit the 4096-byte reason, write it to
+.liza/agent-outputs/ and name that file in the reason.
+
 === RESOLVED REFERENCE CONTEXT ===
 The compositor resolved the strict carrier content and its declared direct
 references at integration HEAD before launch. Treat this bounded context as
@@ -130,21 +148,13 @@ A reference marked "not inlined" was declared by an ancestor carrier, and a
 section marked "peer of your assigned section" belongs to a sibling task of an
 artifact you were assigned one section of; read either with the git show command
 on its line only if your task needs it.
+A line marked "linked, not pasted" gives a path, an exact heading and a revision. Read that
+text at the revision shown, not from the worktree copy, which may differ. The rule against
+re-reading covers pasted text only.
 Read outside it only for evidence owned by your stage or an unresolved dependency
 that the assigned context identifies.
 
-CARRIER "specs/architecture.md" @ 8ec3392ef0ba9b5a3dbb25fa37a282c6e226ffcf
-# Architecture
-Assigned fixture architecture.
-
-## Source References
-Source revision: "a8e20539d6e9a7e9872e76198ed2a6e79350cb0f"
-
-### Direct References
-- "source": "specs/requirements.md#Required"
-
-### Obligation Coverage
-- "fixture-obligation" -> "source"
+DOCUMENT UNDER REVIEW "specs/architecture.md" @ 8ec3392ef0ba9b5a3dbb25fa37a282c6e226ffcf — linked, not pasted; the direct references it declares follow
 DIRECT REFERENCE "specs/requirements.md#Required" @ a8e20539d6e9a7e9872e76198ed2a6e79350cb0f
 ## Required
 Fixture required reference.
@@ -297,11 +307,17 @@ Overall: [1-2 sentence assessment]
 
 --- VERDICT SUBMISSION (MANDATORY - DO NOT SKIP) ---
 ⚠️  You MUST execute the liza submit-verdict CLI command IN THIS SAME SESSION:
-  APPROVED: liza submit-verdict task APPROVED --review-commit 8ec3392ef0ba9b5a3dbb25fa37a282c6e226ffcf --agent-id architecture-reviewer-1 --json
+  APPROVED (the reason is the list of what you opened, see WORK UNDER REVIEW):
+```bash
+liza submit-verdict task APPROVED --review-commit 8ec3392ef0ba9b5a3dbb25fa37a282c6e226ffcf --reason-file - --agent-id architecture-reviewer-1 --json <<'VERDICT'
+Opened: <each document under review and each REQUIRED reference, or the file that lists them>
+VERDICT
+```
   REJECTED (feed a bounded heredoc directly to avoid shell quoting issues with markdown):
 ```bash
 liza submit-verdict task REJECTED --review-commit 8ec3392ef0ba9b5a3dbb25fa37a282c6e226ffcf --reason-file - --agent-id architecture-reviewer-1 --json <<'VERDICT'
 <detailed rejection — markdown, backticks, apostrophes all safe here>
+Opened: <each document under review and each REQUIRED reference, or the file that lists them>
 VERDICT
 ```
 After submitting verdict, EXIT immediately. Your work is complete.

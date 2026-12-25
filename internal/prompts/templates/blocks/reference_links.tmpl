@@ -1,0 +1,53 @@
+{{- define "work-under-review" -}}
+{{- with .WorkUnderReview}}
+
+=== WORK UNDER REVIEW ===
+Range: {{$.BaseCommit}}..{{$.ReviewCommit}}
+This is what you assess, not inherited authority. It is linked, never pasted.
+DOCUMENTS UNDER REVIEW:
+{{- range .Documents}}
+- {{printf "%q" .Path}} @ {{.Revision}} ({{.Characters}} characters)
+{{- end}}
+{{- if .OtherFiles}}
+OTHER CHANGED FILES:
+{{- range .OtherFiles}}
+- {{printf "%q" .}}
+{{- end}}
+{{- end}}
+Read every document under review completely at the review commit, in sections when it is long.
+The ~80K and ~20K character limits on reading a full diff decide how you read it; they do not
+excuse skipping any part.
+Open every direct reference marked REQUIRED: the documents declare it and its text is not
+pasted. Reading a document under review completely covers the ones it holds. Links without that
+mark are inherited from parent documents: read them if needed.
+Declared references can be incomplete: still look for obligations that none of them covers.
+List in the verdict the documents and REQUIRED references you opened, APPROVED or REJECTED, as
+VERDICT SUBMISSION shows. When the list does not fit the 4096-byte reason, write it to
+{{projectDirName}}/agent-outputs/ and name that file in the reason.
+{{- end}}
+{{- end -}}
+
+{{- define "context-reduced" -}}
+{{- if .ReducedReferences}}
+
+=== CONTEXT REDUCED ===
+Pasted in full, this prompt would exceed {{.PromptCharacterLimit}} characters. These {{len .ReducedReferences}} references are links
+instead, largest first. Nothing was cut: each leads to the complete text.
+{{- if eq .RoleType "reviewer"}}
+Open the ones marked REQUIRED; the others are inherited: read them if needed.
+{{- else}}
+Open every one before relying on what it covers: they are required reading.
+{{- end}}
+The obligations are the ones mapped to each reference by the documents that would paste it;
+ancestors may map others. They are a reading aid, not proof that the coverage is complete.
+{{- range .ReducedReferences}}
+- {{.Target}} @ {{.Revision}} — {{.Characters}} characters
+{{- if .Obligations}}; obligations:{{range $i, $id := .Obligations}}{{if $i}},{{end}} {{printf "%q" $id}}{{end}}{{end}}
+{{- if and .Required (eq $.RoleType "reviewer")}}; REQUIRED{{end}}
+{{- end}}
+{{- end}}
+{{- end -}}
+
+{{- define "linked-spans" -}}
+{{- if .HasReferenceLinks}} Some of them are links there, not spans: read those as that context says.{{end}}
+{{- end -}}

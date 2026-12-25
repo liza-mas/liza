@@ -53,6 +53,20 @@ type ObligationCoverage struct {
 	ReferenceIDs []string
 }
 
+// obligationsOf lists the obligations mapped to a reference, in declaration order.
+func (c *Contract) obligationsOf(referenceID string) []string {
+	var obligations []string
+	for _, coverage := range c.ObligationCoverage {
+		for _, covered := range coverage.ReferenceIDs {
+			if covered == referenceID {
+				obligations = append(obligations, coverage.ID)
+				break
+			}
+		}
+	}
+	return obligations
+}
+
 // Parse parses a strict Source References section. It returns (nil, nil) when
 // no eligible marker exists, preserving the legacy-artifact path. Once an
 // eligible marker is present, all malformed input fails closed.

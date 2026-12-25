@@ -538,6 +538,39 @@ func TestACPXAgentReturnsOnlyClassifiableProviderUnavailableDiagnostic(t *testin
 	}
 }
 
+// The size refusal reaches the supervisor as a bounded diagnostic only when the
+// session answered nothing: later, the same text means the conversation grew.
+func TestACPXAgentForwardsASizeRefusalOnlyBeforeAnyAnswer(t *testing.T) {
+	binDir := t.TempDir()
+	writeFakeACPX(t, filepath.Join(binDir, "acpx"), filepath.Join(t.TempDir(), "acpx.log"))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	for prompt, want := range map[string]string{
+		"refused for size":                 "Input exceeds the maximum length of 1048576 characters",
+		"refused for size after answering": "",
+	} {
+		t.Run(prompt, func(t *testing.T) {
+			result, err := NewACPXAgent("").Run(context.Background(), LLMAgentRunRequest{
+				BackendName: "codex-acp",
+				AgentID:     "coder-1",
+				TaskID:      "task-acp",
+				Prompt:      prompt,
+				ProjectRoot: t.TempDir(),
+				LaunchGate:  immediateLaunchGate,
+			})
+			if err == nil {
+				t.Fatal("Run() error = nil, want the refusal")
+			}
+			if result.Output != want {
+				t.Fatalf("Output = %q, want %q", result.Output, want)
+			}
+			if got := detectPromptRefusal("codex-acp", result.Output); got != want {
+				t.Fatalf("detectPromptRefusal = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestACPXAgentDoesNotClassifyProviderFailureFromAgentMessage(t *testing.T) {
 	binDir := t.TempDir()
 	logPath := filepath.Join(t.TempDir(), "acpx.log")
@@ -842,6 +875,14 @@ case "$*" in
     elif [ "$prompt" = "injected provider unavailable" ]; then
       printf '%s\n' '{"params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"text":"Codex cannot access session files in .codex/sessions: permission denied"}}}}'
       printf '%s\n' 'unrelated transport failure' >&2
+      exit 7
+    elif [ "$prompt" = "refused for size" ]; then
+      printf '%s\n' 'private transport context sk-acpx-secret' >&2
+      printf '%s\n' 'Error: turn/start: Input exceeds the maximum length of 1048576 characters.' >&2
+      exit 7
+    elif [ "$prompt" = "refused for size after answering" ]; then
+      printf '%s\n' '{"params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"text":"working"}}}}'
+      printf '%s\n' 'Error: turn/start: Input exceeds the maximum length of 1048576 characters.' >&2
       exit 7
     elif [ "$prompt" = "unrelated failure" ]; then
       printf '%s\n' 'private transport context sk-acpx-secret' >&2

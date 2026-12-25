@@ -1,7 +1,8 @@
 # Cap prompt size so a review can always start
 
-Status: draft. The owner approved the scope, decisions and priorities on 2026-12-25. No readiness
-check has been run.
+Status: implemented, see
+[ADR-0260](../architecture/ADR/0260-link-work-under-review-and-cap-prompt-size.md). The owner
+approved the scope, decisions and priorities on 2026-12-25. No readiness check was run.
 Ticket: DEV-1276. It was aligned with this goal on 2026-12-25.
 Entry point: `functional-spec`.
 Amends, for presentation only:
@@ -197,7 +198,7 @@ Proof uses fixtures and a fake provider. No real provider account is needed.
 After release, the next large run should show how often prompts were reduced and whether reviewers
 opened the links they were required to open. That result decides whether to lower the threshold.
 
-## Open questions
+## Settled questions
 
-- **Prompts with no task to block,** such as the orchestrator's. Proposed: don't launch, and raise
-  an alert with the same reason. Needed by: architecture.
+- **Prompts with no task to block,** such as the orchestrator's: not launched, and one alert with the
+  same reason is raised. The wake is retried, because the state behind the prompt can shrink.

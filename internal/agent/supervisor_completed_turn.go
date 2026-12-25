@@ -80,9 +80,10 @@ func (lt *supervisorLifetime) releaseUnstarted(turn *supervisorTurn, halted, con
 }
 
 // completeTurn applies the completed-turn policy: an observed runtime failure
-// retries, otherwise quota WIP is committed before the release, the release is
-// witnessed, the provider audit runs and the exit code selects the restart
-// policy.
+// retries; otherwise a refused prompt blocks its task and quota WIP is
+// committed, both before the release, the release is witnessed, the provider
+// audit runs and, unless the prompt was refused, the exit code selects the
+// restart policy.
 func (lt *supervisorLifetime) completeTurn(turn *supervisorTurn) (loopFlow, error) {
 	config := lt.config
 	trackers := &lt.trackers
@@ -99,6 +100,7 @@ func (lt *supervisorLifetime) completeTurn(turn *supervisorTurn) (loopFlow, erro
 		}
 	}
 
+	refused := lt.blockRefusedPrompt(turn)
 	commitQuotaTerminationWIP(lt.supervisorCtx, config, turn.exitCode, turn.effectiveTask, turn.output)
 	// Reset runtime status after CLI exits, but preserve explicit command-driven
 	// states such as WAITING and HANDOFF. The loop blocks below act after
@@ -112,6 +114,14 @@ func (lt *supervisorLifetime) completeTurn(turn *supervisorTurn) (loopFlow, erro
 	if _, auditErr := handleProviderAuditDegraded(lt.bb, config, turn.effectiveTask, turn.output); auditErr != nil {
 		return flowExit, auditErr
 	}
+	if refused {
+		trackers.exit42.reset(turn.taskID)
+		trackers.crash.reset(turn.effectiveTask)
+		trackers.runtimeFailure.reset(turn.effectiveTask)
+		trackers.spin.reset(turn.effectiveTask)
+		trackers.consecutiveCrashes = 0
+		return flowContinue, nil
+	}
 
 	switch turn.exitCode {
 	case 0:
@@ -122,6 +132,47 @@ func (lt *supervisorLifetime) completeTurn(turn *supervisorTurn) (loopFlow, erro
 	default:
 		return lt.recoverFromCrash(turn)
 	}
+}
+
+// blockRefusedPrompt blocks the turn's task when the provider refused its
+// prompt for its size, and reports whether it did. The same prompt is refused
+// every time, so one refusal is enough. The claim is still held here: the task
+// goes from held to BLOCKED, and no peer can claim it and start the same prompt
+// in between. A block that fails leaves the turn to the crash policy.
+func (lt *supervisorLifetime) blockRefusedPrompt(turn *supervisorTurn) bool {
+	config := lt.config
+	if answeredExitCode(turn.exitCode) {
+		return false
+	}
+	refusal := detectPromptRefusal(config.CLIName, turn.output)
+	if refusal == "" {
+		return false
+	}
+	reason := fmt.Sprintf("%s refused the prompt for its size (%d characters; the limit applied before launch is %d): %s. Not retried: the same prompt is refused every time. Largest contributors: %s. Next step: split the work, or shorten the documents behind these sections",
+		config.CLIName, promptCharacters(turn.prompt), promptCharacterLimit, refusal, contributionList(promptSections(turn.prompt)))
+	GetLogger().Error("Provider refused the prompt for its size", "task_id", turn.effectiveTask, "agent_id", config.AgentID, "characters", promptCharacters(turn.prompt), "message", refusal)
+	if alertErr := providersignal.LogAlert(config.ProjectRoot, alertLevelCritical, alertCategoryPromptTooLarge, fmt.Sprintf("%s: %s", config.AgentID, reason)); alertErr != nil {
+		GetLogger().Warn("Failed to write prompt-size alert", "error", alertErr)
+	}
+	if turn.effectiveTask == "" {
+		return false
+	}
+	if err := blockTaskFromSupervisor(lt.bb, config.ProjectRoot, turn.effectiveTask, config.Authority, reason); err != nil {
+		GetLogger().Warn("Failed to block task from supervisor", "error", err, "task_id", turn.effectiveTask)
+		return false
+	}
+	return true
+}
+
+// detectPromptRefusal returns the provider's message when the output of a
+// failed run shows it refused the prompt for its size. A session that produced
+// output accepted its prompt: the same message then means the conversation
+// outgrew the context window, which a new session may not reproduce.
+func detectPromptRefusal(cliName, output string) string {
+	if usage, _ := parseCLIUsage(cliName, output); usage.OutputTokens > 0 {
+		return ""
+	}
+	return providersignal.DetectPromptTooLarge(output, cliName)
 }
 
 func (lt *supervisorLifetime) finishSuccessfulTurn(turn *supervisorTurn) {

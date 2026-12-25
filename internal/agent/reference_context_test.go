@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	gitpkg "github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/precommit"
 	"github.com/liza-mas/liza/internal/referencecontract"
@@ -124,7 +125,7 @@ func TestResolvedReferenceContextKeepsMissingScalarCarrierOnLegacyPath(t *testin
 	task := models.Task{ID: "missing", SpecRef: "specs/missing.md"}
 	state := referenceTestState(task)
 
-	context, legacy, err := buildReferenceContext(&state.Tasks[0], state, SupervisorConfig{ProjectRoot: repo}, "doer", false)
+	context, legacy, err := buildReferenceContextWithRepository(gitpkg.New(repo), &state.Tasks[0], state, SupervisorConfig{ProjectRoot: repo}, "doer", false)
 	if err != nil || context != "" {
 		t.Fatalf("missing scalar carrier = (%q, %v), want empty strict context on legacy path", context, err)
 	}
@@ -322,8 +323,12 @@ func TestResolvedReferenceContextReviewCandidateMayBeAbsentAtHead(t *testing.T) 
 	if err != nil {
 		t.Fatalf("buildResolvedReferenceContext: %v", err)
 	}
-	if !strings.Contains(context, "Candidate-only decision.") || !strings.Contains(context, "Inherited contract.") {
-		t.Fatalf("review context omitted candidate or inherited Span:\n%s", context)
+	underReview := `DOCUMENT UNDER REVIEW "specs/candidate.md"`
+	if !strings.Contains(context, underReview+" @ "+review) || !strings.Contains(context, "Inherited contract.") {
+		t.Fatalf("review context omitted candidate link or inherited Span:\n%s", context)
+	}
+	if strings.Contains(context, "Candidate-only decision.") {
+		t.Fatalf("document under review was pasted:\n%s", context)
 	}
 	if _, err := os.Stat(filepath.Join(repo, "specs", "candidate.md")); !os.IsNotExist(err) {
 		t.Fatalf("candidate unexpectedly exists at integration HEAD: %v", err)
@@ -336,7 +341,7 @@ func TestResolvedReferenceContextReviewCandidateMayBeAbsentAtHead(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(deepContext, "Candidate-only decision.") {
+	if strings.Contains(deepContext, underReview) || strings.Contains(deepContext, "Candidate-only decision.") {
 		t.Fatal("Deep Review exposed a carrier from the analyst's submitted commit")
 	}
 }
@@ -360,8 +365,11 @@ func TestResolvedReferenceContextReviewCarrierMayReferenceTaskIntroducedPath(t *
 	if err != nil {
 		t.Fatalf("buildResolvedReferenceContext: %v", err)
 	}
-	if !strings.Contains(context, "Plan anchored to the digest.") || !strings.Contains(context, "Verbatim issue body.") {
-		t.Fatalf("review context omitted candidate or task-introduced reference Span:\n%s", context)
+	if !strings.Contains(context, `DOCUMENT UNDER REVIEW "specs/candidate.md" @ `+review) || !strings.Contains(context, "Verbatim issue body.") {
+		t.Fatalf("review context omitted candidate link or task-introduced reference Span:\n%s", context)
+	}
+	if strings.Contains(context, "Plan anchored to the digest.") {
+		t.Fatalf("document under review was pasted:\n%s", context)
 	}
 	if _, err := os.Stat(filepath.Join(repo, "specs", "digest.md")); !os.IsNotExist(err) {
 		t.Fatalf("digest unexpectedly exists at integration HEAD: %v", err)
@@ -867,12 +875,12 @@ func TestBuildPromptStrictReviewCandidateSuppressesSamePathLegacyRoute(t *testin
 	if err != nil {
 		t.Fatalf("buildPromptWithContext: %v", err)
 	}
-	if count := strings.Count(prompt, "PROMOTED STRICT CANDIDATE"); count != 1 {
-		t.Fatalf("strict promoted candidate rendered %d times, want once", count)
+	if count := strings.Count(prompt, `DOCUMENT UNDER REVIEW "specs/candidate.md" @ `+review); count != 1 {
+		t.Fatalf("strict promoted candidate linked %d times, want once", count)
 	}
-	for _, forbidden := range []string{"=== LEGACY ARTIFACT REFERENCES ===", "spec_ref specs/candidate.md: read "} {
+	for _, forbidden := range []string{"PROMOTED STRICT CANDIDATE", "Marker-free baseline.", "=== LEGACY ARTIFACT REFERENCES ===", "spec_ref specs/candidate.md: read "} {
 		if strings.Contains(prompt, forbidden) {
-			t.Errorf("promoted strict candidate retained legacy route %q", forbidden)
+			t.Errorf("promoted strict candidate retained pasted text or legacy route %q", forbidden)
 		}
 	}
 }
@@ -1004,7 +1012,8 @@ func TestReconcileCarrierPrecedenceAndParentConflict(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reconcileAndRenderCarriers: %v", err)
 	}
-	if !strings.Contains(context, "review content") || strings.Contains(context, "scalar content") {
+	if !strings.Contains(context, `DOCUMENT UNDER REVIEW "specs/carrier.md" @ review`) ||
+		strings.Contains(context, "review content") || strings.Contains(context, "scalar content") {
 		t.Fatalf("review candidate did not win precedence:\n%s", context)
 	}
 

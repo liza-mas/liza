@@ -155,6 +155,7 @@ func ResolveDirectReferences(repo ReviewRepository, head, localBase, localReview
 		if err != nil {
 			return nil, err
 		}
+		resolved.Obligations = contract.obligationsOf(ref.ID)
 		refs = append(refs, resolved)
 	}
 	return refs, nil

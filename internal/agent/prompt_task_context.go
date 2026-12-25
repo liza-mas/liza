@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	gitpkg "github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/paths"
@@ -211,21 +212,21 @@ func populateArchitectContext(data *prompts.RoleContextData, task *models.Task, 
 
 // populateReferenceProvenance resolves the task's reference context at one
 // integration HEAD and records either the strict resolved context or the
-// legacy references it could not resolve strictly.
-func populateReferenceProvenance(data *prompts.RoleContextData, task *models.Task, state *models.State, config SupervisorConfig, resolver *pipeline.Resolver, roleType roles.RoleType) error {
+// legacy references it could not resolve strictly. It returns the references so
+// that the caller can record the same context again with some of them as links.
+func populateReferenceProvenance(data *prompts.RoleContextData, task *models.Task, state *models.State, config SupervisorConfig, resolver *pipeline.Resolver, roleType roles.RoleType) (*taskReferences, error) {
 	decompositionRoot := false
 	if task.RolePair != "" {
 		var err error
 		decompositionRoot, err = resolver.IsDecompositionRoot(task.RolePair)
 		if err != nil {
-			return fmt.Errorf("reference context topology for task %q: %w", task.ID, err)
+			return nil, fmt.Errorf("reference context topology for task %q: %w", task.ID, err)
 		}
 	}
-	resolvedContext, legacyReferences, err := buildReferenceContext(task, state, config, string(roleType), decompositionRoot)
+	references, err := composeTaskReferences(gitpkg.New(config.ProjectRoot), task, state, config, string(roleType), decompositionRoot)
 	if err != nil {
-		return fmt.Errorf("reference context for task %q: %w: %w", task.ID, precommit.ErrContextBuild, err)
+		return nil, fmt.Errorf("reference context for task %q: %w: %w", task.ID, precommit.ErrContextBuild, err)
 	}
-	data.ResolvedReferenceContext = resolvedContext
-	data.LegacyArtifactReferences = legacyReferences
-	return nil
+	references.apply(data, 0)
+	return references, nil
 }

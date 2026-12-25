@@ -26,6 +26,7 @@ func TestA9NamedVocabularyKeepsStringValues(t *testing.T) {
 		"alertCategoryIndexHooksUnavailable":   {alertCategoryIndexHooksUnavailable, "INDEX HOOKS UNAVAILABLE"},
 		"alertCategoryCheckpointSummaryFailed": {alertCategoryCheckpointSummaryFailed, "CHECKPOINT SUMMARY FAILED"},
 		"alertCategoryLiveAgentTakeover":       {alertCategoryLiveAgentTakeover, "LIVE AGENT TAKEOVER"},
+		"alertCategoryPromptTooLarge":          {alertCategoryPromptTooLarge, "PROMPT TOO LARGE"},
 		"streamJSONObjectPrefix":               {streamJSONObjectPrefix, "{"},
 		"streamTaskNotification":               {string(streamTaskNotification), "task_notification"},
 		"streamToolResult":                     {string(streamToolResult), "tool_result"},

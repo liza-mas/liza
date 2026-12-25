@@ -4,6 +4,10 @@
 
 ACCEPTED
 
+Presentation amendment: [ADR-0260](0260-link-work-under-review-and-cap-prompt-size.md)
+shows selected references in full only up to the prompt size limit. Over it, the
+largest become links the doer must open.
+
 ## Context
 
 Architecture outputs naming a bare document assign all its Scope sections and

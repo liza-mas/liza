@@ -36,8 +36,8 @@ func TestMasterReferenceContextSecondHopPointers(t *testing.T) {
 				if got := strings.Count(prompt, "MASTER-SHARED-REQUIRED"); got != 1 {
 					t.Errorf("master-declared span shared with child rendered %d times, want once", got)
 				}
-				if !strings.Contains(prompt, "MASTER-LOCAL") {
-					t.Error("current-review master carrier missing")
+				if strings.Contains(prompt, "MASTER-LOCAL") || !strings.Contains(prompt, `DOCUMENT UNDER REVIEW "`) {
+					t.Error("current-review master document should be linked, not pasted")
 				}
 			}
 

@@ -6,6 +6,11 @@ ACCEPTED
 
 Amends [ADR-0139](0139-assigned-carrier-reference-rendering.md).
 
+Presentation amendment: [ADR-0260](0260-link-work-under-review-and-cap-prompt-size.md)
+renders the document under review as a link, and keeps the references it
+declares in full only up to the prompt size limit. It supplies the policy on
+required content that this decision found missing in a global budget.
+
 ## Context
 
 A decomposition root receives every strict carrier in its direct parents'

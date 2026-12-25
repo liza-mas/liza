@@ -23,6 +23,6 @@ PLAN: {{.PlanRef}}
 For strict carriers, use the rendered local carrier content and declared direct
 references. Do not recursively read ancestor artifacts or sibling sections.
 Follow the legacy fallback above only for marker-free refs that are not already
-presented in resolved context.
+presented in resolved context.{{template "linked-spans" .}}
 {{- end}}
 {{- end -}}

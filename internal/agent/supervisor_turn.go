@@ -8,6 +8,7 @@ import (
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/paths"
 	"github.com/liza-mas/liza/internal/precommit"
+	"github.com/liza-mas/liza/internal/providersignal"
 )
 
 // loopFlow is what a loop phase tells the supervisor loop to do next.
@@ -204,8 +205,8 @@ func (lt *supervisorLifetime) handleClaimFailure(err error) (loopFlow, error) {
 	return flowContinue, nil
 }
 
-// prepareTurn runs the pre-execution step, revalidates the selected wake,
-// charges the spinning budget and builds and saves the prompt.
+// prepareTurn runs the pre-execution step, revalidates the selected wake, builds
+// the prompt, charges the spinning budget and saves the prompt.
 func (lt *supervisorLifetime) prepareTurn(turn *supervisorTurn) (loopFlow, error) {
 	config := lt.config
 	// Pre-execution (orchestrator: PLANNING status; others: no-op)
@@ -232,15 +233,6 @@ func (lt *supervisorLifetime) prepareTurn(turn *supervisorTurn) (loopFlow, error
 		}
 	}
 
-	// Spinning detection: track re-executions for the same task.
-	if turn.effectiveTask != "" {
-		if blockSpinningTask(lt.bb, config, lt.resolver, stateBefore, turn.effectiveTask, lt.trackers.spin) {
-			return flowContinue, nil
-		}
-	} else if stopSpinningOrchestrator(config, stateBefore, lt.trackers.spin) {
-		return flowExit, nil
-	}
-
 	if reviewer, ok := lt.strategy.(*reviewerStrategy); ok {
 		if err := ensureReviewerPromptClaimed(stateBefore, config.AgentID, turn.taskID, reviewer.resolver); err != nil {
 			return flowExit, fmt.Errorf("stale reviewer claim before prompt launch: %w", err)
@@ -252,14 +244,22 @@ func (lt *supervisorLifetime) prepareTurn(turn *supervisorTurn) (loopFlow, error
 func (lt *supervisorLifetime) buildTurnPrompt(turn *supervisorTurn) (loopFlow, error) {
 	config := lt.config
 	prompt, err := lt.strategy.BuildPrompt(turn.stateBefore, config, turn.taskID)
+	if err == nil {
+		err = checkPromptSize(prompt)
+	}
 	if err != nil {
+		var tooLarge *promptTooLargeError
+		isTooLarge := errors.As(err, &tooLarge)
 		// Reviewers hold a review claim, not a doer claim, so claimedTaskID
 		// is empty for them. Without this the failure escapes the loop and
 		// kills the supervisor, and auto-repair respawns into the same
 		// failure instead of surfacing a BLOCKED task with its reason.
 		blockTarget := promptFailureBlockTarget(lt.strategy, turn.claimedTaskID, turn.taskID)
-		if blockTarget != "" && errors.Is(err, precommit.ErrContextBuild) {
+		if blockTarget != "" && (isTooLarge || errors.Is(err, precommit.ErrContextBuild)) {
 			reason := fmt.Sprintf("prompt context build failed: %v", err)
+			if isTooLarge {
+				reason = tooLarge.Error()
+			}
 			GetLogger().Warn("Task blocked due to prompt-context build failure",
 				"agent_id", config.AgentID,
 				"task_id", blockTarget,
@@ -270,14 +270,47 @@ func (lt *supervisorLifetime) buildTurnPrompt(turn *supervisorTurn) (loopFlow, e
 			lt.trackers.spin.reset(turn.effectiveTask)
 			return flowContinue, nil
 		}
+		if isTooLarge {
+			return lt.holdOversizedPrompt(tooLarge)
+		}
 		return flowExit, fmt.Errorf("failed to build prompt: %w", err)
+	}
+	lt.trackers.oversizeAlerted = false
+
+	// Spinning detection: track re-executions for the same task. Only a prompt
+	// that can be launched is one: a prompt that cannot has its own outcome.
+	if turn.effectiveTask != "" {
+		if blockSpinningTask(lt.bb, config, lt.resolver, turn.stateBefore, turn.effectiveTask, lt.trackers.spin) {
+			return flowContinue, nil
+		}
+	} else if stopSpinningOrchestrator(config, turn.stateBefore, lt.trackers.spin) {
+		return flowExit, nil
 	}
 
 	promptFile, err := savePrompt(paths.New(config.ProjectRoot).AgentPromptsDir(), config.AgentID, prompt)
 	if err != nil {
 		return flowExit, fmt.Errorf("failed to save prompt: %w", err)
 	}
-	GetLogger().Info("Prompt saved", "file", promptFile)
+	GetLogger().Info("Prompt saved", "file", promptFile, "task_id", turn.effectiveTask, "characters", promptCharacters(prompt), "character_limit", promptCharacterLimit)
 	turn.prompt = prompt
 	return flowProceed, nil
+}
+
+// holdOversizedPrompt ends a turn whose too-large prompt has no task to block,
+// such as the orchestrator's. Nothing ran, so no spin is charged and the
+// system is not stopped; one alert is raised until a prompt fits again. The
+// state the prompt is built from can shrink, so the wake is retried.
+func (lt *supervisorLifetime) holdOversizedPrompt(tooLarge *promptTooLargeError) (loopFlow, error) {
+	config := lt.config
+	GetLogger().Error("Prompt not launched", "agent_id", config.AgentID, "error", tooLarge)
+	if !lt.trackers.oversizeAlerted {
+		lt.trackers.oversizeAlerted = true
+		if err := providersignal.LogAlert(config.ProjectRoot, alertLevelCritical, alertCategoryPromptTooLarge, fmt.Sprintf("%s: %v", config.AgentID, tooLarge)); err != nil {
+			GetLogger().Warn("Failed to write prompt-size alert", "error", err)
+		}
+	}
+	if err := resetAgentAfterExit(lt.bb, config.Authority, config.ProjectRoot); err != nil {
+		return flowExit, err
+	}
+	return lt.pace(lt.pollInterval)
 }

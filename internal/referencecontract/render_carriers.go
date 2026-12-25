@@ -34,7 +34,9 @@ func selectCarrierWinners(observations []Carrier) (map[string]Carrier, error) {
 // AssignedHeading, before duplicate detection looks at the spans.
 func narrowAssignedSections(winners map[string]Carrier) error {
 	for path, carrier := range winners {
-		if carrier.PointerOnly {
+		// A document under review is read whole, so which references it holds
+		// is decided on its whole text.
+		if carrier.PointerOnly || carrier.underReview() {
 			continue
 		}
 		if carrier.AssignedHeading == "" {
@@ -66,6 +68,11 @@ func sortedCarrierPaths(winners map[string]Carrier) []string {
 // writeCarrierBody renders a carrier's inlined span, or its pointer, and the
 // navigation line of a section-only carrier.
 func writeCarrierBody(out *strings.Builder, path string, carrier Carrier) {
+	if carrier.underReview() {
+		fmt.Fprintf(out, "DOCUMENT UNDER REVIEW %s @ %s — linked, not pasted; the direct references it declares follow\n",
+			strconv.Quote(path), carrier.Revision)
+		return
+	}
 	if carrier.PointerOnly {
 		fmt.Fprintf(out, "CARRIER %s @ %s — inherited context; not inlined; read with git show %s if needed\n",
 			strconv.Quote(path), carrier.Revision, shellQuote(carrier.Revision+":"+path))

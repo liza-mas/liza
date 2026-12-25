@@ -108,7 +108,7 @@
 + .liza/skills/code-quality-assessment/references directory 0755 -
 + .liza/skills/code-quality-assessment/references/report-format.md file 0644 c72dd282fbcac5a21f2b07d7a32380e1c67d2cd53b9fbf8e059c181c05f460d2
 + .liza/skills/code-review directory 0755 -
-+ .liza/skills/code-review/SKILL.md file 0644 b9cc26cfed0352280be7290c2c2a4231fa3440e395e1b37f1daf5ebf80a36ed1
++ .liza/skills/code-review/SKILL.md file 0644 1cabf860d1a5161e7e5e1274a1fecdede00dc05e7da6a154c7462b307e2a379a
 + .liza/skills/code-spec-backfill directory 0755 -
 + .liza/skills/code-spec-backfill/SKILL.md file 0644 2edc68d6d2c9513013208a788bef0608d31854fd22b1bf55cef25758240ab9a9
 + .liza/skills/code-spec-backfill/references directory 0755 -
@@ -175,7 +175,7 @@
 + .liza/skills/shared/references/acceptance-evidence.md file 0644 18f10512768041eca1cbd59a53d161ddd98bbf9dd83b0669382124bde91dea52
 + .liza/skills/shared/references/code-planning-examples.md file 0644 6bf96d585b9ba5c7d772ccbea5e3afef1f8a5c8e24fc688648899b95d8760715
 + .liza/skills/shared/references/prevention-record.md file 0644 aa86b2fd7627244e32376e4e2f61a467a1cdea8c08dc3de841ab43f0416271a5
-+ .liza/skills/shared/references/reference-first-authoring.md file 0644 a82624b5548a4de4ad71d80ff33ed8aba92c6df53695dd095136f2f01f005b0e
++ .liza/skills/shared/references/reference-first-authoring.md file 0644 cf6551e81b63fe3670942b1a031f0ff8606339590def1a766b4da1e0053b3b87
 + .liza/skills/software-architecture-review directory 0755 -
 + .liza/skills/software-architecture-review/SKILL.md file 0644 e615d17336bd6f78503c9fe3b7b0e0dcbcf44d27298936b43123db499d025b35
 + .liza/skills/spec-backfill directory 0755 -
@@ -209,7 +209,7 @@
 + .liza/support-docs/ADVERSARIAL_PAIRING.md file 0644 6fc80354a339102286398b0feeb2b5b0f790bb103b122ee5e75482cf2b9f7770
 + .liza/support-docs/CONFIGURATION.md file 0644 8610fa9c963042354dbb8b52831ee996ae9b50e747d3269c42e4c74fc62cfa01
 + .liza/support-docs/CUSTOMIZING_AGENT_TOOLS.md file 0644 94ce9753f1cc06de37f3beee23bfd2535e6c2319e20eb12aac395d8cd824389d
-+ .liza/support-docs/SUPPORT.md file 0644 e9493e7b03a1dea58c8b9082d7da626cf523b0f49071a8ca50accccc9e5aeb88
++ .liza/support-docs/SUPPORT.md file 0644 5b4480ffc9363beed970b798b8f22a7f68ee95a5212b986dd653732af8711a8a
 + .liza/support-docs/TOOLCHAIN.md file 0644 8a813563149821ecb9bf827c99ac881d60ea093f9db0064ca2b74e5f78edf161
 + .liza/support-docs/TROUBLESHOOTING.md file 0644 0b78f07a8b07b3bba850de2fc8484423b0aa910c4075c1d855831011a7bb90a9
 + .liza/support-docs/USAGE_MULTI_AGENTS.md file 0644 157d89a75db9053372e61b01ec2972f383a240382cf5d6cdabf5360fe28fb547

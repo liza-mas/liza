@@ -3,6 +3,7 @@ package referencecontract
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -122,7 +123,7 @@ func TestResolveDirectReferencesUndriftedReadsInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Reference{ID: "doc", Path: "a.md", Heading: "Sec", Revision: "pinrev", BlobOID: "oid:## Sec\nbody\n", Span: "## Sec\nbody\n"}
-	if len(refs) != 1 || refs[0] != want {
+	if len(refs) != 1 || !reflect.DeepEqual(refs[0], want) {
 		t.Fatalf("refs = %+v, want [%+v]", refs, want)
 	}
 	requireCalls(t, repo,
@@ -244,7 +245,7 @@ func TestResolveDirectReferencesDeletedAtHead(t *testing.T) {
 		}
 		want := Reference{ID: "doc", Path: "a.md", Heading: "Sec", Revision: "pinrev", BlobOID: "oid:## Sec\nbody\n",
 			Span: "## Sec\nbody\n", PinnedRevision: "pinrev", Unresolved: "path deleted"}
-		if len(refs) != 1 || refs[0] != want {
+		if len(refs) != 1 || !reflect.DeepEqual(refs[0], want) {
 			t.Fatalf("refs = %+v, want [%+v]", refs, want)
 		}
 	})
@@ -326,7 +327,7 @@ func TestResolveDirectReferencesClassifiesDrift(t *testing.T) {
 		}
 		want := Reference{ID: "doc", Path: "a.md", Heading: "Sec", Revision: "head",
 			BlobOID: "oid:## Sec\nchanged\n## Next\nx\n", Span: "## Sec\nchanged\n", PinnedRevision: "pinrev"}
-		if refs[0] != want {
+		if !reflect.DeepEqual(refs[0], want) {
 			t.Fatalf("ref = %+v, want %+v", refs[0], want)
 		}
 	})

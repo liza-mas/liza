@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	gitpkg "github.com/liza-mas/liza/internal/git"
@@ -26,9 +27,41 @@ func buildResolvedReferenceContextWithRepository(repo referenceContextRepository
 	return context, err
 }
 
-func buildReferenceContext(task *models.Task, state *models.State, config SupervisorConfig, roleType string, decompositionRoot bool) (string, []prompts.LegacyArtifactReference, error) {
-	repo := gitpkg.New(config.ProjectRoot)
-	return buildReferenceContextWithRepository(repo, task, state, config, roleType, decompositionRoot)
+// buildReferenceContextWithRepository renders the task's reference context
+// without reducing it.
+func buildReferenceContextWithRepository(repo referenceContextRepository, task *models.Task, state *models.State, config SupervisorConfig, roleType string, decompositionRoot bool) (string, []prompts.LegacyArtifactReference, error) {
+	references, err := composeTaskReferences(repo, task, state, config, roleType, decompositionRoot)
+	if err != nil {
+		return "", nil, err
+	}
+	return references.render(0), references.legacy, nil
+}
+
+// taskReferences is a task's validated reference context, ready to render at
+// any reduction.
+type taskReferences struct {
+	composition *referencecontract.Composition
+	notice      string
+	legacy      []prompts.LegacyArtifactReference
+	reviewed    *prompts.WorkUnderReview
+}
+
+func (r *taskReferences) render(linked int) string {
+	return r.notice + r.composition.Render(linked)
+}
+
+// apply records the context with the first linked references as links.
+func (r *taskReferences) apply(data *prompts.RoleContextData, linked int) {
+	data.ResolvedReferenceContext = r.render(linked)
+	data.LegacyArtifactReferences = r.legacy
+	data.WorkUnderReview = r.reviewed
+	data.ReducedReferences = nil
+	for _, ref := range r.composition.References()[:linked] {
+		data.ReducedReferences = append(data.ReducedReferences, prompts.ReducedReference{
+			Target: ref.Target(), Revision: ref.Revision, Characters: ref.Characters,
+			Obligations: ref.Obligations, Required: ref.DeclaredUnderReview,
+		})
+	}
 }
 
 // Scalar ref specificity: the highest rank among the strict carriers is the
@@ -71,10 +104,11 @@ type scalarCarriers struct {
 	assignedHeading string
 }
 
-// buildReferenceContextWithRepository orchestrates the reference stages at one
-// integration HEAD: collection and validation of every carrier first, then
-// elision and presentation selection, then rendering and legacy filtering.
-func buildReferenceContextWithRepository(repo referenceContextRepository, task *models.Task, state *models.State, config SupervisorConfig, roleType string, decompositionRoot bool) (string, []prompts.LegacyArtifactReference, error) {
+// composeTaskReferences orchestrates the reference stages at one integration
+// HEAD: collection and validation of every carrier first, then elision and
+// presentation selection, then composition and legacy filtering. Rendering
+// comes later and can only change presentation.
+func composeTaskReferences(repo referenceContextRepository, task *models.Task, state *models.State, config SupervisorConfig, roleType string, decompositionRoot bool) (*taskReferences, error) {
 	head := &referenceHead{repo: repo, branch: state.Config.IntegrationBranch}
 	deepReview := task.IntegrationAnalysis != nil && task.IntegrationAnalysis.Phase == models.IntegrationAnalysisPhaseDeep
 	if deepReview {
@@ -84,18 +118,18 @@ func buildReferenceContextWithRepository(repo referenceContextRepository, task *
 
 	scalar, err := collectScalarCarriers(repo, head, task, proofs)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	observations := scalar.observations
 	parents, err := collectParentCarriers(repo, head, task, state, config, proofs)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	observations = append(observations, parents...)
 	if roleType == string(roles.RoleTypeReviewer) && !deepReview {
 		reviewed, err := collectReviewCarriers(repo, head, task, config, proofs)
 		if err != nil {
-			return "", nil, err
+			return nil, err
 		}
 		observations = append(observations, reviewed...)
 	}
@@ -105,11 +139,42 @@ func buildReferenceContextWithRepository(repo referenceContextRepository, task *
 	}
 	notice := selectAssignedPresentation(observations, scalar.assignedIndex, scalar.assignedHeading, roleType, config.Role)
 
-	context, err := referencecontract.RenderCarriers(observations)
+	legacy := filterLegacyReferences(scalar.legacy, observations)
+	composition, err := referencecontract.Compose(observations)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
-	return notice + context, filterLegacyReferences(scalar.legacy, observations), nil
+	reviewed, err := describeWorkUnderReview(repo, task, config, composition.DocumentsUnderReview())
+	if err != nil {
+		return nil, err
+	}
+	return &taskReferences{composition: composition, notice: notice, legacy: legacy, reviewed: reviewed}, nil
+}
+
+// describeWorkUnderReview lists the reviewed range's documents and its other
+// changed files, or nothing when the range changes no strict document: that
+// review already works from commits and diffs alone.
+func describeWorkUnderReview(repo referenceContextRepository, task *models.Task, config SupervisorConfig, documents []referencecontract.DocumentUnderReview) (*prompts.WorkUnderReview, error) {
+	if len(documents) == 0 {
+		return nil, nil
+	}
+	changed, err := repo.DiffFiles(config.ProjectRoot, *task.BaseCommit, *task.ReviewCommit)
+	if err != nil {
+		return nil, fmt.Errorf("enumerate reviewed range %s..%s: %w", *task.BaseCommit, *task.ReviewCommit, err)
+	}
+	work := &prompts.WorkUnderReview{}
+	listed := make(map[string]bool, len(documents))
+	for _, document := range documents {
+		listed[document.Path] = true
+		work.Documents = append(work.Documents, prompts.DocumentUnderReview{Path: document.Path, Revision: document.Revision, Characters: document.Characters})
+	}
+	for _, path := range changed {
+		if !listed[path] {
+			work.OtherFiles = append(work.OtherFiles, path)
+		}
+	}
+	sort.Strings(work.OtherFiles)
+	return work, nil
 }
 
 // collectScalarCarriers walks the task's scalar refs. The most specific strict

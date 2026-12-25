@@ -137,6 +137,8 @@ sections must exist at the pin. Inline only the assigned Scope and selected
 spans; pin the rest as pointers. Missing declarations/bare refs keep legacy
 rendering. Malformed/duplicate/unknown IDs are correctable submission errors.
 Discovery, freshness, drift and proof checks still cover all refs (ADR-0179).
+A document under review is always a link, and an oversized prompt links its
+largest references (ADR-0260): read a link at the revision shown.
 Read that rendered context once; do not recursively read every ancestor.
 Missing, stale, ambiguous, structurally invalid, contradictory, or
 obligation-incomplete references block; consumers do not reconstruct authority

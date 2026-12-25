@@ -1,5 +1,7 @@
 {{- define "resolved-reference-context" -}}
 {{- if ne .ResolvedReferenceContext ""}}
+{{- template "work-under-review" .}}
+{{- template "context-reduced" .}}
 
 === RESOLVED REFERENCE CONTEXT ===
 The compositor resolved the strict carrier content and its declared direct
@@ -12,6 +14,11 @@ A reference marked "not inlined" was declared by an ancestor carrier, and a
 section marked "peer of your assigned section" belongs to a sibling task of an
 artifact you were assigned one section of; read either with the git show command
 on its line only if your task needs it.
+{{- if .HasReferenceLinks}}
+A line marked "linked, not pasted" gives a path, an exact heading and a revision. Read that
+text at the revision shown, not from the worktree copy, which may differ. The rule against
+re-reading covers pasted text only.
+{{- end}}
 Read outside it only for evidence owned by your stage or an unresolved dependency
 that the assigned context identifies.
 
