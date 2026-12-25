@@ -349,7 +349,7 @@ values. See [Rejection RCA Gate](../protocols/task-lifecycle.md#rejection-rca-ga
 
 ### Sub-pipeline Fields
 
-Tasks support inter-pair transitions via `liza proceed` (manual) or orchestrator PreWork (automatic after planning checkpoint):
+Tasks support inter-pair transitions via `liza proceed` (manual) or automatically when a planning checkpoint is resumed (the resume's transition pass, with orchestrator PreWork for a remaining trigger):
 
 ```yaml
 - id: plan-task-1

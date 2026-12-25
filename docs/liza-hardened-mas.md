@@ -493,10 +493,11 @@ when the watcher fails or errors. It wakes on specific conditions, in priority o
 3. **HYPOTHESIS_EXHAUSTED**: 2+ coders failed the same task
 4. **IMMEDIATE_DISCOVERY**: new discoveries not yet converted to tasks
 5. **HUMAN_NOTE**: operator notes no completed turn has rendered or consumed
-6. **PLANNING_COMPLETE**: all planned tasks terminal, and merged planning tasks have unconsumed output
+6. **PLANNING_COMPLETE**: merged planning tasks have unconsumed output, even while other planned tasks are active
    (pipeline transitions execute via `liza proceed <task> <transition>` for a single task,
    or automatically in batch after checkpoint and human `liza resume`)
-7. **SPRINT_COMPLETE**: all planned tasks terminal (no unconsumed planning output remains)
+7. **MANY_TO_ONE_READY**: a many-to-one cohort is ready to fan in
+8. **SPRINT_COMPLETE**: all planned tasks terminal (no unconsumed planning output, ready cohort or integration work remains)
 
 Re-wake loop prevention: if sprint is already CHECKPOINT or COMPLETED, SPRINT_COMPLETE is suppressed.
 Two consecutive BLOCKED_TASKS turns that leave the blocker state unchanged raise one
@@ -512,7 +513,7 @@ When things go wrong despite all layers:
 
 ### Sprint Governance
 
-- Sprint ends when: all tasks terminal, all non-terminal BLOCKED, deadline reached,
+- Sprint ends when: all tasks terminal with no pipeline transition or integration work pending, all non-terminal BLOCKED, deadline reached,
   circuit breaker triggered, or human requests checkpoint
 - Hard checkpoints require human response — agents remain paused indefinitely. Transition checkpoints
   require human response before downstream transition creation, while doer/reviewer work already

@@ -379,7 +379,9 @@ Invoke these from a Pairing-mode session in the project directory.
 
 ### Running Multiple Sprints
 
-When all tasks in a sprint reach sprint-terminal state, `§BRAND_BINARY_NAME§ resume` marks the sprint COMPLETED. Running `§BRAND_BINARY_NAME§ resume` a second time archives the completed sprint, creates a new IN_PROGRESS sprint, and executes available pipeline transitions — creating child tasks for the next role-pair. Approved transition-source output may be sprint-terminal before it is integrated; if so, merge it first with `§BRAND_BINARY_NAME§ wt-merge <task-id>` before the second resume can advance.
+Resuming a transition checkpoint (`PLANNING_COMPLETE`, `MANY_TO_ONE_READY`) keeps the sprint IN_PROGRESS, even when all its tasks are sprint-terminal, and executes the available pipeline transitions.
+
+From any other checkpoint, when all tasks in a sprint reach sprint-terminal state, `§BRAND_BINARY_NAME§ resume` marks the sprint COMPLETED when completion checks pass. Running `§BRAND_BINARY_NAME§ resume` a second time archives the completed sprint, creates a new IN_PROGRESS sprint, and executes available pipeline transitions — creating child tasks for the next role-pair. Approved transition-source output may be sprint-terminal before it is integrated; if so, merge it first with `§BRAND_BINARY_NAME§ wt-merge <task-id>` before the second resume can advance.
 
 #### Auto-Resume (Yolo Mode)
 
@@ -405,7 +407,7 @@ uncommitted worktree files, and associated task branches.
 
 ### Sprint Lifecycle & Human Gates
 
-§BRAND_NAME_TITLE§ runs in sprints. Each sprint executes one role-pair (doer + reviewer) from the pipeline.
+§BRAND_NAME_TITLE§ runs in sprints. A sprint executes one or more role-pairs (doer + reviewer) from the pipeline: resuming a transition checkpoint adds the next pair's tasks to the same sprint.
 Human checkpoints gate transitions between pairs (unless auto-resume is enabled).
 
 #### Pipeline & Entry Points
@@ -521,7 +523,7 @@ provider must not depend on its consumer merely because both tasks share a
 role-pair. An inverse edge is valid only when the plan names another explicit
 relationship that requires it.
 
-Each transition between pairs is a **human gate** (unless auto-resume is enabled): the sprint completes, the human reviews, then runs `§BRAND_BINARY_NAME§ proceed <task-id> <transition>` followed by `§BRAND_BINARY_NAME§ resume`. With auto-resume, these transitions happen automatically.
+Each transition between pairs is a **human gate** (unless auto-resume is enabled): the orchestrator checkpoints, the human reviews, then runs `§BRAND_BINARY_NAME§ resume`, which creates the child tasks. `§BRAND_BINARY_NAME§ proceed <task-id> <transition>` is the manual alternative on a COMPLETED sprint. With auto-resume, these transitions happen automatically.
 
 The intra-subpipeline master-to-specialized transitions (`epic-decompose`, `arch-decompose`, `code-plan-decompose`) are `trigger: auto` and run after the master task reaches its quorum-approved state. `architecture-to-code-plan` is still Case A: specialized `architecture-pair` output goes directly to `code-planning-pair` children and does not create a `code-planning-main-pair` task. Specialized epic outputs still use `epic_ref` for `us-writing-pair`; the epic master framework uses `plan_ref`.
 
@@ -583,12 +585,14 @@ topology does not block its direct-global bypass when the existing global
 │  1. Orchestrator creates task for current pair          │
 │  2. Doer claims task, does work, populates output[]     │
 │  3. Reviewer approves → task merges                     │
-│  4. All tasks done → SPRINT_COMPLETE                    │
-│  5. Sprint checkpoints → HUMAN GATE (or auto-resumed)   │
+│  4. Manual transition ready → checkpoint → HUMAN GATE   │
+│     resume: child tasks join the same sprint (step 2)   │
+│  5. All done, nothing pending → SPRINT_COMPLETE         │
+│     Sprint checkpoints → HUMAN GATE (or auto-resumed)   │
 │                                                         │
 │  Human reviews results, then (manual mode):             │
-│    §BRAND_BINARY_NAME§ resume                       (complete sprint)  │
-│    §BRAND_BINARY_NAME§ resume                     (start next sprint)  │
+│    §BRAND_BINARY_NAME§ resume  (complete sprint)        │
+│    §BRAND_BINARY_NAME§ resume  (start next sprint)      │
 │                                                         │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -616,7 +620,7 @@ Answer every open decision before `§BRAND_BINARY_NAME§ resume`: downstream age
 | Amend & replan | Edit plan file, commit, then `§BRAND_BINARY_NAME§ replan` | Want to change a planner's output before proceeding                                                  |
 | Release a held plan | Do the ask, then `§BRAND_BINARY_NAME§ plan-check <task-id> --clear` | The orchestrator held a plan for a human action (`AWAITING HUMAN` alert); the plan returns to its review |
 | Answer a human-owned block | Do the ask, then its closure step or `§BRAND_BINARY_NAME§ add-human-note <task-id> --note-file <path>` | A BLOCKED task named an action only a human can take (`AWAITING HUMAN` alert); the orchestrator unblocks it |
-| Pipeline transition | `§BRAND_BINARY_NAME§ proceed <task-id> <transition>` | Create child tasks for the next role-pair from output or a ready cohort. Automatically done in batch by `§BRAND_BINARY_NAME§ resume` |
+| Pipeline transition | `§BRAND_BINARY_NAME§ proceed <task-id> <transition>` | Create child tasks for the next role-pair from output or a ready cohort; needs a COMPLETED sprint. `§BRAND_BINARY_NAME§ resume` of a transition checkpoint does it in batch |
 | Pause for manual work | (no command) | Want to make manual changes before continuing                                                        |
 | Record a decision in a cited spec | Write it outside every cited section, commit, then `§BRAND_BINARY_NAME§ add-human-note <task-id\|all> --note-file <path>` | A human decision must reach running tasks; see SUPPORT.md "Recording a human decision in a cited spec section mid-run" |
 | Abort | `§BRAND_BINARY_NAME§ stop` | Want to stop entirely                                                                                |
@@ -687,16 +691,18 @@ The old task's output is preserved for audit (not cleared), just marked as super
 IN_PROGRESS → CHECKPOINT ──→ COMPLETED ──→ (new sprint) IN_PROGRESS
                   │  ↑            ↑              ↑
                   │  │            │              └── §BRAND_BINARY_NAME§ resume (2nd: archive & advance)
-                  │  │            └── §BRAND_BINARY_NAME§ resume (1st: all tasks terminal → mark COMPLETED)
+                  │  │            └── §BRAND_BINARY_NAME§ resume (1st: non-transition checkpoint, all tasks terminal → mark COMPLETED)
                   │  └── orchestrator calls §BRAND_NAME_LOWER§_sprint_checkpoint
                   │
                   ├── §BRAND_BINARY_NAME§ resume  (mid-sprint: not all terminal → back to IN_PROGRESS)
+                  ├── §BRAND_BINARY_NAME§ resume  (transition checkpoint → back to IN_PROGRESS, create child tasks)
                   └── §BRAND_BINARY_NAME§ replan  (amend plan → new planning task → back to IN_PROGRESS)
 ```
 
-**`§BRAND_BINARY_NAME§ resume` has two behaviors depending on sprint state:**
-- **At CHECKPOINT** (not all tasks terminal): resumes the current sprint as IN_PROGRESS
-- **At CHECKPOINT** (all tasks terminal): marks sprint COMPLETED. Run `§BRAND_BINARY_NAME§ resume` a second time to archive the sprint, create a new one, and execute available pipeline transitions. Approved transition-source output must be merged before this second resume can advance
+**`§BRAND_BINARY_NAME§ resume` at CHECKPOINT depends on the checkpoint and its tasks:**
+- **Transition checkpoint** (`PLANNING_COMPLETE`, `MANY_TO_ONE_READY`): resumes the current sprint as IN_PROGRESS, even when all tasks are terminal, and executes the available pipeline transitions
+- **Any other checkpoint** (not all tasks terminal): resumes the current sprint as IN_PROGRESS
+- **Any other checkpoint** (all tasks terminal): marks sprint COMPLETED when completion checks pass. Run `§BRAND_BINARY_NAME§ resume` a second time to archive the sprint, create a new one, and execute available pipeline transitions. Approved transition-source output must be merged before this second resume can advance
 
 ### CLI Commands
 

@@ -367,11 +367,12 @@ IN_PROGRESS → CHECKPOINT → COMPLETED → (new sprint) IN_PROGRESS
 
 | Sprint State | Condition | Effect |
 |--------------|-----------|--------|
-| CHECKPOINT | Not all tasks terminal | Back to IN_PROGRESS (resume current sprint) |
-| CHECKPOINT | All tasks terminal | Mark COMPLETED |
+| CHECKPOINT | Transition checkpoint (`PLANNING_COMPLETE`, `MANY_TO_ONE_READY`) | Back to IN_PROGRESS, even when all tasks are terminal; the resume executes the available pipeline transitions |
+| CHECKPOINT | Any other, not all tasks terminal | Back to IN_PROGRESS (resume current sprint) |
+| CHECKPOINT | Any other, all tasks terminal | Mark COMPLETED when completion checks pass |
 | COMPLETED | — | Archive sprint, create new one, execute pipeline transitions |
 
-**Two-step advance:** To move from one pipeline phase to the next, run `§BRAND_BINARY_NAME§ resume` twice: first marks COMPLETED, second archives and advances.
+**Two-step advance:** From a non-transition checkpoint with all tasks terminal, closing the sprint takes two `§BRAND_BINARY_NAME§ resume` runs: the first marks it COMPLETED, the second archives and advances. A transition checkpoint hands off to the next pipeline phase in one.
 Approved transition-source output can make a task sprint-terminal before it is integrated. The second `§BRAND_BINARY_NAME§ resume` refuses to advance/archive until approved planning output is merged; run `§BRAND_BINARY_NAME§ wt-merge <task-id>` first.
 
 ### Checkpoint Actions
@@ -390,7 +391,7 @@ unless system mode is `PAUSED` or `CIRCUIT_BREAKER_TRIPPED`. The human decides:
 | Retire unused original | `§BRAND_BINARY_NAME§ plan-check ORIGINAL --replaced-by MERGED_CORRECTION` | A separate merged correction replaces its unused hand-off |
 | Retire by ruling | `§BRAND_BINARY_NAME§ plan-check ORIGINAL --retire --ruling DECISION` | A ruling retires the unused hand-off, held or not, with no replacement; rerun it to restore a ruling an older binary dropped |
 | Settle a delivered cohortless source | `§BRAND_BINARY_NAME§ plan-check TASK --retire --ruling DECISION` | Integration waits on `planning_unsettled` for a merged, outputless many-to-one source added outside any cohort (status INTEGRATION lists it), and a downstream task outside its role-pair merged with none live |
-| Pipeline transition | `§BRAND_BINARY_NAME§ proceed <task-id> <transition>` | Create child tasks from output or a ready cohort (auto-done by `§BRAND_BINARY_NAME§ resume` in batch) |
+| Pipeline transition | `§BRAND_BINARY_NAME§ proceed <task-id> <transition>` | Create child tasks from output or a ready cohort; needs a COMPLETED sprint (`§BRAND_BINARY_NAME§ resume` of a transition checkpoint does it in batch) |
 | Pause for manual work | (no command) | Make manual changes first |
 | Abort | `§BRAND_BINARY_NAME§ stop` | Stop entirely |
 
@@ -1213,7 +1214,7 @@ this by editing `state.yaml` or deleting only the analysis task.
 ### Sprint stuck at CHECKPOINT
 **Symptom**: All agents idle, sprint in CHECKPOINT.
 **Diagnosis**: `§BRAND_BINARY_NAME§ status` — check checkpoint trigger.
-**Fix**: `§BRAND_BINARY_NAME§ resume` to continue, or `§BRAND_BINARY_NAME§ proceed` + `§BRAND_BINARY_NAME§ resume` to advance to next pipeline phase.
+**Fix**: `§BRAND_BINARY_NAME§ resume`. From a transition checkpoint the same resume creates the next-phase child tasks. `§BRAND_BINARY_NAME§ proceed` is refused at CHECKPOINT: it needs a COMPLETED sprint.
 
 ### Orphaned worktree
 **Symptom**: `.worktrees/task-N/` exists but task is terminal.

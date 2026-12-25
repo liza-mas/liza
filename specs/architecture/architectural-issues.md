@@ -505,7 +505,7 @@ Bottlenecks that emerge under load.
 
 **Implication:** The system's throughput ceiling shifts from "agent capacity" toward "human gate frequency × pipeline depth" — adding more agents does not help when the bottleneck is response time at configured manual boundaries.
 
-**Current mitigation:** The Planning Transition Gate reduces this from a two-step flow to a single checkpoint: the orchestrator checkpoints with `checkpoint_trigger: PLANNING_COMPLETE`, the human reviews and resumes, and child tasks are created automatically by the orchestrator's PreWork. This eliminates the separate `liza proceed` step for pipeline-configured transitions. Human review at sprint boundaries remains the trust mechanism.
+**Current mitigation:** The Planning Transition Gate reduces this from a two-step flow to a single checkpoint: the orchestrator checkpoints with `checkpoint_trigger: PLANNING_COMPLETE`, the human reviews and resumes, and child tasks are created automatically by the resume's transition pass. This eliminates the separate `liza proceed` step for pipeline-configured transitions. Human review at sprint boundaries remains the trust mechanism.
 
 **Future options:**
 - Allow configurable auto-proceed for low-risk transitions (e.g., code-plan → coding when plan approval rate is high)

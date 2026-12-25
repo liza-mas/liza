@@ -184,7 +184,7 @@ analogous to the coding pair (IMPLEMENTING → READY_FOR_REVIEW → REVIEWING �
 | CODING_PLAN_TO_REVIEW | Code Planner done, awaiting Code Plan Reviewer | → REVIEWING_CODING_PLAN |
 | REVIEWING_CODING_PLAN | Code Plan Reviewer active | → CODING_PLAN_APPROVED, CODING_PLAN_REJECTED, CODING_PLAN_TO_REVIEW (stale lease) |
 | CODING_PLAN_REJECTED | Code Plan Reviewer rejected, feedback provided | → DRAFT_CODING_PLAN (supervisor reclaims for planner) |
-| CODING_PLAN_APPROVED | Code Plan Reviewer approved | Sprint-terminal (transition to coding pair via orchestrator after planning checkpoint) |
+| CODING_PLAN_APPROVED | Code Plan Reviewer approved | Sprint-terminal (once merged, resuming the planning checkpoint creates the coding tasks) |
 
 ```
      ┌────────────────────────────────────────────┐
@@ -220,12 +220,12 @@ analogous to the coding pair (IMPLEMENTING → READY_FOR_REVIEW → REVIEWING �
 │CODING_PLAN_APPROVED │  │CODING_PLAN_REJECTED │
 └─────────────────────┘  └─────────┬───────────┘
   Sprint-terminal                  │
-  (→ coding pair via               resume (DRAFT_CODING_PLAN)
-   orchestrator after checkpoint)
+  (merged → coding pair on         resume (DRAFT_CODING_PLAN)
+   checkpoint resume)
 ```
 
 **Sprint-terminal:** CODING_PLAN_APPROVED is terminal for sprint completion (alongside MERGED, ABANDONED, SUPERSEDED).
-The transition CODING_PLAN_APPROVED → DRAFT (coding pair) is executed by the orchestrator after the human resumes a `PLANNING_COMPLETE` checkpoint. See [Planning Transition Gate](../protocols/sprint-governance.md#planning-transition-gate).
+Once the plan is MERGED, the transition pass of the resume of a `PLANNING_COMPLETE` checkpoint creates its `DRAFT_CODE` child tasks. See [Planning Transition Gate](../protocols/sprint-governance.md#planning-transition-gate).
 
 **Claimability:**
 
@@ -485,7 +485,7 @@ Goals span sprints. Unlike sprints, goals have no CHECKPOINT state — checkpoin
 | State | Description | Valid Transitions |
 |-------|-------------|-------------------|
 | IN_PROGRESS | Sprint active, work ongoing | → CHECKPOINT, COMPLETED, ABORTED |
-| CHECKPOINT | Human review (or auto-resumed if `auto_resume` enabled) | → IN_PROGRESS (continue), ABORTED |
+| CHECKPOINT | Human review (or auto-resumed if `auto_resume` enabled) | → IN_PROGRESS (continue), COMPLETED (resume of a terminal non-transition checkpoint), ABORTED |
 | COMPLETED | All planned tasks terminal | → IN_PROGRESS (via `liza resume` or auto-resume: archive + new sprint) |
 | ABORTED | Human or circuit breaker stopped | Terminal |
 
@@ -493,7 +493,7 @@ Goals span sprints. Unlike sprints, goals have no CHECKPOINT state — checkpoin
 
 | Trigger | Target State | Notes |
 |---------|--------------|-------|
-| All planned tasks terminal | COMPLETED | Normal completion |
+| All planned tasks terminal, no transition pending, no integration work outstanding | CHECKPOINT | Normal completion; `resume` then marks it COMPLETED when completion checks pass |
 | Goal-complete stop on a sprint with no planned tasks | COMPLETED | Reopened to IN_PROGRESS with the goal |
 | Calendar deadline reached | CHECKPOINT | Human decides continue/abort |
 | `liza sprint-checkpoint` | CHECKPOINT | Manual review request |
@@ -503,7 +503,8 @@ Goals span sprints. Unlike sprints, goals have no CHECKPOINT state — checkpoin
 
 **From CHECKPOINT:**
 - `liza resume` (planned tasks NOT all terminal) → IN_PROGRESS (continue same sprint)
-- `liza resume` (all planned tasks terminal) → COMPLETED (marks sprint done for human review)
+- `resume` (all planned tasks terminal, non-transition checkpoint, completion checks pass) → COMPLETED (marks sprint done for human review)
+- `resume` (transition checkpoint: `PLANNING_COMPLETE` or `MANY_TO_ONE_READY`) → IN_PROGRESS, even when all planned tasks are terminal, so downstream transitions can create work
 - Auto-resume (when `auto_resume` enabled): agents call `liza resume` automatically
 - `liza stop` → ABORTED (stop)
 
@@ -517,11 +518,11 @@ Goals span sprints. Unlike sprints, goals have no CHECKPOINT state — checkpoin
 *Planning tasks (automatic transitions):*
 1. Planning tasks merged → orchestrator checkpoints with `checkpoint_trigger: PLANNING_COMPLETE`
 2. Human reviews planning output → `liza resume` → IN_PROGRESS (with auto-resume: agents resume automatically)
-3. Orchestrator PreWork detects trigger + IN_PROGRESS → executes transitions → child tasks created
+3. The same resume's post-commit transition pass executes transitions → child tasks created (orchestrator PreWork handles a trigger the pass left behind)
 4. Sprint continues or completes → next `liza resume` (or auto-resume) archives sprint
 
 *Manual transitions:*
-1. CHECKPOINT + all terminal → `liza resume` → COMPLETED (human review gate)
+1. Non-transition CHECKPOINT + all terminal → `liza resume` → COMPLETED (human review gate)
 2. Human runs `liza proceed` to create child tasks from approved plans
 3. Human runs `liza resume` → archives sprint, creates new sprint with child tasks
 

@@ -27,7 +27,7 @@ sprint:
 ```
 
 **Sprint ends when ANY of:**
-- All planned tasks reach terminal state (MERGED, ABANDONED, SUPERSEDED)
+- All planned tasks reach terminal state (MERGED, ABANDONED, SUPERSEDED), no pipeline transition is pending and completion checks pass
 - All non-terminal planned tasks BLOCKED (sprint stalled)
 - Calendar deadline reached
 - Circuit breaker triggered
@@ -423,6 +423,11 @@ it. A stamp can approve that checkpoint, but cannot match an already COMPLETED
 sprint. `--expect-checkpoint none` can advance an otherwise eligible COMPLETED
 sprint if no checkpoint or HALT is active; it checks for open gates, not the
 identity of the completed sprint.
+
+A transition CHECKPOINT (`PLANNING_COMPLETE`, `MANY_TO_ONE_READY`) is the
+exception: resume keeps the same sprint IN_PROGRESS even when all current
+planned tasks are terminal, so the post-resume transition pass can create
+downstream work before sprint completion is handled.
 
 When resume advances from COMPLETED:
 1. Current sprint is archived to `.liza/archive/sprint-N.yaml`

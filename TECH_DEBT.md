@@ -1739,3 +1739,22 @@ that reaches Deep Review on a pipeline init accepted, and one that init refuses.
 For the casing case: a report of the wrong advice, or the next change to
 `isRefreshableGlobalPipeline`: compare the parent directories with `os.SameFile`
 and keep the file-name check that excludes hard links.
+
+## Plain operator resume expands plans past gates opened after its commit
+
+**What:** a plain (unchecked) operator `resume` runs its post-commit transition
+pass under operator admission without checking for gates:
+`transitionPass.execute` (`internal/ops/transition_pass.go`) refuses while a
+sprint `CHECKPOINT`, a circuit-breaker `CHECKPOINT` or a `HALT` is active only
+when a checked resume passes its operator review (`p.review`). A gate opened
+between a plain resume's commit and its pass therefore does not stop downstream
+work, against INVARIANTS.md §12.
+
+**Why deferred:** 2c334d983 scoped the post-commit gate to checked resume;
+changing what an operator's plain resume authorizes changes the operator
+contract in `sprint-governance.md` and needs its own review.
+
+**Payback trigger:** the next change to `transitionPass.execute` or
+`reportResumeTransitions`, or any report of a plain resume creating work past an
+open checkpoint or HALT: apply the gate to every operator pass, then remove this
+entry.

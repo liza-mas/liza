@@ -216,10 +216,10 @@ watch -n 2 'liza get tasks --format table'
 ```
 
 When a planning task reaches an approved terminal state, review the plan, then
-transition to the next phase:
+resume the checkpoint, which creates the next phase's tasks (where an architecture plan
+yields code-planning tasks, their plans reach a checkpoint of their own):
 
 ```bash
-liza proceed <task-id> code-plan-to-coding
 liza resume
 ```
 
@@ -228,7 +228,7 @@ liza resume
 ## Step 8: Let Coding Run
 
 The coder and code-reviewer panes are already running. Once coding tasks appear
-after `proceed` + `resume`, they will claim and review work.
+after the planning checkpoints are resumed, they will claim and review work.
 
 The Coder will:
 1. Claim a coding task
@@ -297,7 +297,7 @@ watch -n 10 'git log integration --oneline 2>/dev/null || echo "No merges yet"'
        │                 │                 │ Review + Approve │                │
        │                 │                 │ Merge            │                │
        │                 │                 │                  │                │
-       │ ═══ HUMAN GATE: liza proceed + resume ════════════  │                │
+       │ ═══ HUMAN GATE: liza resume ═════════════════════  │                │
        │                 │                 │                  │                │
        │                 │                 │                  │ Claim task     │
        │                 │                 │                  │ Implement...   │
