@@ -121,6 +121,12 @@ func activeBreakerCheckpoint(s *models.State) *models.CircuitBreakerResponse {
 	return nil
 }
 
+// halted reports the halt a checked resume never lifts: a tripped mode, whatever
+// markers remain, or an active HALT response or legacy markers in any mode.
+func halted(s *models.State) bool {
+	return s.Config.Mode == models.SystemModeCircuitBreakerTripped || hasActiveHaltResponse(s)
+}
+
 // requireExpectedCheckpoint gates checked resumes before and during mutation.
 // A nil expectation leaves plain recovery unchanged.
 func requireExpectedCheckpoint(s *models.State, mode models.SystemMode, stoppedWithActiveHalt bool, expected *CheckpointExpectation) error {
@@ -134,7 +140,7 @@ func requireExpectedCheckpoint(s *models.State, mode models.SystemMode, stoppedW
 	switch {
 	case stoppedWithActiveHalt:
 		reason = CheckpointMismatchStoppedWithActiveHalt
-	case hasActiveHaltResponse(s):
+	case halted(s):
 		reason = CheckpointMismatchActiveHalt
 	case expected.At == nil && breaker != nil:
 		actual = &breaker.Timestamp

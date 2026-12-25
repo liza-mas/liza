@@ -524,8 +524,9 @@ acknowledgement action. For a checked release, `--expect-checkpoint <stamp>`
 requires the live sprint checkpoint and any active breaker `CHECKPOINT` response
 to match the stamp (using the response timestamp for the breaker).
 `--expect-checkpoint none` refuses either open checkpoint. Both forms refuse
-any active `HALT` in any mode; plain explicit operator acknowledgement is
-unchanged and is not a retry for a checked refusal.
+any active `HALT` in any mode, and a tripped run whatever other markers it has,
+with `reason=active_halt` and no state change; plain explicit operator
+acknowledgement is unchanged and is not a retry for a checked refusal.
 
 Acknowledgement resolves the history entry matching the active response's
 timestamp, pattern, and response; records `resolution` and `resolved_at`; clears `current_response`;

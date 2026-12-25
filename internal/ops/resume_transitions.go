@@ -14,7 +14,7 @@ import (
 var errCheckedTransitionBlocked = errors.New("checked transition pass blocked by active checkpoint or HALT")
 
 func checkedTransitionBlocked(s *models.State) bool {
-	return s.Sprint.Status == models.SprintStatusCheckpoint || activeBreakerCheckpoint(s) != nil || hasActiveHaltResponse(s)
+	return s.Sprint.Status == models.SprintStatusCheckpoint || activeBreakerCheckpoint(s) != nil || halted(s)
 }
 
 // Acknowledgement edits the HALT record in place. Its position still tells us

@@ -760,6 +760,71 @@ func TestResumeChecked_ActiveHaltBeforeAndAfterPreflight(t *testing.T) {
 	}
 }
 
+// A tripped mode with no HALT response and no trigger (an older engine's halt,
+// or one a provider checkpoint covered) is still a halt: only a plain resume
+// acknowledges it.
+func TestResumeChecked_TrippedModeAloneRefuses(t *testing.T) {
+	t.Parallel()
+	checkpoint := models.CircuitBreakerResponseCheckpoint
+	covered := func(s *models.State) {
+		pattern := "retry_cluster"
+		s.CircuitBreaker.CurrentResponse = &models.CircuitBreakerResponse{
+			Timestamp: checkedResumeStamp, Pattern: pattern, Severity: "HIGH", Response: checkpoint,
+		}
+		s.CircuitBreaker.History = append(s.CircuitBreaker.History, models.CircuitBreakerHistory{
+			Timestamp: checkedResumeStamp, Pattern: &pattern, Result: circuitBreakerStatusTriggered, Response: checkpoint,
+		})
+	}
+	for name, mutate := range map[string]func(*models.State){"no trigger": nil, "under a provider checkpoint": covered} {
+		for form, expectation := range map[string]CheckpointExpectation{
+			"none": ExpectNoCheckpoint(), "stamped": ExpectCheckpointAt(checkedResumeStamp),
+		} {
+			t.Run(name+"/"+form, func(t *testing.T) {
+				t.Parallel()
+				root := t.TempDir()
+				file := writeCheckedResumeState(t, root, &checkedResumeStamp, func(s *models.State) {
+					s.Config.Mode = models.SystemModeCircuitBreakerTripped
+					if expectation.At == nil {
+						s.Sprint.Status = models.SprintStatusInProgress
+					}
+					if mutate != nil {
+						mutate(s)
+					}
+				})
+				before := readStateBytes(t, file)
+
+				_, err := ResumeChecked(root, "human", expectation)
+				requireCheckpointMismatch(t, err, CheckpointMismatchActiveHalt, &checkedResumeStamp)
+				if !bytes.Equal(before, readStateBytes(t, file)) {
+					t.Error("checked resume changed a tripped run")
+				}
+
+				if _, err := Resume(root, "human"); err != nil {
+					t.Fatalf("Resume() error: %v", err)
+				}
+				state, err := db.New(file).Read()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if state.Config.Mode != models.SystemModeRunning {
+					t.Errorf("mode after plain Resume() = %s, want RUNNING", state.Config.Mode)
+				}
+			})
+		}
+	}
+}
+
+// The checked resume's post-commit pass stops on the same halt.
+func TestCheckedTransitionBlocked_TrippedModeAlone(t *testing.T) {
+	t.Parallel()
+	state := testhelpers.CreateValidState()
+	state.Sprint.Status = models.SprintStatusInProgress
+	state.Config.Mode = models.SystemModeCircuitBreakerTripped
+	if !checkedTransitionBlocked(state) {
+		t.Error("checkedTransitionBlocked() = false on a tripped run, want true")
+	}
+}
+
 func TestSprintMovedSinceResume(t *testing.T) {
 	t.Parallel()
 	stamp := checkedResumeStamp
