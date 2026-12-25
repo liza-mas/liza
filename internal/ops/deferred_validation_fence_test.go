@@ -136,9 +136,26 @@ func TestDeferredValidationUnstoppableDescendantsFailClosed(t *testing.T) {
 	if started, err := startDeferredValidationIfDueWith(f.root, func(string) error { return nil }); err != nil || started {
 		t.Fatalf("trigger with an unsettled runner: started=%v err=%v", started, err)
 	}
+	// A process that still shares the abandoned runner's lock keeps successors
+	// out as an active runner; the kernel frees the lock when the last one ends.
 	// Even with the lock free, a successor refuses an unsettled predecessor.
-	if _, err := RunDeferredValidation(context.Background(), f.root, RunDeferredValidationOptions{Force: true}); err == nil || !strings.Contains(err.Error(), "settle") {
-		t.Fatalf("successor err = %v, want a settle refusal", err)
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	deadline := time.After(testhelpers.LivenessTimeout)
+	for {
+		result, err := RunDeferredValidation(context.Background(), f.root, RunDeferredValidationOptions{Force: true})
+		if err == nil && result.Outcome == string(deferredValidationOutcomeSkipped) && result.Reason == string(deferredValidationSkipRunnerActive) {
+			select {
+			case <-poll.C:
+				continue
+			case <-deadline:
+				t.Fatalf("the abandoned runner's lock is still held after %s", testhelpers.LivenessTimeout)
+			}
+		}
+		if err == nil || !strings.Contains(err.Error(), "settle") {
+			t.Fatalf("successor = %#v, err = %v, want a settle refusal", result, err)
+		}
+		break
 	}
 	if _, err := SettleDeferredValidation(f.root, "operator confirmed no batch process survives"); err != nil {
 		t.Fatal(err)
