@@ -134,7 +134,7 @@ func TestHeartbeat(t *testing.T) {
 				if (err != nil) != tt.wantErr {
 					t.Errorf("Start() error = %v, wantErr %v", err, tt.wantErr)
 				}
-			case <-time.After(tt.runDuration + 500*time.Millisecond):
+			case <-time.After(tt.runDuration + testhelpers.LivenessTimeout):
 				t.Fatal("Heartbeat did not stop in time")
 			}
 

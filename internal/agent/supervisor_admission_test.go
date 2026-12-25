@@ -172,7 +172,7 @@ func TestRunSupervisorWaitAdmission(t *testing.T) {
 				case err := <-done:
 					finished = true
 					t.Fatalf("supervisor exited before resumed launch: %v", err)
-				case <-time.After(10 * time.Second):
+				case <-time.After(testhelpers.LivenessTimeout):
 					t.Fatal("provider did not start after resume")
 				}
 				return

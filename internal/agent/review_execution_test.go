@@ -518,7 +518,7 @@ func TestRunSupervisorReviewOwnershipLossContinues(t *testing.T) {
 			var logs bytes.Buffer
 			restoreLogger := UseLoggerOutput(&logs)
 			defer restoreLogger()
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), testhelpers.LivenessTimeout)
 			defer cancel()
 			err := RunSupervisor(ctx, SupervisorConfig{
 				AgentID: agentID, Role: "code-reviewer", ProjectRoot: root, StatePath: statePath,

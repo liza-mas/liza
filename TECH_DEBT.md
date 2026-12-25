@@ -602,6 +602,15 @@ its own. With `-count=5` and only those tests selected, the unchanged base
 `21cc25d` failed the heartbeat pair 3 times in 10 runs. The D-17 diff does not
 touch these paths.
 
+**Partial payback (2026-12-25, ported from execution-engine):**
+`testhelpers.LivenessTimeout` (60 s) now bounds waits that only assert that
+something eventually happens: the stop wait in `heartbeat_test.go`, the launch
+after resume in `supervisor_admission_test.go`, the supervisor's context in
+`review_execution_test.go` and the agent exit in `a9/lifecycle_test.go`.
+Budgets that encode a latency, such as stopping within the pause poll interval,
+keep their own values. Still open: the tests this entry first named, and the
+other fixed 10–15 s `finish` calls in `internal/oracle/a9`.
+
 ## CLI, commands, and integration tests cache nondeterministically
 
 **What:** Unchanged `make test` runs consistently cache `internal/testguard`

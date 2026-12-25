@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
 func TestOracleA9Registration(t *testing.T) {
@@ -217,7 +219,7 @@ func TestOracleA9SurplusRetire(t *testing.T) {
 				}
 				p.write(t, ".liza/oracle-release", []byte("release\n"))
 			}
-			r := p.finish(t, a, 10*time.Second)
+			r := p.finish(t, a, testhelpers.LivenessTimeout)
 			requireCode(t, p, r, 0)
 			if bytes.Contains(p.state(t), []byte("coder-2:")) || !bytes.Contains(p.state(t), []byte("coder-1:")) {
 				t.Fatal("I-16 retire/unregister must preserve peer capacity")
