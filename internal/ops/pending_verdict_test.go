@@ -55,7 +55,7 @@ func holdPendingVerdictState(t *testing.T, bb *db.Blackboard) func() {
 	case <-ready:
 	case err := <-done:
 		t.Fatalf("hold state lock: %v", err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(testhelpers.LivenessTimeout):
 		t.Fatal("state lock holder did not start")
 	}
 	released := false

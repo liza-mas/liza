@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -357,10 +358,6 @@ func TestHeartbeatConcurrency(t *testing.T) {
 	}
 	testhelpers.WriteInitialState(t, stateFile, initialState)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
-
-	// Start multiple heartbeats concurrently
 	config1 := HeartbeatConfig{
 		AgentID:       "coder-1",
 		StatePath:     stateFile,
@@ -378,29 +375,67 @@ func TestHeartbeatConcurrency(t *testing.T) {
 	hb1 := newAuthenticatedTestHeartbeat(t, config1)
 	hb2 := newAuthenticatedTestHeartbeat(t, config2)
 
+	// Start multiple heartbeats concurrently
+	ctx, cancel := context.WithCancel(context.Background())
 	done1 := make(chan error, 1)
 	done2 := make(chan error, 1)
 
 	go func() { done1 <- hb1.Start(ctx) }()
 	go func() { done2 <- hb2.Start(ctx) }()
 
-	// Wait for both to complete
-	<-done1
-	<-done2
+	// Deferred too: a failed check must not leave a beat writing into the
+	// directory being removed.
+	stop := sync.OnceFunc(func() {
+		cancel()
+		<-done1
+		<-done2
+	})
+	defer stop()
 
-	// Verify both agents were updated
+	// Run them together until each has beaten several times, counted in beats
+	// because a slow machine fits few into a fixed window. No read may show an
+	// older beat than an earlier read did: that would be one agent's beat undoing
+	// the other's. The sequence number orders beats even if the clock steps back.
+	const wantBeats = 4
 	bb := db.New(stateFile)
-	state, err := bb.Read()
-	if err != nil {
-		t.Fatalf("Failed to read state: %v", err)
-	}
-
-	for _, agentID := range []string{"coder-1", "coder-2"} {
-		agent, exists := state.Agents[agentID]
-		if !exists {
-			t.Errorf("Agent %s not found", agentID)
-			continue
+	lastSeq := map[string]int64{}
+	beats := map[string]int{}
+	observe := func() *models.State {
+		t.Helper()
+		state, err := bb.Read()
+		if err != nil {
+			t.Fatalf("Failed to read state: %v", err)
 		}
+		for _, agentID := range []string{"coder-1", "coder-2"} {
+			agent, exists := state.Agents[agentID]
+			if !exists {
+				t.Fatalf("Agent %s not found", agentID)
+			}
+			if agent.LivenessSeq < lastSeq[agentID] {
+				t.Fatalf("Agent %s went back from beat %d to %d", agentID, lastSeq[agentID], agent.LivenessSeq)
+			}
+			if agent.LivenessSeq > lastSeq[agentID] {
+				lastSeq[agentID] = agent.LivenessSeq
+				beats[agentID]++
+			}
+		}
+		return state
+	}
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	deadline := time.After(testhelpers.LivenessTimeout)
+	for beats["coder-1"] < wantBeats || beats["coder-2"] < wantBeats {
+		select {
+		case <-poll.C:
+			observe()
+		case <-deadline:
+			t.Fatalf("beats seen within %v = %v, want at least %d from each agent", testhelpers.LivenessTimeout, beats, wantBeats)
+		}
+	}
+	stop()
+
+	// Verify both agents were updated, and that the last beats undid nothing
+	for agentID, agent := range observe().Agents {
 		if !agent.Heartbeat.After(now) {
 			t.Errorf("Agent %s heartbeat not updated", agentID)
 		}

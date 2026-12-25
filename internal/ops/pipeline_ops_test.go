@@ -212,7 +212,7 @@ func TestEffectiveIntegrationCompletionGate(t *testing.T) {
 				}()
 				select {
 				case <-receiptPersisting:
-				case <-time.After(2 * time.Second):
+				case <-time.After(testhelpers.LivenessTimeout):
 					close(releaseReceipt)
 					t.Fatal("timed out waiting for integration ref mutation")
 				}
@@ -229,7 +229,7 @@ func TestEffectiveIntegrationCompletionGate(t *testing.T) {
 				go func() { progressionDone <- path.invoke(fixture.projectRoot) }()
 				select {
 				case <-progressionAttempted:
-				case <-time.After(2 * time.Second):
+				case <-time.After(testhelpers.LivenessTimeout):
 					close(releaseReceipt)
 					t.Fatal("timed out waiting for stale progression attempt")
 				}
@@ -247,13 +247,13 @@ func TestEffectiveIntegrationCompletionGate(t *testing.T) {
 					if err != nil {
 						t.Fatalf("MergeWorktree() error = %v", err)
 					}
-				case <-time.After(5 * time.Second):
+				case <-time.After(testhelpers.LivenessTimeout):
 					t.Fatal("timed out waiting for integration mutation")
 				}
 				select {
 				case err := <-progressionDone:
 					requireEffectiveCompletionPrecondition(t, err)
-				case <-time.After(5 * time.Second):
+				case <-time.After(testhelpers.LivenessTimeout):
 					t.Fatal("timed out waiting for stale progression rejection")
 				}
 				path.assertRejected(t, fixture)
@@ -303,7 +303,7 @@ func TestEffectiveIntegrationCompletionGate(t *testing.T) {
 				case <-progressionAuthorized:
 				case err := <-progressionDone:
 					t.Fatalf("progression returned before authorization: %v", err)
-				case <-time.After(2 * time.Second):
+				case <-time.After(testhelpers.LivenessTimeout):
 					t.Fatal("timed out waiting for progression authorization")
 				}
 				// Keep testing.T and Git setup on the parent goroutine, outside
@@ -315,7 +315,7 @@ func TestEffectiveIntegrationCompletionGate(t *testing.T) {
 				})
 				select {
 				case <-mutationAttempted:
-				case <-time.After(2 * time.Second):
+				case <-time.After(testhelpers.LivenessTimeout):
 					t.Fatal("timed out waiting for integration mutation linearization attempt")
 				}
 				select {
@@ -330,13 +330,13 @@ func TestEffectiveIntegrationCompletionGate(t *testing.T) {
 					if err != nil {
 						t.Fatalf("progression error = %v", err)
 					}
-				case <-time.After(5 * time.Second):
+				case <-time.After(testhelpers.LivenessTimeout):
 					t.Fatal("timed out waiting for authorized progression")
 				}
 				path.assertAllowed(t, fixture)
 				select {
 				case <-receiptPersisting:
-				case <-time.After(2 * time.Second):
+				case <-time.After(testhelpers.LivenessTimeout):
 					t.Fatal("timed out waiting for integration ref mutation")
 				}
 				unblockReceipt()
@@ -345,7 +345,7 @@ func TestEffectiveIntegrationCompletionGate(t *testing.T) {
 					if err != nil {
 						t.Fatalf("MergeWorktree() error = %v", err)
 					}
-				case <-time.After(5 * time.Second):
+				case <-time.After(testhelpers.LivenessTimeout):
 					t.Fatal("timed out waiting for integration mutation")
 				}
 				snapshot, err := readEffectiveIntegrationCompletionSnapshot(fixture.projectRoot, nil)

@@ -2429,7 +2429,7 @@ func TestSubmitVerdictIntegrationLifecycleProjection(t *testing.T) {
 		}()
 		select {
 		case <-beforeModify:
-		case <-time.After(5 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			t.Fatal("clean verdict did not reach the post-verification persistence gap")
 		}
 
@@ -2460,7 +2460,7 @@ func TestSubmitVerdictIntegrationLifecycleProjection(t *testing.T) {
 		}()
 		select {
 		case <-mergeAttempted:
-		case <-time.After(5 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			t.Fatal("competing merge did not attempt completion serialization")
 		}
 		select {
@@ -2488,13 +2488,13 @@ func TestSubmitVerdictIntegrationLifecycleProjection(t *testing.T) {
 			if call.result == nil {
 				t.Fatal("SubmitVerdict() result is nil")
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			t.Fatal("SubmitVerdict did not complete after release")
 		}
 		var observation receiptObservation
 		select {
 		case observation = <-receiptReached:
-		case <-time.After(5 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			t.Fatal("MergeWorktree did not reach receipt persistence after verdict completion")
 		}
 		if observation.err != nil {
@@ -2516,7 +2516,7 @@ func TestSubmitVerdictIntegrationLifecycleProjection(t *testing.T) {
 			if err != nil {
 				t.Fatalf("MergeWorktree() error = %v", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			t.Fatal("MergeWorktree did not complete after verdict persistence")
 		}
 

@@ -84,7 +84,7 @@ func waitForTickets(t *testing.T, root, class string, want int) {
 	t.Helper()
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(testhelpers.LivenessTimeout)
 	for queuedTickets(t, root, class) != want {
 		select {
 		case <-ticker.C:
@@ -266,7 +266,7 @@ func queueAdmissionWaiters(t *testing.T, root string, limit models.AdmissionLimi
 	return results
 }
 
-// requireAdmitted fails unless a waiter acquired within 5 s.
+// requireAdmitted fails unless a waiter eventually acquires.
 func requireAdmitted(t *testing.T, results <-chan error, what string) {
 	t.Helper()
 	select {
@@ -274,8 +274,8 @@ func requireAdmitted(t *testing.T, results <-chan error, what string) {
 		if err != nil {
 			t.Fatalf("%s: %v", what, err)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("%s: no waiter acquired within 5s", what)
+	case <-time.After(testhelpers.LivenessTimeout):
+		t.Fatalf("%s: no waiter acquired within %s", what, testhelpers.LivenessTimeout)
 	}
 }
 

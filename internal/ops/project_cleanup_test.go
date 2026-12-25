@@ -280,7 +280,7 @@ func TestExecuteProjectCleanupExcludesConcurrentWorktreeCreation(t *testing.T) {
 	}()
 	select {
 	case <-revalidated:
-	case <-time.After(2 * time.Second):
+	case <-time.After(testhelpers.LivenessTimeout):
 		t.Fatal("cleanup did not reach final revalidation")
 	}
 

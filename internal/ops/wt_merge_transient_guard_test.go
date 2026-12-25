@@ -30,7 +30,7 @@ func holdLockJoined(t *testing.T, lock *filelock.FileLock) (release func()) {
 	case <-acquired:
 	case err := <-done:
 		t.Fatalf("hold lock: %v", err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(testhelpers.LivenessTimeout):
 		t.Fatal("hold lock: acquisition did not complete")
 	}
 	released := false
@@ -45,7 +45,7 @@ func holdLockJoined(t *testing.T, lock *filelock.FileLock) (release func()) {
 			if err != nil {
 				t.Errorf("lock holder: %v", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			t.Error("lock holder did not unlock")
 		}
 	}

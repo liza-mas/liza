@@ -29,12 +29,12 @@ func admitShell(script string, words ...string) []string {
 	return append([]string{"sh", "-c", script}, words...)
 }
 
-// pollUntil fails the test unless done reports true within 5 s.
+// pollUntil fails the test unless done eventually reports true.
 func pollUntil(t *testing.T, what string, done func() bool) {
 	t.Helper()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(testhelpers.LivenessTimeout)
 	for !done() {
 		select {
 		case <-ticker.C:

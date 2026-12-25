@@ -70,7 +70,7 @@ func waitForProgress(t *testing.T, stderr func() string, want string, count int)
 	t.Helper()
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(testhelpers.LivenessTimeout)
 	for strings.Count(stderr(), want) < count {
 		select {
 		case <-ticker.C:
@@ -96,7 +96,7 @@ func waitForRuns(t *testing.T, root string, want int) {
 	t.Helper()
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(testhelpers.LivenessTimeout)
 	for canonicalRuns(t, root) != want {
 		select {
 		case <-ticker.C:
@@ -172,7 +172,7 @@ func stderrMarker(t testing.TB, stderr func() string) (before, through string) {
 	}
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(testhelpers.LivenessTimeout)
 	for {
 		text := stderr()
 		if i := strings.Index(text, marker); i >= 0 {
@@ -181,7 +181,7 @@ func stderrMarker(t testing.TB, stderr func() string) (before, through string) {
 		select {
 		case <-ticker.C:
 		case <-deadline:
-			t.Fatalf("stderr marker %q not captured within 5s (%d bytes captured)", strings.TrimSpace(marker), len(text))
+			t.Fatalf("stderr marker %q not captured within %s (%d bytes captured)", strings.TrimSpace(marker), testhelpers.LivenessTimeout, len(text))
 		}
 	}
 }

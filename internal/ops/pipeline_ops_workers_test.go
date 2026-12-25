@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
 // effectiveCompletionWorkers owns the goroutines and blocking gates of a
@@ -87,7 +89,7 @@ func TestEffectiveIntegrationCompletionGateWorkerLifetime(t *testing.T) {
 	for _, released := range []<-chan struct{}{progressionReleased, receiptReleased} {
 		select {
 		case <-released:
-		case <-time.After(5 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			t.Fatal("cleanup did not release every worker gate")
 		}
 	}

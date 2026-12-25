@@ -548,7 +548,7 @@ func testIntegrationMutationBeforeVerification(t *testing.T) {
 	}()
 	select {
 	case <-linearized:
-	case <-time.After(2 * time.Second):
+	case <-time.After(testhelpers.LivenessTimeout):
 		t.Fatal("timed out waiting for integration ref mutation")
 	}
 
@@ -570,7 +570,7 @@ func testIntegrationMutationBeforeVerification(t *testing.T) {
 		if err != nil {
 			t.Fatalf("MergeWorktree() error = %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testhelpers.LivenessTimeout):
 		t.Fatal("timed out waiting for merge after releasing receipt persistence")
 	}
 }
@@ -628,7 +628,7 @@ func testIntegrationMutationAfterVerification(t *testing.T) {
 		}()
 		select {
 		case <-linearized:
-		case <-time.After(2 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			release()
 			t.Fatal("timed out waiting for integration ref mutation")
 		}
@@ -640,7 +640,7 @@ func testIntegrationMutationAfterVerification(t *testing.T) {
 			if err != nil {
 				t.Fatalf("MergeWorktree() error = %v", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			t.Fatal("timed out waiting for merge after clean projection")
 		}
 		assertStaleProjectionIneffective(t, scenario)

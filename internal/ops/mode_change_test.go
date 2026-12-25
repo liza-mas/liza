@@ -572,7 +572,7 @@ func TestLinearizableGoalCompleteStop(t *testing.T) {
 			select {
 			case observedTaskID := <-receiptWrite:
 				receiptObserved <- observedTaskID
-			case <-time.After(2 * time.Second):
+			case <-time.After(testhelpers.LivenessTimeout):
 				t.Fatal("timed out waiting for post-stop ref mutation")
 			}
 		}
@@ -585,7 +585,7 @@ func TestLinearizableGoalCompleteStop(t *testing.T) {
 			if mergeErr != nil {
 				t.Fatalf("MergeWorktree() error = %v", mergeErr)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			t.Fatal("timed out waiting for post-stop public mutation")
 		}
 		if state := fixture.readState(t); state.Config.Mode != models.SystemModeRunning {
@@ -677,7 +677,7 @@ func TestLinearizableGoalCompleteStop(t *testing.T) {
 		case err := <-firstDone:
 			close(releaseFirst)
 			t.Fatalf("first StopForGoalCompletion() returned before mode-write hook: %v", err)
-		case <-time.After(2 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			close(releaseFirst)
 			t.Fatal("timed out waiting for first automatic stop")
 		}
@@ -708,7 +708,7 @@ func TestLinearizableGoalCompleteStop(t *testing.T) {
 		select {
 		case err := <-firstDone:
 			requireEffectiveCompletionPrecondition(t, err)
-		case <-time.After(5 * time.Second):
+		case <-time.After(testhelpers.LivenessTimeout):
 			t.Fatal("timed out waiting for stale first post-check")
 		}
 		finalState := fixture.readState(t)

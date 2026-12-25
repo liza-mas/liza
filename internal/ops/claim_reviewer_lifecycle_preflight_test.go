@@ -177,7 +177,7 @@ func TestReviewerClaimLifecyclePreflightRejectsGenerationTurnover(t *testing.T) 
 	}
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testhelpers.LivenessTimeout):
 		t.Fatal("reviewer preflight did not finish")
 	}
 	if result != nil || !IsAgentAuthorityError(claimErr) {

@@ -162,7 +162,7 @@ func waitForState(t *testing.T, bb *db.Blackboard, what string, ready func(*mode
 		t.Fatalf("watch state: %v", err)
 	}
 	defer func() { _ = watcher.Close() }()
-	deadline := time.After(15 * time.Second)
+	deadline := time.After(testhelpers.LivenessTimeout)
 	for {
 		if state, err := bb.ReadSnapshot(); err == nil && ready(state) {
 			return state
@@ -172,7 +172,7 @@ func waitForState(t *testing.T, bb *db.Blackboard, what string, ready func(*mode
 		case err := <-watcher.Errors():
 			t.Fatalf("%s: watch state: %v", what, err)
 		case <-deadline:
-			t.Fatalf("%s: not observed within 15s", what)
+			t.Fatalf("%s: not observed within %s", what, testhelpers.LivenessTimeout)
 		}
 	}
 }
@@ -181,8 +181,8 @@ func waitForTestSignal(t *testing.T, ch <-chan struct{}, what string) {
 	t.Helper()
 	select {
 	case <-ch:
-	case <-time.After(5 * time.Second):
-		t.Fatalf("%s: not observed within 5s", what)
+	case <-time.After(testhelpers.LivenessTimeout):
+		t.Fatalf("%s: not observed within %s", what, testhelpers.LivenessTimeout)
 	}
 }
 
@@ -191,8 +191,8 @@ func waitForTestResult(t *testing.T, ch <-chan error, what string) error {
 	select {
 	case err := <-ch:
 		return err
-	case <-time.After(5 * time.Second):
-		t.Fatalf("%s: did not finish within 5s", what)
+	case <-time.After(testhelpers.LivenessTimeout):
+		t.Fatalf("%s: did not finish within %s", what, testhelpers.LivenessTimeout)
 		return nil
 	}
 }
@@ -510,7 +510,7 @@ func startPauseSupervisor(t *testing.T, root, agentID, role string, provider LLM
 			cancel()
 			select {
 			case <-done:
-			case <-time.After(10 * time.Second):
+			case <-time.After(testhelpers.LivenessTimeout):
 				t.Error("supervisor did not exit after cancellation")
 			}
 		})

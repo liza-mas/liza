@@ -78,7 +78,7 @@ func TestProjectLifecycleLockTimeoutIsActionable(t *testing.T) {
 	case <-held:
 	case holderErr := <-holderDone:
 		t.Fatalf("shared lifecycle holder failed before acquisition: %v", holderErr)
-	case <-time.After(2 * time.Second):
+	case <-time.After(testhelpers.LivenessTimeout):
 		t.Fatal("timed out waiting for shared lifecycle holder")
 	}
 

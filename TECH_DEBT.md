@@ -610,6 +610,18 @@ after resume in `supervisor_admission_test.go`, the supervisor's context in
 Budgets that encode a latency, such as stopping within the pause poll interval,
 keep their own values. Still open: the tests this entry first named, and the
 other fixed 10–15 s `finish` calls in `internal/oracle/a9`.
+It also bounds the wait for beats in `TestHeartbeatConcurrency`, which counts
+beats instead of running for a fixed 300 ms, and
+`TestRunSupervisor_HeartbeatMissingAgentStopsSupervisor`, which had 5 s for
+the whole run. In `TestHeartbeatConcurrency` the deadline is checked between
+reads and the test then joins both heartbeats, so a beat stalled inside a
+write is bounded only by the package test timeout. It also bounds the shared
+waits of `pause_containment_test.go` (5, 10 and 15 s before): on a loaded
+Linux worker a reviewer claim took 5 s. In `internal/ops` it bounds the 2 and
+5 s waits for a real merge, verdict, lock or subprocess to get somewhere,
+first `TestEffectiveIntegrationCompletionGate`, which gave a real merge 2 s.
+Waits that prove something does not happen or does not wait, and those of 10 s
+or more, keep their own values.
 
 ## CLI, commands, and integration tests cache nondeterministically
 

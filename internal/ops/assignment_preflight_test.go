@@ -482,7 +482,7 @@ func TestValidationPreflightDiscardsGenerationChangedDuringProbe(t *testing.T) {
 		if !IsAgentAuthorityError(probeErr) {
 			t.Fatalf("stale-generation probe accepted: %v", probeErr)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testhelpers.LivenessTimeout):
 		t.Fatal("probe did not finish")
 	}
 	if _, exists := f.state(t).ValidationReadiness[f.authority.ID]["task-1"]; exists {

@@ -1029,7 +1029,9 @@ func TestRunSupervisor_HeartbeatMissingAgentStopsSupervisor(t *testing.T) {
 		return ctx.Err()
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// This limit and ExecutionTimeout only bound a hang: the run must end on the
+	// stopped heartbeat, however late a slow machine gets there.
+	ctx, cancel := context.WithTimeout(context.Background(), testhelpers.LivenessTimeout)
 	defer cancel()
 
 	err := RunSupervisor(ctx, SupervisorConfig{
@@ -1041,7 +1043,7 @@ func TestRunSupervisor_HeartbeatMissingAgentStopsSupervisor(t *testing.T) {
 		SpecsDir:         filepath.Join(projectRoot, "specs"),
 		CLIName:          "codex",
 		LLMAgent:         mock,
-		ExecutionTimeout: 5 * time.Second,
+		ExecutionTimeout: testhelpers.LivenessTimeout,
 	})
 	if err == nil {
 		t.Fatal("RunSupervisor() error = nil, want heartbeat failure")
