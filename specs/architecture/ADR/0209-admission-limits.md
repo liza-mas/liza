@@ -170,6 +170,10 @@ none.
   (submit, `update-review-commit`, the heal), `1` deferred probe, `2` local.
   Each class serves them in that order, FIFO within a tier, and priority stays
   per class.
+  What guarantees the order: a waiter checks its place and tries the slots under
+  one hold of the queue lock, the lock every ticket is created under (DEV-1237).
+  Split into two holds, a higher-tier ticket can queue in between and lose the
+  slot.
 - **Local cap.** A local run never takes `slot-<max_concurrent − 1>`, so at
   most `max_concurrent − 1` local runs hold a class at once and canonical and
   deferred work always keeps a slot. A local waiter at the head with only that

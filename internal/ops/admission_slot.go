@@ -304,17 +304,16 @@ func acquireAdmissionSlot(ctx context.Context, dir string, limit models.Admissio
 				}
 			}
 			full = true
-			for i := range tier.usableSlots(limit.MaxConcurrent) {
-				held, acquired, err := filelock.New(filepath.Join(dir, fmt.Sprintf("slot-%d", i))).TryHold(admissionSlotLockOperation)
-				if err != nil {
-					return nil, err
+			var held *filelock.Held
+			held, ahead, err = takeAdmissionSlot(dir, tier.usableSlots(limit.MaxConcurrent), queueLock, queue, ticketPath)
+			if err != nil {
+				return nil, err
+			}
+			if held != nil {
+				if logged {
+					log.Printf("admission slot for class %s acquired after %s", limit.Class, time.Since(started).Round(time.Second))
 				}
-				if acquired {
-					if logged {
-						log.Printf("admission slot for class %s acquired after %s", limit.Class, time.Since(started).Round(time.Second))
-					}
-					return held, nil
-				}
+				return held, nil
 			}
 		}
 		now := time.Now()
@@ -348,6 +347,32 @@ func acquireAdmissionSlot(ctx context.Context, dir string, limit models.Admissio
 	}
 }
 
+// takeAdmissionSlot takes the first free of a class's first usable slots for
+// the waiter of ticketPath, or none when all are held. A waiter that outranks
+// it may have queued since it found itself first: that one is served first, so
+// no slot is tried and ahead reports how many wait before ticketPath. Both
+// happen under the queue lock, where tickets are created: a caller with a
+// single attempt never finds a slot held by a waiter about to give it back.
+func takeAdmissionSlot(dir string, usable int, queueLock *filelock.FileLock, queue, ticketPath string) (held *filelock.Held, ahead int, err error) {
+	err = queueLock.WithLockOperation(admissionQueueLockOperation, func() error {
+		if ahead, err = admissionTicketsAhead(queue, ticketPath); err != nil || ahead > 0 {
+			return err
+		}
+		for i := range usable {
+			slot, acquired, err := filelock.New(filepath.Join(dir, fmt.Sprintf("slot-%d", i))).TryHold(admissionSlotLockOperation)
+			if err != nil {
+				return err
+			}
+			if acquired {
+				held = slot
+				return nil
+			}
+		}
+		return nil
+	})
+	return held, ahead, err
+}
+
 // admissionQueueAhead counts the tickets ahead of ticketPath; zero means it is
 // the earliest live ticket. Earlier tickets whose waiter is gone (their lock
 // is free) are removed up to the first live one; later ones are counted
@@ -355,34 +380,43 @@ func acquireAdmissionSlot(ctx context.Context, dir string, limit models.Admissio
 func admissionQueueAhead(queueLock *filelock.FileLock, queue, ticketPath string) (int, error) {
 	ahead := 0
 	err := queueLock.WithLockOperation(admissionQueueLockOperation, func() error {
-		entries, err := os.ReadDir(queue)
-		if err != nil {
-			return err
-		}
-		for _, entry := range entries { // ReadDir sorts by name: arrival order.
-			name, ok := strings.CutSuffix(entry.Name(), admissionLockFileSuffix)
-			if !ok {
-				continue
-			}
-			path := filepath.Join(queue, name)
-			if path == ticketPath {
-				return nil
-			}
-			if ahead == 0 {
-				held, acquired, err := filelock.New(path).TryHold(admissionPruneLockOperation)
-				if err != nil {
-					return err
-				}
-				if acquired {
-					removeAdmissionTicket(path, held)
-					continue
-				}
-			}
-			ahead++ // An earlier waiter is live, or queued behind one.
-		}
-		return errors.New("admission slot ticket vanished from its queue")
+		var err error
+		ahead, err = admissionTicketsAhead(queue, ticketPath)
+		return err
 	})
 	return ahead, err
+}
+
+// admissionTicketsAhead is admissionQueueAhead for a caller that holds the
+// queue lock.
+func admissionTicketsAhead(queue, ticketPath string) (int, error) {
+	entries, err := os.ReadDir(queue)
+	if err != nil {
+		return 0, err
+	}
+	ahead := 0
+	for _, entry := range entries { // ReadDir sorts by name: arrival order.
+		name, ok := strings.CutSuffix(entry.Name(), admissionLockFileSuffix)
+		if !ok {
+			continue
+		}
+		path := filepath.Join(queue, name)
+		if path == ticketPath {
+			return ahead, nil
+		}
+		if ahead == 0 {
+			held, acquired, err := filelock.New(path).TryHold(admissionPruneLockOperation)
+			if err != nil {
+				return 0, err
+			}
+			if acquired {
+				removeAdmissionTicket(path, held)
+				continue
+			}
+		}
+		ahead++ // An earlier waiter is live, or queued behind one.
+	}
+	return 0, errors.New("admission slot ticket vanished from its queue")
 }
 
 // dropAdmissionTicket removes the caller's own ticket under the queue lock,

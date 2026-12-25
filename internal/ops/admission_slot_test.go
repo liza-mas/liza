@@ -434,32 +434,43 @@ func TestAdmissionSlotsServeCanonicalThenDeferredThenLocalWaiters(t *testing.T) 
 	limit := testAdmissionLimit("priority", 1)
 	first := holdAdmissionSlots(t, root, limit)
 	// The deferred waiter has no deadline; the context ends it if it is never served.
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	ctx, cancel := context.WithTimeout(context.Background(), testhelpers.LivenessTimeout)
+	var running sync.WaitGroup
+	defer func() { // Also on failure: no waiter may outlive the test.
+		cancel()
+		running.Wait()
+	}()
 
 	waiters := []struct {
 		name  string
 		slots *admissionSlots
 	}{
-		{"local", newLocalAdmissionSlots(10 * time.Second)},
+		{"local", newLocalAdmissionSlots(testhelpers.LivenessTimeout)},
 		{"deferred", newQueuedAdmissionSlots()},
-		{"canonical", &admissionSlots{deadline: time.Now().Add(10 * time.Second)}},
+		{"canonical", &admissionSlots{deadline: time.Now().Add(testhelpers.LivenessTimeout)}},
 	}
 	order := make(chan string, len(waiters))
 	release := map[string]chan struct{}{}
+	for _, w := range waiters {
+		release[w.name] = make(chan struct{})
+	}
 	waiter := func(name string, slots *admissionSlots) {
 		if err := slots.acquire(ctx, root, []models.AdmissionLimit{limit}); err != nil {
-			t.Error(err)
+			if !errors.Is(err, context.Canceled) {
+				t.Error(err)
+			}
 			return
 		}
+		defer slots.release()
 		order <- name
-		<-release[name]
-		slots.release()
+		select {
+		case <-release[name]:
+		case <-ctx.Done():
+		}
 	}
 	// GIVEN a local, then a deferred, then a canonical waiter queued in turn
 	for i, w := range waiters {
-		release[w.name] = make(chan struct{})
-		go waiter(w.name, w.slots)
+		running.Go(func() { waiter(w.name, w.slots) })
 		waitForTickets(t, root, "priority", i+1)
 	}
 
@@ -467,8 +478,13 @@ func TestAdmissionSlotsServeCanonicalThenDeferredThenLocalWaiters(t *testing.T) 
 	// canonical waiter is served first, the deferred probe next, admit last
 	first.release()
 	for _, want := range []string{"canonical", "deferred", "local"} {
-		if got := <-order; got != want {
-			t.Fatalf("freed slot went to the %s waiter, want %s", got, want)
+		select {
+		case got := <-order:
+			if got != want {
+				t.Fatalf("freed slot went to the %s waiter, want %s", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatalf("the freed slot never went to the %s waiter", want)
 		}
 		select {
 		case got := <-order:
@@ -476,6 +492,179 @@ func TestAdmissionSlotsServeCanonicalThenDeferredThenLocalWaiters(t *testing.T) 
 		case <-time.After(100 * time.Millisecond):
 		}
 		close(release[want])
+	}
+}
+
+// A waiter that found itself first can be paused before it takes a slot, while
+// a waiter that outranks it queues and the slot frees. ADR-0209 still serves
+// the higher tier first.
+func TestAdmissionWaiterTakesNoSlotOnceAHigherTierQueued(t *testing.T) {
+	shortAdmissionSlotPoll(t)
+	root := t.TempDir()
+	limit := testAdmissionLimit("overtaken", 1)
+	first := holdAdmissionSlots(t, root, limit)
+	dir := filepath.Join(paths.New(root).AdmissionSlotsDir(), limit.Class)
+
+	// GIVEN a deferred head that re-reads the limit, which it does between
+	// finding itself first and trying the slot; meanwhile a canonical ticket
+	// queues and the only slot frees
+	canonicalTicket := filelock.New(filepath.Join(dir, admissionQueueDirName, fmt.Sprintf("%d-%020d-canonical", admissionTierCanonical, time.Now().UnixNano())))
+	queued := make(chan *filelock.Held, 1)
+	var once sync.Once
+	overtake := func() (int, bool) {
+		once.Do(func() {
+			held, acquired, err := canonicalTicket.TryHold(admissionWaitLockOperation)
+			if err != nil || !acquired {
+				t.Errorf("queue the canonical ticket: acquired %t, err %v", acquired, err)
+			}
+			first.release()
+			queued <- held
+		})
+		return 0, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), testhelpers.LivenessTimeout)
+	defer cancel()
+	waiting := make(chan int, 1)
+	reportAhead := func(ahead int) {
+		if ahead > 0 {
+			select {
+			case waiting <- ahead:
+			default:
+			}
+		}
+	}
+	type result struct {
+		held *filelock.Held
+		err  error
+	}
+	results := make(chan result, 1)
+	go func() {
+		held, err := acquireAdmissionSlot(ctx, dir, limit, time.Time{}, admissionTierDeferred, reportAhead, overtake)
+		results <- result{held, err}
+	}()
+
+	// THEN the deferred waiter goes back to waiting and leaves the slot free
+	var canonical *filelock.Held
+	select {
+	case canonical = <-queued:
+	case got := <-results:
+		t.Fatalf("deferred waiter returned before it re-read the limit: held %t, err %v", got.held != nil, got.err)
+	}
+	if canonical == nil {
+		t.Fatal("no canonical ticket to wait behind")
+	}
+	select {
+	case got := <-results:
+		if got.held != nil {
+			_ = got.held.Release()
+		}
+		t.Fatalf("deferred waiter took the slot past a queued canonical one (err %v)", got.err)
+	case ahead := <-waiting:
+		if ahead != 1 {
+			t.Errorf("deferred waiter sees %d ahead, want 1", ahead)
+		}
+	}
+	if !slotFree(t, root, limit.Class, 0) {
+		t.Error("the slot is still held while the canonical waiter is queued")
+	}
+
+	// AND it is served once the canonical waiter is gone
+	if err := canonical.Release(); err != nil {
+		t.Fatal(err)
+	}
+	got := <-results
+	if got.err != nil {
+		t.Fatalf("deferred waiter after the canonical one left: %v", got.err)
+	}
+	if err := got.held.Release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A canonical caller may have a single attempt (update-review-commit at the
+// acceptance cap). A lower waiter past its first check must not show it a held
+// slot that it then gives back.
+func TestAdmissionSlotIsNeverHeldProvisionally(t *testing.T) {
+	shortAdmissionSlotPoll(t)
+	root := t.TempDir()
+	limit := testAdmissionLimit("single-attempt", 1)
+	first := holdAdmissionSlots(t, root, limit)
+	dir := filepath.Join(paths.New(root).AdmissionSlotsDir(), limit.Class)
+	queue := filepath.Join(dir, admissionQueueDirName)
+	queueLock := filelock.New(queue)
+	canonicalPath := filepath.Join(queue, fmt.Sprintf("%d-%020d-canonical", admissionTierCanonical, time.Now().UnixNano()))
+
+	// GIVEN a deferred head paused between finding itself first and trying the
+	// slot; meanwhile a canonical ticket queues, the only slot frees, and the
+	// queue lock is held so that the deferred waiter cannot check again
+	var canonical, lock *filelock.Held
+	paused := make(chan struct{})
+	var once sync.Once
+	ctx, cancel := context.WithTimeout(context.Background(), testhelpers.LivenessTimeout)
+	defer cancel()
+	overtake := func() (int, bool) {
+		once.Do(func() {
+			defer close(paused)
+			var acquired bool
+			var err error
+			if canonical, acquired, err = filelock.New(canonicalPath).TryHold(admissionWaitLockOperation); err != nil || !acquired {
+				t.Errorf("queue the canonical ticket: acquired %t, err %v", acquired, err)
+			}
+			for lock == nil { // Another probe may hold it for an instant.
+				if lock, _, err = queueLock.TryHold(admissionQueueLockOperation); err == nil && lock == nil {
+					err = ctx.Err()
+				}
+				if err != nil {
+					t.Errorf("hold the queue lock: %v", err)
+					return
+				}
+			}
+			first.release()
+		})
+		return 0, false
+	}
+	served := make(chan error, 1)
+	go func() {
+		held, err := acquireAdmissionSlot(ctx, dir, limit, time.Time{}, admissionTierDeferred, nil, overtake)
+		if err == nil {
+			err = held.Release()
+		}
+		served <- err
+	}()
+	select {
+	case <-paused:
+	case err := <-served:
+		t.Fatalf("deferred waiter returned before it was paused: %v", err)
+	case <-ctx.Done():
+		t.Fatalf("deferred waiter was not paused: %v", ctx.Err())
+	}
+	if canonical == nil || lock == nil {
+		t.Fatal("the deferred waiter was not overtaken")
+	}
+
+	// THEN it holds no slot while it cannot know that it is still first
+	for end := time.Now().Add(200 * time.Millisecond); time.Now().Before(end); {
+		if !slotFree(t, root, limit.Class, 0) {
+			t.Error("the deferred waiter holds the slot before checking the queue again")
+			break
+		}
+	}
+	if err := lock.Release(); err != nil {
+		t.Fatal(err)
+	}
+
+	// AND the canonical caller's single attempt gets the slot
+	held, ahead, err := takeAdmissionSlot(dir, 1, queueLock, queue, canonicalPath)
+	if err != nil || held == nil {
+		t.Fatalf("single canonical attempt: held %t, %d ahead, err %v", held != nil, ahead, err)
+	}
+	if err := errors.Join(held.Release(), canonical.Release()); err != nil {
+		t.Fatal(err)
+	}
+
+	// AND the deferred waiter is served once it is gone
+	if err := <-served; err != nil {
+		t.Fatalf("deferred waiter after the canonical one left: %v", err)
 	}
 }
 
