@@ -380,6 +380,7 @@ type RoleContextData struct {
 	IntegrationPhase           models.IntegrationAnalysisPhase
 	IntegrationGeneration      int
 	IntegrationSourceCommit    string
+	DeepReviewBaseCommit       string // goal base; set for Deep Review generation 1 only
 	IntegrationOriginatingPlan *IntegrationPlanSummary
 	IntegrationRootTaskIDs     []string
 	IntegrationDescendants     []IntegrationDescendantSummary

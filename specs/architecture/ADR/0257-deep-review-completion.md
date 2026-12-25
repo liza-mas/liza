@@ -9,7 +9,8 @@ Accepted. Extends ADR-0255.
 After global integration and final-suite coverage, the existing task engine
 runs a dedicated sequential analyst/reviewer pair on the assembled source.
 The first generation examines the original goal and its reviewed contribution
-at system scope. Later generations verify closure and affected consumers
+at system scope, and every other change from the goal's base commit to its
+pinned source, as goal-owned too. Later generations verify closure and affected consumers
 against intervening changes. The seam-scoped global analysis remains the
 authority for integration evidence.
 

@@ -269,6 +269,11 @@ func populateDeepReviewContext(task *models.Task, state *models.State, root stri
 		data.IntegrationPreviousSourceCommit = data.DeepPriorReviews[len(data.DeepPriorReviews)-1].SourceCommit
 		return nil
 	}
+	// Generation 1 reviews everything from the goal's base, commits outside
+	// the reviewed task ranges included.
+	if state.Goal.BaseCommit != nil {
+		data.DeepReviewBaseCommit = *state.Goal.BaseCommit
+	}
 	surface, err := ops.BuildGlobalIntegrationSurface(state, root, len(lifecycle.GlobalGenerations)+lifecycle.FirstGlobalGeneration())
 	if err != nil {
 		return err

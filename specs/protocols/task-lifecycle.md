@@ -922,7 +922,12 @@ within the generation. Replacing a reviewer preserves earlier independent
 findings.
 
 The first generation challenges the original goal, governing documents, tests,
-and every goal-owned reviewed change at system scope. Later generations check
+and every goal-owned reviewed change at system scope. It also reviews every
+change from the goal's base commit to the pinned source, commits outside any
+reviewed task range included (a direct commit, a task outside any plan, a merge
+from another branch), because the listed task ranges leave those out. All
+of it counts as goal-owned: a P0–P2 found in any of it is the goal's to repair.
+Later generations check
 the prior closure conditions, intervening changes and their transitive effects.
 Every confirmed goal-induced P0–P2 requires a repair even if found late or in an
 unchanged consumer. Critical observations escalate immediately, and unrelated

@@ -24,6 +24,9 @@ Challenge the assumptions behind the decomposition and the implementation and te
 {{- range .IntegrationPriorRepairs}}
 - Reviewed repair {{.ID}} {{.BaseCommit}}..{{.ReviewCommit}}
 {{- end}}
+{{- if .DeepReviewBaseCommit}}
+Task ranges do not cover commits that reached the branch another way. Review every change in {{.DeepReviewBaseCommit}}..{{.IntegrationSourceCommit}} (git log and git diff) and treat all of it as goal-owned, findings included: a clean verdict vouches for the whole range.
+{{- end}}
 {{- end}}
 
 Record every confirmed goal-induced P0–P2 with evidence, goal causation, affected consumers and a falsifiable closure condition. A blocker discovered late or in unchanged code still counts. Report unrelated and lower-priority observations for follow-up, and escalate critical issues immediately.
