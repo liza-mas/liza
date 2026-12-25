@@ -54,7 +54,7 @@ func (p *scenario) installVersionProbeHook(t testing.TB, command string) {
 		"    " + shellQuote(p.cli) + " -C " + shellQuote(p.dir) + " " + command + " >/dev/null 2>&1\n" +
 		"  fi\n" +
 		"fi\n" +
-		"export ORACLE_A9_STUB=claude\nexport ORACLE_A9_RECORD=" + shellQuote(p.recordDir) + "\nexec " + shellQuote(testBin) + " \"$@\"\n"
+		"export ORACLE_A9_STUB=claude\nexport ORACLE_A9_RECORD=" + shellQuote(p.recordDir) + "\nexport GORACE=atexit_sleep_ms=0\nexec " + shellQuote(testBin) + " \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(p.bin, "claude"), []byte(wrapper), 0o755); err != nil {
 		t.Fatal("A9 setup: probe hook wrapper")
 	}

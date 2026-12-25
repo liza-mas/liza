@@ -320,7 +320,9 @@ func (p *scenario) installStub(t testing.TB, script stubScript) {
 		t.Fatal("A9 setup: test executable")
 	}
 	for name := range script.Executables {
-		wrapper := "#!/bin/sh\nexport ORACLE_A9_STUB=" + shellQuote(name) + "\nexport ORACLE_A9_RECORD=" + shellQuote(p.recordDir) + "\nexec " + shellQuote(testBin) + " \"$@\"\n"
+		// The stub is this -race test binary, whose runtime waits 1 s at exit by
+		// default. A real provider has no such wait, and the CLI gives --version 5 s.
+		wrapper := "#!/bin/sh\nexport ORACLE_A9_STUB=" + shellQuote(name) + "\nexport ORACLE_A9_RECORD=" + shellQuote(p.recordDir) + "\nexport GORACE=atexit_sleep_ms=0\nexec " + shellQuote(testBin) + " \"$@\"\n"
 		if err := os.WriteFile(filepath.Join(p.bin, name), []byte(wrapper), 0o755); err != nil {
 			t.Fatal("A9 setup: provider wrapper")
 		}
