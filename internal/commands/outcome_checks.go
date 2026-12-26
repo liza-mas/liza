@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -55,6 +57,46 @@ func reportGlobalFileKept(report *jsonout.Report, path string) {
 	report.Add(setupGlobalFileCheck.Check(jsonout.CheckFailed, "", path,
 		fmt.Sprintf("kept the existing %s: the overwrite answer could not be read", filepath.Base(path)),
 		fmt.Sprintf("re-run %s and answer the prompt, or pass --yes", brand.Command("setup"))))
+}
+
+// claudeInstallError is the hard failure of init's Claude settings and hooks:
+// without them agents would run with no gate hooks and no permissions. It
+// carries the paths and filesystem or JSON error into the --json envelope,
+// where an untyped error reads only "internal error".
+type claudeInstallError struct{ err error }
+
+func (e claudeInstallError) Error() string {
+	return "cannot install the Claude settings and hooks: " + e.err.Error()
+}
+
+func (e claudeInstallError) Unwrap() error { return e.err }
+
+func (e claudeInstallError) SafeClassification() (string, string) {
+	return "claude_settings", e.Error()
+}
+
+// requireClaudeInstallable refuses, before init changes anything, a project
+// whose Claude settings or linked hooks init could not install over.
+func requireClaudeInstallable(projectRoot string) error {
+	if err := embedded.CheckClaudeInstall(projectRoot); err != nil {
+		return claudeInstallError{err}
+	}
+	return nil
+}
+
+// installClaudeSettings writes the Claude settings and hooks. Any failure stops
+// init, except an unanswered merge question: nothing was written and nobody
+// chose, so that is a check.
+func installClaudeSettings(projectRoot string, stdin *bufio.Reader, opts embedded.ConfirmOptions, report *jsonout.Report) error {
+	err := embedded.WriteClaudeSettingsWithOptions(projectRoot, stdin, opts)
+	if errors.Is(err, embedded.ErrPromptUnanswered) {
+		warnAssetFailure(report, initAssetCheck, "init", "claude-settings.json", err)
+		return nil
+	}
+	if err != nil {
+		return claudeInstallError{err}
+	}
+	return nil
 }
 
 // warnAssetFailure reports an asset the command could not write: the

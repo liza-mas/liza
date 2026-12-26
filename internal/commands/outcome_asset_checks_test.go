@@ -73,7 +73,8 @@ func assetProvider(id string, assets providers.ActivationAssets) providers.Provi
 }
 
 // TestPairingAssetFailuresReachTheReport: each asset write in pairing init
-// that fails yields an init.asset check (one row per call site).
+// that fails yields an init.asset check (one row per call site), except the
+// Claude settings and hooks, whose failure stops init (init_claude_install_test.go).
 func TestPairingAssetFailuresReachTheReport(t *testing.T) {
 	rows := []struct {
 		name      string
@@ -81,7 +82,6 @@ func TestPairingAssetFailuresReachTheReport(t *testing.T) {
 		block     func(t *testing.T, f assetFixture)
 		asset     string
 	}{
-		{"claude settings", pairingSelection{hasClaude: true}, func(t *testing.T, f assetFixture) { blockWithFile(t, filepath.Join(f.root, ".claude")) }, "claude-settings.json"},
 		{"codex config", pairingSelection{hasCodex: true}, func(t *testing.T, f assetFixture) { blockWithFile(t, filepath.Join(f.home, ".codex")) }, "codex config"},
 		{"codex hooks", pairingSelection{hasCodex: true}, func(t *testing.T, f assetFixture) { blockWithFile(t, filepath.Join(f.root, ".codex")) }, "codex hooks"},
 		{"bash policy", pairingSelection{hasBashPolicyClaude: true}, func(t *testing.T, f assetFixture) {
@@ -98,7 +98,9 @@ func TestPairingAssetFailuresReachTheReport(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			f := newAssetFixture(t)
 			row.block(t, f)
-			row.selection.installAssets(f.root, strings.NewReader(""), emptyStdin(), true, f.report)
+			if err := row.selection.installAssets(f.root, strings.NewReader(""), emptyStdin(), true, f.report); err != nil {
+				t.Fatal(err)
+			}
 			assertReportedCheck(t, f.report, "init.asset", jsonout.CheckFailed, row.asset)
 		})
 	}
@@ -117,6 +119,11 @@ func TestMASAssetFailuresReachTheReport(t *testing.T) {
 			lizaPaths:         paths.New(f.root),
 		}
 	}
+	installAll := func(m *masInit) {
+		if err := m.installProviderAssets(); err != nil {
+			t.Error(err)
+		}
+	}
 	codex := assetProvider("codex", providers.ActivationAssets{CodexConfig: true, CodexHooks: true})
 	rows := []struct {
 		name  string
@@ -124,8 +131,7 @@ func TestMASAssetFailuresReachTheReport(t *testing.T) {
 		run   func(m *masInit)
 		asset string
 	}{
-		{"claude settings", func(t *testing.T, f assetFixture) { blockWithFile(t, filepath.Join(f.root, ".claude")) }, (*masInit).installProviderAssets, "claude-settings.json"},
-		{"claudeignore", func(t *testing.T, f assetFixture) { blockWithDir(t, filepath.Join(f.root, ".claudeignore")) }, (*masInit).installProviderAssets, ".claudeignore"},
+		{"claudeignore", func(t *testing.T, f assetFixture) { blockWithDir(t, filepath.Join(f.root, ".claudeignore")) }, installAll, ".claudeignore"},
 		{"codex config", func(t *testing.T, f assetFixture) { blockWithFile(t, filepath.Join(f.home, ".codex")) }, (*masInit).installCodexConfig, "codex config"},
 		{"codex hooks", func(t *testing.T, f assetFixture) { blockWithFile(t, filepath.Join(f.root, ".codex")) }, (*masInit).installCodexConfig, "codex hooks"},
 		{"bash policy", func(t *testing.T, f assetFixture) {
@@ -156,13 +162,15 @@ func TestMASAssetFailuresReachTheReport(t *testing.T) {
 			t.Skip("needs a non-root POSIX user to make the project root unwritable")
 		}
 		// GUARDRAILS.md is written only when absent, so nothing at its path can
-		// make it fail; an unwritable project root does.
+		// make it fail; an unwritable project root does. The Claude settings go
+		// to a directory that is still writable.
 		f := newAssetFixture(t)
+		blockWithDir(t, filepath.Join(f.root, ".claude"))
 		if err := os.Chmod(f.root, 0o555); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chmod(f.root, 0o755) })
-		newMAS(f).installProviderAssets()
+		installAll(newMAS(f))
 		assertReportedCheck(t, f.report, "init.asset", jsonout.CheckFailed, "GUARDRAILS.md")
 	})
 }

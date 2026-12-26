@@ -88,7 +88,9 @@ func InitPairingCommand(params InitPairingParams) error {
 		}
 	}
 
-	selection.installAssets(projectRoot, rawStdin, stdin, params.AutoConfirm, params.Report)
+	if err := selection.installAssets(projectRoot, rawStdin, stdin, params.AutoConfirm, params.Report); err != nil {
+		return err
+	}
 	installPairingPreCommit(projectRoot, params.Report)
 
 	if selection.hasMistral {
@@ -157,7 +159,8 @@ func classifyPairingProviders(selected []providers.Provider) pairingSelection {
 }
 
 // activatePairingProjectRoot resolves the project root when a selected provider
-// needs repo-root operations, then prepares its Semble safety and prewarm and
+// needs repo-root operations, refuses one Claude cannot be installed in before
+// changing anything, then prepares its Semble safety and prewarm and
 // activates its index hooks. It returns "" when no repo-root operation applies.
 func activatePairingProjectRoot(params InitPairingParams, selection pairingSelection) (string, error) {
 	var projectRoot string
@@ -171,6 +174,11 @@ func activatePairingProjectRoot(params InitPairingParams, selection pairingSelec
 		}
 		projectRoot = lizaPaths.ProjectRoot()
 		warnLegacyProjectRoot(projectRoot, lizaPaths.LizaDir())
+	}
+	if selection.hasClaude {
+		if err := requireClaudeInstallable(projectRoot); err != nil {
+			return "", err
+		}
 	}
 
 	if projectRoot != "" && sembleEnabled {
@@ -190,15 +198,16 @@ func activatePairingProjectRoot(params InitPairingParams, selection pairingSelec
 }
 
 // installAssets writes the settings, hooks and policy files the selected
-// providers activate. Every failure is a warning and an init.asset check: the
-// contract links are already placed.
-func (s pairingSelection) installAssets(projectRoot string, rawStdin io.Reader, stdin *bufio.Reader, autoConfirm bool, report *jsonout.Report) {
+// providers activate. A failure to install the Claude settings and hooks is
+// returned; every other one is a warning and an init.asset check: the contract
+// links are already placed.
+func (s pairingSelection) installAssets(projectRoot string, rawStdin io.Reader, stdin *bufio.Reader, autoConfirm bool, report *jsonout.Report) error {
 	confirmOptions := embedded.ConfirmOptions{AutoConfirm: autoConfirm}
 
 	// Write/merge .claude/settings.json and deploy hooks
 	if s.hasClaude {
-		if err := embedded.WriteClaudeSettingsWithOptions(projectRoot, stdin, confirmOptions); err != nil {
-			warnAssetFailure(report, initAssetCheck, "init", "claude-settings.json", err)
+		if err := installClaudeSettings(projectRoot, stdin, confirmOptions, report); err != nil {
+			return err
 		}
 	}
 
@@ -252,6 +261,7 @@ func (s pairingSelection) installAssets(projectRoot string, rawStdin io.Reader, 
 			warnAssetFailure(report, initAssetCheck, "init", ".claudeignore", err)
 		}
 	}
+	return nil
 }
 
 // pairingIndexActivationOptions resolves the process env gates into the

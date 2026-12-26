@@ -141,7 +141,8 @@ Depending on selected providers and options, `§BRAND_BINARY_NAME§ init` writes
 - global contract symlinks for global-first providers, including active
   `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_CONFIG_HOME`, and `QWEN_HOME`
   overrides
-- `.claudeignore` when absent or explicitly refreshed
+- `.claudeignore` when absent or explicitly refreshed (see
+  [Files init overwrites](#files-init-overwrites))
 - `GUARDRAILS.md` when absent
 - a `/§BRAND_PROJECT_DIRNAME§/` line in the repository's private `.git/info/exclude`
   for a MAS workspace, so runtime files stay out of `git status` without
@@ -154,6 +155,34 @@ Depending on selected providers and options, `§BRAND_BINARY_NAME§ init` writes
   `§BRAND_ENV_PREFIX§_ENABLE_SCIP_SEARCH`, or `§BRAND_ENV_PREFIX§_ENABLE_SEMBLE` is enabled
 - standalone `.bash-policy.yaml` defaults and selected provider hooks when
   `§BRAND_ENV_PREFIX§_ENABLE_BASH_POLICY` is enabled
+
+### Files init overwrites
+
+`§BRAND_BINARY_NAME§ init` replaces a hook script, `.claudeignore` or
+`.bash-policy.yaml` that differs from this release's version, the last two after
+asking (`--yes` answers yes). It first copies the file beside itself as
+`<file>.bak`, or `.bak.1`, `.bak.2` and so on when that name is taken, and prints
+the path. It never overwrites an earlier backup. An older release's hook script
+cannot be told from your own, so running `init` after an upgrade also leaves
+backups; `§BRAND_BINARY_NAME§ refresh-project` updates the scripts without any.
+Delete the backups you do not need.
+
+For these files, what a link leads to is never written:
+
+- A linked `.claudeignore` or `.bash-policy.yaml` becomes a regular file, and the
+  link is kept as the backup.
+- A linked hook script, or one in a linked directory, is left alone. When it does
+  not lead to this release's script, `init` does not register that provider's
+  hooks: for Claude it stops before changing anything, for Codex and Copilot it
+  reports an `init.asset` check. Bring the linked copy up to date, or replace the
+  link with a regular copy.
+
+`.claude/settings.json` is merged, not overwritten, so it has no backup. The
+merged file replaces the old one whole. A linked settings file stays a link, and
+the file it leads to is the one merged.
+When `init` cannot merge into it (invalid JSON, unreadable, a link to a missing
+file), it exits 1 before changing anything, an existing workspace included. Fix
+the file or move it aside, then run `init` again.
 
 ### Role mandatory documents
 

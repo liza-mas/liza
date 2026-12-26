@@ -1665,21 +1665,21 @@ same advisory standing before the gate, and DEV-951 asked for the warning.
 **Payback trigger:** An observed injected pairing session that skips an ordered
 read, or the gate gaining a per-session list of required documents.
 
-## `init` writes hook scripts through a link
+## `init` still rewrites other providers' config in place
 
-**What:** `init`'s `WriteHooks` and `WriteCodexHooks` (and the Copilot writer)
-in `internal/embedded/` write hook scripts with `os.WriteFile`, which follows a
-symlinked script or a linked hooks directory. So they can overwrite a script
-shared with other repositories. `use-system-prompt` and `refresh-project`
-already refuse to do this through `inspectProjectPath`.
+**What:** `init` writes Codex `.codex/hooks.json` and `config.toml`, the
+user-level `~/.codex/config.toml`, the Copilot hooks file, the `.mcp.json`
+cleanup and Mistral's `~/.vibe/config.toml` with `os.WriteFile`, so an
+interrupted write can truncate them. The Copilot file is also overwritten
+without a backup when it differs. `.claude/settings.json` and the hook scripts
+of all three providers go through `publishFile` and `overwriteKeepingBackup`
+(`internal/embedded/write_policy.go`).
 
-**Why deferred:** `init` always overwrites by design, and whether it should
-honour a linked hook is a product decision left to a human (the commit that
-added `inspectProjectPath` records `Prevention-Disposition: scheduled`).
+**Why deferred:** issue #191 is about the Claude files. Each of these needs the
+same care for links and modes (`readClaudeSettings`), and some are user-level.
 
-**Payback trigger:** A report of `init` overwriting a shared hook, or the next
-change to `init`'s hook writers: decide the rule, then reuse
-`inspectProjectPath` there.
+**Payback trigger:** A report of one truncated or lost, or the next change to one
+of these writers: move it onto the same helpers.
 
 ## One production file still resolves the home with `os.UserHomeDir`
 

@@ -152,6 +152,7 @@ func TestInvariantHomeMASInitReportsInvariantsWriteFailure(t *testing.T) {
 		t.Skip("needs a non-root POSIX user to make the project root unwritable")
 	}
 	f := newAssetFixture(t)
+	blockWithDir(t, filepath.Join(f.root, ".claude")) // the Claude settings must still install
 	if err := os.Chmod(f.root, 0o555); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,9 @@ func TestInvariantHomeMASInitReportsInvariantsWriteFailure(t *testing.T) {
 		lizaPaths:         paths.New(f.root),
 	}
 
-	m.installProviderAssets()
+	if err := m.installProviderAssets(); err != nil {
+		t.Fatal(err)
+	}
 
 	assertReportedCheck(t, f.report, "init.asset", jsonout.CheckFailed, "INVARIANTS.md")
 	if checks := pointerChecks(f.report); len(checks) != 0 {

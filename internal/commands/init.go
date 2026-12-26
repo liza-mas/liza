@@ -294,6 +294,9 @@ func InitCommandWithConfig(params InitParams) error {
 	if err := m.requireIntegrationBranchCreatable(); err != nil {
 		return err
 	}
+	if err := requireClaudeInstallable(m.lizaPaths.ProjectRoot()); err != nil {
+		return err
+	}
 	if err := m.resolveScipSearch(); err != nil {
 		return err
 	}
@@ -313,7 +316,9 @@ func InitCommandWithConfig(params InitParams) error {
 	if err := m.writeRuntimeFiles(); err != nil {
 		return err
 	}
-	m.installProviderAssets()
+	if err := m.installProviderAssets(); err != nil {
+		return err
+	}
 
 	m.resolvePostWorktreeCmd()
 	m.warnMissingNodeDependencies()

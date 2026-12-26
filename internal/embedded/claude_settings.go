@@ -3,9 +3,11 @@ package embedded
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,8 +22,60 @@ func RenderedClaudeSettings() []byte {
 	return renderEmbeddedAsset(claudeSettingsContent)
 }
 
+// existingClaudeSettings is the settings file init merges into: the file at the
+// end of any link, so the file written is the one that was read.
+type existingClaudeSettings struct {
+	path     string
+	perm     os.FileMode
+	found    bool
+	settings map[string]any
+}
+
+// readClaudeSettings reads the settings at path. A path with nothing there is
+// not an error. Anything init could not merge into is one: a dangling link, a
+// file that is not regular or not readable, content that is not a JSON object.
+func readClaudeSettings(path string) (existingClaudeSettings, error) {
+	existing := existingClaudeSettings{path: path, perm: assetFileMode}
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return existing, nil
+	}
+	refuse := func(err error) (existingClaudeSettings, error) {
+		return existing, fmt.Errorf("cannot merge into the existing settings %s: %w; fix the file or move it aside, then re-run %s", path, err, brand.Command("init"))
+	}
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return refuse(err)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return refuse(err)
+	}
+	data, err := readRegularFile(target)
+	if err != nil {
+		return refuse(err)
+	}
+	if err := json.Unmarshal(data, &existing.settings); err != nil {
+		return refuse(err)
+	}
+	if existing.settings == nil { // null decodes into a map without an error
+		return refuse(errors.New("null is not a JSON object"))
+	}
+	existing.path, existing.perm, existing.found = target, info.Mode().Perm(), true
+	return existing, nil
+}
+
+// CheckClaudeInstall reports what would stop WriteClaudeSettings before its
+// first write: settings it cannot merge into, or a linked hook script that is
+// not this release's. Init calls it before it changes anything.
+func CheckClaudeInstall(projectRoot string) error {
+	if _, err := readClaudeSettings(paths.New(projectRoot).ClaudeSettingsPath()); err != nil {
+		return err
+	}
+	return checkHookLinks(projectRoot, claudeHooksDir(projectRoot), claudeHookContents)
+}
+
 // WriteClaudeSettings writes the embedded claude-settings.json to .claude/settings.json
-// and deploys hooks referenced by the settings.
+// after deploying the hooks it references, so it never registers a missing one.
 // If the file already exists, prompts the user to merge settings.
 // Returns nil on success or if user declines merge.
 // The stdin parameter allows for injected input in tests; pass os.Stdin for CLI usage.
@@ -34,8 +88,11 @@ func WriteClaudeSettingsWithOptions(projectRoot string, reader *bufio.Reader, op
 	claudeDir := lizaPaths.ClaudeDir()
 	settingsPath := lizaPaths.ClaudeSettingsPath()
 
-	var existingSettings map[string]any
-	if existingData, err := os.ReadFile(settingsPath); err == nil {
+	existing, err := readClaudeSettings(settingsPath)
+	if err != nil {
+		return err
+	}
+	if existing.found {
 		ok, err := confirmMergeWithOptions(fmt.Sprintf("Should the %s claude settings be merged into the existing settings file? (y/n): ", brand.NameTitle), reader, opts)
 		if err != nil {
 			return err
@@ -43,14 +100,6 @@ func WriteClaudeSettingsWithOptions(projectRoot string, reader *bufio.Reader, op
 		if !ok {
 			return nil
 		}
-
-		if err := json.Unmarshal(existingData, &existingSettings); err != nil {
-			return fmt.Errorf("failed to parse existing claude-settings.json: %w", err)
-		}
-	}
-
-	if err := os.MkdirAll(claudeDir, 0755); err != nil {
-		return fmt.Errorf("failed to create .claude directory: %w", err)
 	}
 
 	var lizaSettings map[string]any
@@ -59,14 +108,14 @@ func WriteClaudeSettingsWithOptions(projectRoot string, reader *bufio.Reader, op
 	}
 
 	var finalSettings map[string]any
-	if existingSettings != nil {
-		if mode, ok := existingDefaultMode(existingSettings); ok {
+	if existing.found {
+		if mode, ok := existingDefaultMode(existing.settings); ok {
 			fmt.Printf("Removing permissions.defaultMode (%q) from %s — project-scope settings do not reliably set the permission mode; set it in your own Claude settings instead.\n", mode, settingsPath)
 		}
-		if err := refreshDriftedHookEntries(lizaSettings, existingSettings, settingsPath, reader, opts); err != nil {
+		if err := refreshDriftedHookEntries(lizaSettings, existing.settings, settingsPath, reader, opts); err != nil {
 			return err
 		}
-		finalSettings = mergeSettings(lizaSettings, existingSettings)
+		finalSettings = mergeSettings(lizaSettings, existing.settings)
 	} else {
 		finalSettings = lizaSettings
 	}
@@ -76,15 +125,15 @@ func WriteClaudeSettingsWithOptions(projectRoot string, reader *bufio.Reader, op
 		return fmt.Errorf("failed to marshal claude-settings.json: %w", err)
 	}
 
-	if err := os.WriteFile(settingsPath, output, 0644); err != nil {
-		return fmt.Errorf("failed to write claude-settings.json: %w", err)
+	if err := os.MkdirAll(claudeDir, 0755); err != nil {
+		return fmt.Errorf("failed to create .claude directory: %w", err)
 	}
-
-	// Deploy hooks referenced by the settings file.
 	if err := WriteHooks(projectRoot); err != nil {
 		return fmt.Errorf("failed to write hooks: %w", err)
 	}
-
+	if err := publishFile(existing.path, output, existing.perm, existing.found); err != nil {
+		return fmt.Errorf("failed to write %s: %w", settingsPath, err)
+	}
 	return nil
 }
 

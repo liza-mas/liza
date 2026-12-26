@@ -44,15 +44,17 @@ func (m *masInit) hasCodexConfig() bool {
 }
 
 // installProviderAssets writes the provider settings, hooks and project
-// templates. Every failure is a warning: init goes on without the asset.
-func (m *masInit) installProviderAssets() {
+// templates. A failure to install the Claude settings and hooks removes the
+// runtime directory and is returned; every other one is a warning, and init goes
+// on without the asset.
+func (m *masInit) installProviderAssets() error {
 	root := m.lizaPaths.ProjectRoot()
 
 	// Write/merge Claude Code settings and deploy hooks to .claude/
-	// This is non-fatal - if it fails, just warn
 	// Note: This may prompt user for input if settings file exists
-	if err := embedded.WriteClaudeSettingsWithOptions(root, m.stdin, m.confirmOptions); err != nil {
-		warnAssetFailure(m.params.Report, initAssetCheck, "init", "claude-settings.json", err)
+	if err := installClaudeSettings(root, m.stdin, m.confirmOptions, m.params.Report); err != nil {
+		m.cleanupInit()
+		return err
 	}
 
 	m.installCodexConfig()
@@ -64,7 +66,7 @@ func (m *masInit) installProviderAssets() {
 		fmt.Fprintf(os.Stderr, "Warning: failed to clean stale .mcp.json entry: %v\n", err)
 	}
 
-	// Write GUARDRAILS.md template to project root (non-fatal, like claude-settings)
+	// Write GUARDRAILS.md template to project root (non-fatal)
 	if err := embedded.WriteGuardrails(root); err != nil {
 		warnAssetFailure(m.params.Report, initAssetCheck, "init", "GUARDRAILS.md", err)
 	}
@@ -84,6 +86,7 @@ func (m *masInit) installProviderAssets() {
 	if err := embedded.WriteClaudeIgnoreWithOptions(root, m.stdin, m.confirmOptions); err != nil {
 		warnAssetFailure(m.params.Report, initAssetCheck, "init", ".claudeignore", err)
 	}
+	return nil
 }
 
 func (m *masInit) installCodexConfig() {

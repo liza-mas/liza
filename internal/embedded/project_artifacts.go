@@ -213,7 +213,8 @@ func invariantComplianceRule() (string, error) {
 }
 
 // WriteClaudeIgnore writes the embedded .claudeignore template to the project root.
-// If the file already exists, prompts the user to overwrite.
+// If the file already exists, prompts the user to overwrite; a file that
+// differs is backed up first.
 // reader may be nil (non-interactive/test callers) — skips silently if file exists.
 func WriteClaudeIgnore(projectRoot string, reader *bufio.Reader) error {
 	return WriteClaudeIgnoreWithOptions(projectRoot, reader, ConfirmOptions{})
@@ -221,7 +222,7 @@ func WriteClaudeIgnore(projectRoot string, reader *bufio.Reader) error {
 
 func WriteClaudeIgnoreWithOptions(projectRoot string, reader *bufio.Reader, opts ConfirmOptions) error {
 	ignorePath := filepath.Join(projectRoot, ".claudeignore")
-	if _, err := os.Stat(ignorePath); err == nil {
+	if _, err := os.Lstat(ignorePath); err == nil {
 		if reader == nil {
 			return nil
 		}
@@ -233,14 +234,15 @@ func WriteClaudeIgnoreWithOptions(projectRoot string, reader *bufio.Reader, opts
 			return nil
 		}
 	}
-	if err := os.WriteFile(ignorePath, renderEmbeddedAsset(claudeIgnoreContent), 0644); err != nil {
+	if err := writeTemplate(ignorePath, renderEmbeddedAsset(claudeIgnoreContent)); err != nil {
 		return fmt.Errorf("failed to write .claudeignore: %w", err)
 	}
 	return nil
 }
 
 // WriteBashPolicyConfig writes the embedded bash-policy.yaml to .bash-policy.yaml
-// in the project root. Existing files are overwritten only after confirmation.
+// in the project root. Existing files are overwritten only after confirmation,
+// and backed up first when they differ.
 func WriteBashPolicyConfig(projectRoot string, reader *bufio.Reader) error {
 	return WriteBashPolicyConfigWithOptions(projectRoot, reader, ConfirmOptions{})
 }
@@ -250,7 +252,7 @@ func WriteBashPolicyConfigWithOptions(projectRoot string, reader *bufio.Reader, 
 		reader = bufio.NewReader(os.Stdin)
 	}
 	policyPath := filepath.Join(projectRoot, ".bash-policy.yaml")
-	if _, err := os.Stat(policyPath); err == nil {
+	if _, err := os.Lstat(policyPath); err == nil {
 		ok, err := confirmMergeWithOptions(fmt.Sprintf(".bash-policy.yaml already exists. Overwrite with %s template? (y/n): ", brand.NameTitle), reader, opts)
 		if err != nil {
 			return err
@@ -261,7 +263,7 @@ func WriteBashPolicyConfigWithOptions(projectRoot string, reader *bufio.Reader, 
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("checking .bash-policy.yaml: %w", err)
 	}
-	if err := os.WriteFile(policyPath, bashPolicyContent, 0644); err != nil {
+	if err := writeTemplate(policyPath, bashPolicyContent); err != nil {
 		return fmt.Errorf("failed to write .bash-policy.yaml: %w", err)
 	}
 	return nil
@@ -292,21 +294,10 @@ func RenderWorktreePreCommitHook(lizaBin, taskID string) []byte {
 }
 
 // WriteHooks writes embedded hook scripts to .claude/hooks/ in the project root.
-// Always overwrites — hooks are Liza infrastructure, not user-customizable.
+// They are infrastructure, not user-customizable: a script that differs is
+// replaced, after a backup (writeHookScripts).
 func WriteHooks(projectRoot string) error {
-	hooksDir := claudeHooksDir(projectRoot)
-	if err := os.MkdirAll(hooksDir, 0755); err != nil {
-		return fmt.Errorf("failed to create .claude/hooks directory: %w", err)
-	}
-
-	for name, content := range claudeHookContents {
-		hookPath := filepath.Join(hooksDir, name)
-		if err := os.WriteFile(hookPath, renderEmbeddedAsset(content), 0755); err != nil {
-			return fmt.Errorf("failed to write %s: %w", name, err)
-		}
-	}
-
-	return nil
+	return writeHookScripts(projectRoot, claudeHooksDir(projectRoot), claudeHookContents)
 }
 
 // WriteOpenCodeExecTool writes Liza's project-local OpenCode exec compatibility

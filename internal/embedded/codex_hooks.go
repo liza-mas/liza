@@ -235,19 +235,7 @@ func reconcileCodexHookRegistrations(current, existing map[string]any) {
 }
 
 // WriteCodexHooks writes embedded hook scripts to .codex/hooks/ in the project
-// root. Always overwrites — hooks are Liza infrastructure, not user-customizable.
+// root, under the rules of WriteHooks.
 func WriteCodexHooks(projectRoot string) error {
-	hooksDir := codexHooksDir(projectRoot)
-	if err := os.MkdirAll(hooksDir, 0755); err != nil {
-		return fmt.Errorf("failed to create .codex/hooks directory: %w", err)
-	}
-
-	for name, content := range codexHookContents {
-		hookPath := filepath.Join(hooksDir, name)
-		if err := os.WriteFile(hookPath, renderEmbeddedAsset(content), 0755); err != nil {
-			return fmt.Errorf("failed to write %s: %w", name, err)
-		}
-	}
-
-	return nil
+	return writeHookScripts(projectRoot, codexHooksDir(projectRoot), codexHookContents)
 }

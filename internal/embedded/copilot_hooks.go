@@ -25,22 +25,9 @@ func CopilotHooksFileName() string {
 }
 
 // WriteCopilotHooks writes embedded hook scripts to .copilot/hooks/ in the
-// project root. Always overwrites — hooks are Liza infrastructure, not
-// user-customizable.
+// project root, under the rules of WriteHooks.
 func WriteCopilotHooks(projectRoot string) error {
-	hooksDir := copilotHooksDir(projectRoot)
-	if err := os.MkdirAll(hooksDir, 0755); err != nil {
-		return fmt.Errorf("failed to create .copilot/hooks directory: %w", err)
-	}
-
-	for name, content := range copilotHookContents {
-		hookPath := filepath.Join(hooksDir, name)
-		if err := os.WriteFile(hookPath, renderEmbeddedAsset(content), 0755); err != nil {
-			return fmt.Errorf("failed to write %s: %w", name, err)
-		}
-	}
-
-	return nil
+	return writeHookScripts(projectRoot, copilotHooksDir(projectRoot), copilotHookContents)
 }
 
 // WriteCopilotProjectHooks writes the repo-local Copilot hook configuration to

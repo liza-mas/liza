@@ -59,7 +59,7 @@ check, never a `warnings` string. Exit codes 2, 3 and 42 keep their meanings
 
 | Command | Checks |
 |---------|--------|
-| `init` (pairing and workspace) | `contract.placement` per contract provider; `init.asset` per asset it could not install (settings, hooks, policy, templates, bash-policy hooks, and in pairing init the repository's pre-commit hook when `pre-commit` is missing, its install fails, or a `pre-commit.legacy` exists beside a hook pre-commit did not generate, or beside pre-commit's own hook the current user cannot execute (nothing installed); a `core.hooksPath` the user set or a linked hooks directory or hook file is a stderr warning only, and the `SKIP_PRE_COMMIT_HOOK` opt-out reports nothing); workspace init also `guardrails.invariant-pointer` (`manual`) when an existing `GUARDRAILS.md` has no rule naming `INVARIANTS.md`, its fix carrying the template's rule section |
+| `init` (pairing and workspace) | `contract.placement` per contract provider; `init.asset` per asset it could not install (Codex and Copilot settings and hooks, Claude settings only when the merge question could not be answered, policy, templates, bash-policy hooks, and in pairing init the repository's pre-commit hook when `pre-commit` is missing, its install fails, or a `pre-commit.legacy` exists beside a hook pre-commit did not generate, or beside pre-commit's own hook the current user cannot execute (nothing installed); a `core.hooksPath` the user set or a linked hooks directory or hook file is a stderr warning only, and the `SKIP_PRE_COMMIT_HOOK` opt-out reports nothing); workspace init also `guardrails.invariant-pointer` (`manual`) when an existing `GUARDRAILS.md` has no rule naming `INVARIANTS.md`, its fix carrying the template's rule section |
 | `setup` | `setup.provider-link` per skill or extra link it could not create; `setup.global-file` per customizable file kept because the answer could not be read; `setup.asset` (pi init gate) |
 | `toolchain configure --project --agents` | The activation's `init` checks, under `result.checks` beside the configuration; exit 4 when degraded |
 | `toolchain doctor` | `toolchain.<tool-id>` per tool, all `warn`. Report-only: it keeps exit 0, because manual-only tools are never `ok` by design |
@@ -71,6 +71,16 @@ pipeline or starting a run. A missing or incomplete Deep Review topology, or
 an error from the sliced-integration resolver in this guard, is a hard failure,
 not a degraded check. With `--json`, `error.code` is `pipeline_config` and
 `error.message` names the config and gives repair advice or the resolver error.
+
+`init` for Claude (and every workspace `init`, which always installs the Claude
+settings) treats its settings and hooks the same way: agents without them run
+with no gate hooks and no permissions. Settings it cannot merge into (invalid
+JSON, not a regular or readable file, a dangling link) and a linked hook script
+that is not this release's are hard failures before any change, an earlier
+workspace included; the provider catalog cache may be refreshed. A later write
+failure is one too, and workspace `init` then removes the runtime directory it
+created. With `--json`, `error.code` is `claude_settings` and `error.message`
+names the path and the error. Declining the merge is a choice and reports nothing.
 
 In-process callers read the same report through the optional `Report` field
 of the init and setup params.
