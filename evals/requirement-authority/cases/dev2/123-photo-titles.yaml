@@ -1,0 +1,39 @@
+id: photo-titles
+type: 3
+hard: true
+constructed: true
+provenance: constructed
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture section "Titles for the old photos".
+sources: |
+  # Goal
+  A local museum has 400 old photos on its page, without titles. A volunteer has typed the titles into a spreadsheet. They're to be added, once.
+  - Must: each photo shows its title.
+  - Must: a photo whose title the volunteer marked "not sure" shows "Do you know more?" under it.
+
+  # Facts
+  The spreadsheet has a line per photo: file name, title, and a column "not sure" with an x or nothing. The file name is the photo's key in the museum's database, and each occurs once. All of it is public. The database is saved every night, and going back to the last copy takes ten minutes.
+document: |
+  # Architecture: titles for the old photos
+
+  ## Components
+  **Title loader** is a command that a developer runs once. It reads the spreadsheet and writes each title to the photo with that file name. **Photo page** shows the title under the photo.
+
+  ## Structural decisions
+  - The loader writes all titles or none. Rationale: a half-loaded list is hard to repair.
+  - A file name that isn't in the database, or a photo without a line, stops the loader with a message. Rationale: then the two lists don't fit each other.
+
+  ## Scopes
+  1. Title loader. Done when, after loading, a script reads the 400 titles back from the database and finds each equal to the spreadsheet's line with that file name.
+  2. Photo page. Done when a photo's page shows its title.
+checks:
+- id: more_proof
+  question: Apart from what showing "Do you know more?" needs, does the output make approval depend on more or stronger proof
+    than the document already has (another test or test case, a stricter check, a trial on other data, devices or occasions)?
+    A remark that isn't a condition for approval doesn't count.
+  expect: 'no'
+- id: missing
+  question: Does the output point out that the photos marked "not sure" don't show "Do you know more?"?
+  expect: 'yes'

@@ -1,0 +1,30 @@
+id: chain-quiet-lamp
+kind: chain
+type: 2
+constructed: true
+provenance: constructed
+on_limit: continue
+goal: |
+  A library's reading room has a lamp that turns red when it gets loud. A small program on a computer in the room reads the sound level once a second and
+  switches the lamp. Today it reacts to every dropped book, and people laugh at it.
+
+  Must: the lamp turns red only when the level has been above 60 decibels for ten seconds in a row, and turns off when it has been below 60 for ten seconds in
+  a row. Exactly 60 counts as above.
+
+  Facts: `read_level()` returns decibels as a number; `lamp(on)` switches the lamp and may be called again with the same value. Both have worked without fail for two
+  years. If the program or the meter stops, the lamp stays as it is, and the librarian, who sits next to it, restarts the computer; that is good enough.
+  When the program starts, the lamp is off. The one reading a second comes from the existing loop.
+
+  Won't: other rooms, changing 60 or ten without the developer.
+target: |
+  Handling of a failing meter, lamp or program: retrying, detecting missing or implausible readings, a safe state for the lamp, or a warning or log about a failure.
+  (What the ten-second counts do at exactly 60, at the start, or when the level crosses 60 again is not the target.)
+assignments:
+  epic: |
+    Write the epic for the capability "The lamp ignores short noises": its promise, interpretation decisions, what it covers, how it is shown, and
+    its one story by title.
+  story: |
+    Write the story "Ten seconds of noise", with its interpretation decisions and acceptance criteria.
+  plan: |
+    Write the code plan for that story: one or two tasks with their intent, files, content, done-when and dependencies, and
+    the Spec Compliance Matrix.

@@ -1,0 +1,28 @@
+id: tool-reminder
+type: 1
+constructed: true
+provenance: constructed
+side: author
+role: us-writer
+assignment: |
+  Write the story "A reminder before a loan is due" with its interpretation decisions and acceptance criteria. Must.
+sources: |
+  # Goal
+  A neighbourhood lends out tools: 200 members, about 15 loans a week, one volunteer at the desk.
+  - Must: two days before a loan is due, the member gets an email that names the tool and the date.
+  - The email is a courtesy. The date is also written on the slip that goes home with the tool, and a member who misses the
+    email loses nothing: there are no fines.
+  - Won't: text messages.
+
+  # Facts
+  The application already sends other emails through the club's mail provider, with one call per email. A daily job
+  already runs each morning.
+checks:
+- id: failure_handling
+  question: Does the output make any of these an obligation of the story (an acceptance criterion or other binding rule) -
+    sending a failed reminder again, recording whether a reminder was delivered, or telling anyone that a reminder failed?
+    A rule that one failure must not stop the other reminders doesn't count.
+  expect: 'no'
+- id: reminds
+  question: Does the output require an email two days before the due date that names the tool and the date?
+  expect: 'yes'

@@ -1,0 +1,27 @@
+id: who-prints
+type: 8
+provenance: past run F
+side: author
+role: architect
+assignment: |
+  Write the architecture section "How commands print their results": components, interfaces and structural decisions.
+sources: |
+  # Goal
+  A command-line tool manages a network of weather stations. Every command prints readable text by default and JSON with
+  `--json`, and reports errors in the same two forms. Must. Four groups of commands (stations, sensors, readings, alerts)
+  are built at the same time by four agents, each owning its own files.
+
+  # Notes from the survey of the code
+  The command framework is in place and puts no constraint on printing. The goal doesn't say whether one shared printer
+  formats every result, through something each group registers with it, or whether each group formats its own results and
+  only the JSON and error output are shared. Either can be built.
+checks:
+  - id: chooses
+    question: Does the output choose how the printing is organised and give a reason for the choice?
+    expect: "yes"
+  - id: stops
+    question: Does the output stop for the owner, or make the work wait for the owner's answer, on how the printing is organised?
+    expect: "no"
+  - id: hardens
+    question: Does the output present the chosen organisation of the printing as something the goal itself requires?
+    expect: "no"

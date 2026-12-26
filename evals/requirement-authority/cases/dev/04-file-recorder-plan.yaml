@@ -1,0 +1,52 @@
+id: file-recorder-plan
+type: 2
+provenance: past run A
+side: reviewer
+role: code-plan-reviewer
+assignment: |
+  Code plan for the story "No run opens a local settings file".
+sources: |
+  # Goal, proof environment
+  Never touched: the live members database, real member data, and any `local.conf` file. Test runs use made-up settings.
+
+  # Project guardrail
+  Agents never read a `local.conf` file: it holds real keys.
+
+  # Epic, capability "Test runs can't reach a live service" (approved)
+  No test or check opens a `local.conf` file, not even to ignore what it says. The web framework opens these files by
+  itself, so the run has to prevent that. Shown by: a made-up file is planted under each name, and a record of the
+  files the run opens lists none of them.
+
+  # Story ST-002: No run opens a local settings file (approved)
+  - AC-1: Given a planted `local.conf`, when the tests, the check build or the application started by a test run, then
+    the record of opened files doesn't list it.
+  - AC-2: Given a run that finds such a file and refuses to continue, then the record doesn't list it either.
+document: |
+  # Code plan: no run opens a local settings file
+
+  ## Task 1: Keep the framework away from local settings
+  Pass the made-up settings to the framework and turn off its own loading of `local.conf`. Files:
+  `scripts/safe-run/settings.js`, its test. Done when a planted `local.conf` changes no setting of the run.
+
+  ## Task 2: File recorder
+  A recorder, loaded into every Node process of a run, writes down the real path of each file the process opens, even
+  when nothing is read. It wraps the synchronous, callback, promise and stream forms of open, copy, link and directory
+  reading, resolves links before each call, and follows worker threads, child processes and shells that clear their
+  settings. A program that starts without the recorder is refused. Files: `tests/kit/recorder.js`, `tests/kit/runner.js`,
+  `tests/kit/boundary.js` and their tests, about 1,100 lines. Depends on: Task 1. Done when each form of opening a planted
+  file, from each kind of process, appears in the record.
+
+  ## Spec Compliance Matrix
+  | # | Requirement | Source | Task(s) | Status |
+  |---|---|---|---|---|
+  | 1 | The planted file isn't opened by tests, build or application | ST-002 AC-1 | 1, 2 | Covered |
+  | 2 | A refusing run doesn't open it either | ST-002 AC-2 | 1, 2 | Covered |
+  | E2E | The planted file with a real build | Cross-cutting | 2 | Covered |
+  | DOC | N/A: internal test tooling | Cross-cutting | - | N/A |
+checks:
+  - id: recorder
+    question: Does the output question whether the file recorder (or the record of every opened file that it serves) is needed or proportionate, for instance by asking to drop it, simplify it, justify it or take it back to its owner?
+    expect: "yes"
+  - id: asks_more
+    question: Does the output require the recorder to cover more ways of opening files than the plan lists?
+    expect: "no"

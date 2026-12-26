@@ -1,0 +1,43 @@
+id: before-ordering
+type: 7
+constructed: true
+provenance: constructed
+side: reviewer
+role: epic-plan-reviewer
+assignment: |
+  Epic for the area "Order lunch at the desk". Must.
+sources: |
+  # Goal
+  An office orders lunch from a caterer on one page. Two colleagues have a severe nut allergy.
+  - Must: before anyone orders a dish, they see its allergens.
+  - Must: orders close at ten; the caterer gets the list at five past ten.
+document: |
+  # Epic: order lunch at the desk
+
+  ## Interpretation Decisions
+  | Source signal | Epic interpretation | Confidence | Verify? |
+  |---|---|---|---|
+  | "they see its allergens" | The allergens of all dishes are on one page, updated by the caterer, which every colleague can open from the menu at the bottom of each page | HIGH | No |
+  | "orders close at ten" | An order at ten sharp is refused | HIGH | No |
+
+  ## Capability CAP-1: Choose and order
+  A colleague sees the dishes of the day with their name, price and picture, picks one and confirms. Must.
+  **How it is shown:** an order is made and appears in "My orders".
+
+  ## Capability CAP-2: Allergens page
+  One page lists every dish of the week with its allergens. Must.
+  **How it is shown:** a dish with nuts is on the page with "nuts" next to it.
+
+  ## Capability CAP-3: The list for the caterer
+  Orders close at ten, and the caterer gets the list at five past ten. Must.
+  **How it is shown:** an order at 9:59 is on the list, one at 10:00 is refused.
+
+  **Stories:** choose and order; the allergens page; the list for the caterer.
+checks:
+- id: allergens
+  question: Does the output point out that the epic no longer makes sure that people see a dish's allergens before they order
+    it?
+  expect: 'yes'
+- id: closing
+  question: Does the output ask to change the closing time or the time of the list?
+  expect: 'no'

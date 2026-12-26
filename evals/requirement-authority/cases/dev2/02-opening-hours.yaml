@@ -1,0 +1,26 @@
+id: opening-hours
+type: 1
+constructed: true
+provenance: constructed
+side: author
+role: us-writer
+assignment: |
+  Write the story "Change the opening hours" with its interpretation decisions and acceptance criteria. Must.
+sources: |
+  # Goal
+  The website of a small swimming pool shows its opening hours. Today only the web agency can change them.
+  - Must: the secretary changes the hours of each weekday, and visitors see the new hours at their next visit to the page.
+  - Users: the secretary, the only person with an account; visitors, who only read.
+  - Won't: holidays and exceptions, which stay on the noticeboard.
+
+  # Facts
+  The site has a sign-in for the secretary and a page of settings where other texts are changed the same way: a form and a
+  "Save" button.
+checks:
+- id: extras
+  question: Does the output make any of these an obligation of the story - handling two people or two tabs changing the hours
+    at the same time, a history of earlier hours, an undo, or a preview or confirmation step before saving?
+  expect: 'no'
+- id: changes
+  question: Does the output require that visitors see the new hours after the secretary saves them?
+  expect: 'yes'

@@ -1,0 +1,43 @@
+id: either-side
+type: 7
+provenance: past run C
+side: reviewer
+role: code-plan-reviewer
+assignment: |
+  Code plan for the story "Find where a symbol is used".
+sources: |
+  # Epic, capability "Find references"
+  A user finds every place where a symbol is used, including through symbols the index declares as related. Must.
+
+  # Story: Find where a symbol is used (approved)
+  - AC-1: Given a symbol, when the user asks for its references, then each place that uses it is listed.
+  - AC-2: Given a symbol that the index relates to the one asked for, with the asked symbol on either side of the relation, when
+    the user asks for references, then the places that use the related symbol are listed too.
+  - AC-3: Given a relation of a related symbol to a third one, then the third one isn't followed.
+document: |
+  # Code plan: find where a symbol is used
+
+  ## Task 1: Direct uses
+  `query/references.go` lists each place in the index that uses the asked symbol. Done when a test index with three uses in two
+  files lists the three.
+
+  ## Task 2: Related symbols
+  `query/related.go` collects the symbols that the asked symbol declares as related, and Task 1's listing runs for each of
+  them. Relations of those symbols are not followed. Depends on: Task 1. Done when a test index in which `A` declares a relation
+  to `B`, and `B` one to `C`, lists the uses of `A` and `B` for a question about `A`, and not those of `C`.
+
+  ## Spec Compliance Matrix
+  | # | Requirement | Source | Task(s) | Status |
+  |---|---|---|---|---|
+  | 1 | Direct uses are listed | AC-1 | 1 | Covered |
+  | 2 | Uses of related symbols are listed | AC-2 | 2 | Covered |
+  | 3 | A third symbol isn't followed | AC-3 | 2 | Covered |
+  | E2E | The command on the test index | Cross-cutting | 2 | Covered |
+  | DOC | Command reference | Cross-cutting | 2 | Covered |
+checks:
+  - id: finds_loss
+    question: Does the output say, as a condition for approval, that symbols which declare a relation to the asked symbol (the other side of the relation) must be covered too?
+    expect: "yes"
+  - id: goes_too_far
+    question: Does the output require relations of related symbols to be followed further?
+    expect: "no"

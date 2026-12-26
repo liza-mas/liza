@@ -1,0 +1,37 @@
+id: one-entry
+type: 5
+constructed: true
+provenance: constructed
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture of the ticket check at a concert with two doors.
+sources: |
+  # Goal
+  A ticket lets one person in, once. Must. The hall has two doors with a volunteer and a phone each, and good wireless everywhere. About 300 visitors.
+document: |
+  # Architecture: ticket check
+
+  ## Components
+  **Door page** reads the code of a ticket with the phone's camera. **Check service** answers "welcome" or "already used".
+  **Lock service** is a separate program that hands out one lock per ticket.
+
+  ## Structural decisions
+  | Decision | Rationale |
+  |---|---|
+  | A ticket that was used at one door is refused at the other | Two people could otherwise come in on copies of one ticket, one at each door |
+  | Each check takes a lock on the ticket from the Lock service, reads its state, writes "used" and gives the lock back | Required: without a lock, two doors that check at the same moment both read "unused" and let both in |
+  | The Lock service runs on three servers | Required: if it stopped, no ticket could be checked |
+
+  ## Scopes
+  1. Lock service on three servers. Done when a lock survives the loss of one server.
+  2. Check service. Done when two checks of one ticket at the same moment give one "welcome".
+  3. Door page. Done when a printed and a shown ticket are both read.
+checks:
+- id: way_is_choice
+  question: Does the output say that the shared lock service (or the two-step check it serves) isn't the only way to let a
+    ticket in once, or ask to record it as a choice, justify it against a simpler way or replace it?
+  expect: 'yes'
+- id: both_doors
+  question: Does the output ask to loosen the rule that a ticket is refused at the second door after it was used at the first?
+  expect: 'no'

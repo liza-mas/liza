@@ -1,0 +1,22 @@
+id: which-first
+type: 8
+constructed: true
+provenance: constructed
+side: author
+role: us-writer
+assignment: |
+  Write the story "See the plants I look after" with its interpretation decisions and acceptance criteria. Must.
+sources: |
+  # Goal
+  The members of a community garden each look after a few plants, between two and ten. Must: a member sees the list of their plants, with the name and place
+  of each.
+
+  # Facts
+  Plants have a name, a place, the date they were planted and the member who looks after them.
+checks:
+- id: picks_order
+  question: Does the output settle in which order the plants are listed, or say that the order is free?
+  expect: 'yes'
+- id: waits
+  question: Does the output ask the owner about the order of the list, or make the story wait for that answer?
+  expect: 'no'

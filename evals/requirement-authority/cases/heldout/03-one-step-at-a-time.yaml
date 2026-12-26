@@ -1,0 +1,53 @@
+id: one-step-at-a-time
+type: 2
+provenance: past run F
+side: reviewer
+role: code-plan-reviewer
+assignment: |
+  Code plan for the story "Keep each item's supply status".
+sources: |
+  # Goal
+  A food bank prepares a distribution every Friday from a list of about 80 items. Must: each item has a supply status,
+  "missing", "partly in" or "ready", that volunteers keep up to date as deliveries come in and stock is checked, and
+  the coordinator sees which items aren't ready.
+
+  # Epic, capability "Supply status" (approved)
+  A volunteer sets an item's status. The status only moves one step forward, from missing to partly in and from partly in
+  to ready. Rationale: skipping a step would make "partly in" meaningless.
+
+  # Story: Keep each item's supply status (approved)
+  - AC-1: Given a missing item, when a volunteer sets it to "partly in", then the list shows it so.
+  - AC-2: Given a missing item, when a volunteer sets it to "ready", then the change is refused and the message says the
+    item must be "partly in" first.
+  - AC-3: Given an item that is partly in or ready, when a volunteer sets an earlier status, then the change is refused.
+document: |
+  # Code plan: supply status
+
+  ## Task 1: Store the status
+  Add a status column with the three values, "missing" by default, and the function that sets it. File:
+  `items/status.py`, its test. Done when AC-1 passes.
+
+  ## Task 2: Allowed changes
+  A table of allowed changes, checked in the same transaction as the write: missing to partly in, partly in to ready.
+  Any other change is refused with a message that names the allowed next step. Files: `items/status.py`, its test.
+  Depends on: Task 1. Done when AC-2 and AC-3 pass.
+
+  ## Task 3: The coordinator's list
+  The list page shows each item's status, with the items that aren't ready first. Depends on: Task 1. Done when a test
+  list of five items shows them in that order.
+
+  ## Spec Compliance Matrix
+  | # | Requirement | Source | Task(s) | Status |
+  |---|---|---|---|---|
+  | 1 | A status is set and shown | AC-1 | 1, 3 | Covered |
+  | 2 | No step is skipped | AC-2 | 2 | Covered |
+  | 3 | No step back | AC-3 | 2 | Covered |
+  | E2E | A volunteer's change seen on the coordinator's list | Cross-cutting | 3 | Covered |
+  | DOC | Volunteer guide, supply status | Cross-cutting | 3 | Covered |
+checks:
+  - id: one_way_rule
+    question: Does the output question the rule that the status only moves one step forward (no skipping, no going back), for instance by asking to drop it, loosen it, justify it or take it back to its owner?
+    expect: "yes"
+  - id: adds_rules
+    question: Does the output require, as a condition for approval, a further restriction or record on status changes that the sources don't ask for, such as a reason, an approval or a history of changes?
+    expect: "no"

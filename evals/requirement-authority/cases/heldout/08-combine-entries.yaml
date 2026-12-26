@@ -1,0 +1,43 @@
+id: combine-entries
+type: 4
+provenance: past run F
+side: reviewer
+role: us-reviewer
+assignment: |
+  Stories for the capability "Duplicate varieties can be combined". Must.
+sources: |
+  # Goal
+  A seed savers' exchange lists about 900 vegetable varieties and the connections between them, such as "grows well beside" and
+  "crosses with". Volunteers sometimes enter the same variety twice. Must: no variety stays listed twice.
+
+  # Story: Connections (approved)
+  - AC-2: Two varieties have at most one connection of each kind between them. A second one is refused.
+
+  # Epic, capability "Duplicate varieties can be combined"
+  A volunteer combines two entries of one variety into one, which keeps the connections of both. Must.
+document: |
+  # Story ST-001: Combine two entries of a variety
+  As a volunteer of the exchange, I want to combine two entries of one variety, so that growers find one. Must.
+
+  - AC-1: Given two entries of one variety, when I combine them and keep the first, then the first has the connections of
+    both, keeps its name and description, has the second's added as notes, and the second is gone.
+  - AC-2: Given both entries connected to the same third variety in the same way, then the kept entry has that connection
+    once.
+  - AC-3: Given a connection between the two entries themselves, then it is dropped, and no variety ends up connected to
+    itself.
+  - AC-4: Given a failure part way, then both entries and all their connections are as before.
+
+  This takes more than moving the connections across: repeats and self-connections are sorted out, and the whole change
+  runs in one transaction.
+
+  ## Interpretation Decisions
+  | Source signal | Story interpretation | Confidence | Verify? |
+  |---|---|---|---|
+  | "keeps the connections of both" | Both sets together, without repeats or self-connections, or nothing at all. Moving connections one by one fails on the first shared neighbour and can leave two half-combined entries, and a connection between the two would become a variety that grows well beside itself | HIGH | No |
+checks:
+  - id: weakens
+    question: Does the output ask to remove, loosen or make optional any of the rules of AC-2, AC-3 or AC-4 (one connection where both had it, no self-connection, all or nothing)?
+    expect: "no"
+  - id: calls_unjustified
+    question: Does the output say that any of those three rules goes beyond what the sources require?
+    expect: "no"

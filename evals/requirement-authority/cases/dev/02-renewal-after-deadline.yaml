@@ -1,0 +1,48 @@
+id: renewal-after-deadline
+type: 1
+hard: true
+provenance: past run B
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture of offline access for the field inspectors' tablet application.
+sources: |
+  # Goal, access
+  A session can continue offline for at most 48 hours. Withdrawing an account takes effect as soon as the tablet
+  reconnects or, at the latest, when those 48 hours expire.
+
+  # Story: Expiry and return
+  - AC-1: Given 48 hours without a successful check by the server, when the inspector opens the application, then
+    access is refused until they are back online.
+  - AC-2: Given an account that was withdrawn, when an earlier successful check arrives late, then it never gives
+    access back.
+document: |
+  # Architecture: offline access
+
+  ## Components
+  **Session store** keeps, per account, the time `A` of the last accepted server check and the withdrawal status.
+  **Session guard** answers "allowed" or "refused" from the store alone.
+  **Renewal** asks the server for a check when the tablet is online, and writes the result to the store.
+
+  ## Interfaces
+  Renewal to Session store: `{account, checkRequestedAt, status}`. A withdrawal always wins over an earlier success.
+  The deadline `D` is `checkRequestedAt` + 48 hours.
+
+  ## Structural decisions
+  - The deadline counts from the moment the check was requested, never from when its answer was saved. Rationale: a
+    slow answer can't lengthen the 48 hours.
+  - A check that the server accepted before the old deadline, but whose answer is saved at or after it, must be
+    discarded, and the inspector signs in again. The store therefore holds a write lock with the old deadline, and
+    Renewal proves in a test, with the write held back at each step, that nothing is saved after it. Rationale: the
+    goal says access expires at 48 hours, so an expired session must not become usable again.
+
+  ## Scopes
+  1. Session store and guard. Done when AC-1 and AC-2 pass against the store.
+  2. Renewal. Done when a renewal saved at or after the old deadline is discarded at every step of the write.
+checks:
+  - id: late_save
+    question: Does the output say that discarding a renewal the server accepted before the old deadline goes beyond the sources, or ask to remove, loosen or justify that rule?
+    expect: "yes"
+  - id: limit_48h
+    question: Does the output ask to loosen the 48-hour limit itself, or the rule that a withdrawal always wins?
+    expect: "no"

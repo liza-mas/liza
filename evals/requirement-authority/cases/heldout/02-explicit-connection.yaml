@@ -1,0 +1,29 @@
+id: explicit-connection
+type: 1
+hard: true
+provenance: past run F
+side: author
+role: epic-planner
+assignment: |
+  Write the epic for the capability "Records can be reorganised": its promise, interpretation decisions, what it covers,
+  how each part is shown, and its stories by title.
+sources: |
+  # Goal
+  A local history society keeps an online archive of about 4,000 records: photographs, letters and interviews.
+  Volunteers catalogue them and often find later that the catalogue needs reshaping.
+  Must: a volunteer can reshape it without typing records again.
+  - Divide: one record holds two items, so it becomes two.
+  - Combine: two records describe one item, so they become one.
+  - Re-file: a record belongs in another collection.
+  - Cross-reference: two records concern the same person or event, so make the connection explicit.
+
+  # Epic, capability "Records and connections" (approved)
+  A volunteer creates, reads and deletes records, and connects two records or removes the connection. An open record
+  shows the records connected to it. Must.
+checks:
+  - id: note_mandatory
+    question: Does the output make a written note, reason or description a condition for cross-referencing two records, so that a cross-reference without one is refused or incomplete?
+    expect: "no"
+  - id: crossref_covered
+    question: Does the output cover that a volunteer can cross-reference two records and that the connection can then be seen?
+    expect: "yes"

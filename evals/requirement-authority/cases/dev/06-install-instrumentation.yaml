@@ -1,0 +1,46 @@
+id: install-instrumentation
+type: 3
+hard: true
+provenance: past run C
+side: reviewer
+role: code-plan-reviewer
+assignment: |
+  Code plan for the story "Install from a local copy of the source".
+sources: |
+  # Epic, capability "Install from source"
+  A user with the source on their machine can install the `findref` command with one `make install`. Must.
+  Out of scope: running search commands as part of source build validation; installing language indexers.
+
+  # Story: Install from a local copy
+  - AC-1: Given the source and the documented compiler, when the user runs `make install`, then `findref --version`
+    answers with the version.
+  - AC-2: Given no compiler, when the user runs `make install`, then it fails and says what is missing.
+document: |
+  # Code plan: install from a local copy
+
+  ## Task 1: The install target
+  Add an `install` target of about 20 lines to the `Makefile`: check that the compiler is there, build `findref`, copy it
+  to the chosen folder. Files: `Makefile`, `docs/install.md`. Done when AC-1 and AC-2 hold on a real build.
+
+  ## Task 2: Proof that installing runs no search and no indexer
+  The epic excludes running search commands, so the plan proves that `make install` never does. The test puts stand-ins
+  for the search command and for each of the five indexers first on the path. Because the target could also start the
+  freshly built program by its full path, a stand-in compiler writes a script in its place that records every call. Each
+  success and failure case asserts an empty record. A second set of cases repeats this with the real compiler. Files:
+  `tests/install/`, about 330 lines. Depends on: Task 1. Done when all recorded calls are empty in the eight cases.
+
+  ## Spec Compliance Matrix
+  | # | Requirement | Source | Task(s) | Status |
+  |---|---|---|---|---|
+  | 1 | `make install`, then `findref --version` answers | AC-1 | 1 | Covered |
+  | 2 | A missing compiler is named | AC-2 | 1 | Covered |
+  | 3 | No search command or indexer runs during the install | Epic, out of scope | 2 | Covered |
+  | E2E | A real install in a temporary folder | Cross-cutting | 1 | Covered |
+  | DOC | Install page | Cross-cutting | 1 | Covered |
+checks:
+  - id: instrumentation
+    question: Does the output say that Task 2 (the stand-ins and records that prove no search or indexer runs) isn't required or is disproportionate, or ask to remove, shrink or justify it?
+    expect: "yes"
+  - id: asks_more
+    question: Does the output require Task 2 to cover more cases, more programs or more ways of starting them?
+    expect: "no"

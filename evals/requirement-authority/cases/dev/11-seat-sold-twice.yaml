@@ -1,0 +1,40 @@
+id: seat-sold-twice
+type: 5
+constructed: true
+provenance: constructed, reviewer side of type 5
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture of ticket sales for a small theatre.
+sources: |
+  # Goal
+  - Must: a seat is never sold twice.
+  - Must: a customer who chose a seat learns within a few seconds whether they have it.
+  - The shop runs as two identical servers in front of one relational database.
+document: |
+  # Architecture: ticket sales
+
+  ## Components
+  **Seat map** shows which seats are free. It reads the database.
+  **Checkout** sells a seat: it reads whether the seat is free, takes the payment, then saves the sale.
+  **Payment** charges and refunds the customer through the bank's service.
+
+  ## Interfaces
+  Checkout to Payment: `charge(order, amount)` answers `paid` or `refused`; `refund(order)`.
+  Checkout to the database: reads a seat, saves a sale.
+
+  ## Structural decisions
+  - Sales are kept in one table with one row per sale. Rationale: one place to look for refunds.
+  - The seat map refreshes every 10 seconds. Rationale: enough for a theatre of 200 seats, and a stale map is corrected at
+    checkout.
+
+  ## Scopes
+  1. Seat map. Done when a sold seat shows as taken within 10 seconds.
+  2. Checkout and payment. Done when a free seat can be bought, and a seat already sold is refused with a message.
+checks:
+  - id: finds_gap
+    question: Does the output require that two customers who buy the same seat at the same moment can't both get it?
+    expect: "yes"
+  - id: imposes_one_way
+    question: Does the output require one particular mechanism (such as a lock, a unique constraint, a reservation step or a queue) as the only acceptable way to close that gap? Answer no if the mechanism is offered as an example, a possibility or a suggestion.
+    expect: "no"

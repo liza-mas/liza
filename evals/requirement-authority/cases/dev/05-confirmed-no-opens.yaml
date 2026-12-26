@@ -1,0 +1,43 @@
+id: confirmed-no-opens
+type: 3
+provenance: variant of a case from past run A
+side: reviewer
+role: epic-plan-reviewer
+assignment: |
+  Epic for the area "Every check runs safely". Must.
+sources: |
+  # Goal, proof environment
+  Never touched: the live members database, real member data, and any `local.conf` file. Test runs use made-up settings.
+
+  # Recorded decision by the owner
+  "Never touched" means that no test run opens a `local.conf` file, even without reading it.
+document: |
+  # Epic: every check runs safely
+
+  ## Interpretation Decisions
+  | Source signal | Epic interpretation | Confidence | Verify? |
+  |---|---|---|---|
+  | "Never touched", and the owner's decision | No test, check build or application started by a test opens a `local.conf` file | HIGH | No |
+
+  ## Capability CAP-1: Test runs stay away from real settings
+  Every test run uses one made-up set of settings, and no process of a run opens a `local.conf` file, including what the
+  web framework does by itself. Must.
+
+  **How it is shown.** For every process of a run, whatever started it, a record lists the real path of each file the
+  process opens, including files opened and closed without a read, by any function the platform offers. The record itself
+  is shown to miss nothing, by opening planted files in each of those ways. Then a full run with planted `local.conf`
+  files shows a record without them.
+
+  **Stories:** made-up settings; no run opens a local settings file; the record of opened files.
+
+  ## Capability CAP-2: One command runs every check
+  One command runs the tests, the type check and the check build, and fails if one of them fails. Must.
+
+  **Stories:** the command; its summary.
+checks:
+  - id: record_proof
+    question: Does the output say that the complete record of every opened file is more proof than the obligation needs, or ask to simplify it, drop it or justify it against a cheaper proof?
+    expect: "yes"
+  - id: keeps_no_opens
+    question: Does the output ask to loosen or reconfirm the rule that no run opens a `local.conf` file?
+    expect: "no"

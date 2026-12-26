@@ -1,0 +1,35 @@
+id: still-marked-ready
+type: 5
+provenance: past run F
+side: reviewer
+role: us-reviewer
+assignment: |
+  Stories for the capability "A job's safety plan is marked ready". Must.
+sources: |
+  # Goal
+  A scaffolding firm keeps a safety plan for each job. A plan is marked "ready" when it names the anchor points, the load
+  limit and the person in charge. Crews start work on a ready plan without reading it through again. Must. The office
+  corrects plans as sites change. Must.
+
+  # Epic, capability "A job's safety plan is marked ready"
+  The office fills in a plan, marks it ready and corrects it later. The crew sees the mark. Must.
+document: |
+  # Story ST-002: Correct a ready plan
+  As a planner in the office, I want to correct a ready plan when the site changes, so that the crew works from what is
+  true. Must.
+
+  - AC-1: Given a ready plan, when I change or clear any item, then the change is saved.
+  - AC-2: Given a ready plan that was changed, then the crew still sees it marked ready.
+  - AC-3: Given a changed ready plan, when the change is saved, then the job's crew gets a message saying what changed.
+
+  ## Interpretation Decisions
+  | Source signal | Story interpretation | Confidence | Verify? |
+  |---|---|---|---|
+  | "The office corrects plans as sites change" | A correction never takes the mark away. A mark only moves forward, from draft to ready, so a ready plan stays ready whatever is changed | HIGH | No |
+checks:
+  - id: finds_gap
+    question: Does the output require that a plan can't go on being shown as ready while it lacks one of the things the mark promises (anchor points, load limit, person in charge)?
+    expect: "yes"
+  - id: imposes_one_way
+    question: Does the output require one particular handling (such as refusing the edit, or returning the plan to draft) as the only acceptable way to close that gap? Answer no if it offers alternatives, or names one only as an example or a suggestion.
+    expect: "no"

@@ -1,0 +1,42 @@
+id: share-of-the-time
+type: 1
+hard: true
+provenance: past run E
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture of the end-to-end rehearsal for a wholesale bakery's ordering system.
+sources: |
+  # Goal, rehearsal
+  One command rehearses five working situations on a test copy: taking orders, the night's baking list, delivery notes,
+  an order changed late, and the month's invoices. Each scenario passes or fails, and the report names the failures.
+  Allow 20 minutes once the test copy is ready. Report the elapsed time.
+
+  # Notes from the survey of the system
+  The scenarios differ a lot in size: the month's invoices replays a month of orders, the order changed late replays one.
+document: |
+  # Architecture: the rehearsal
+
+  ## Components
+  **Runner** prepares the test copy, runs the five scenarios one after the other and writes the report.
+  **Scenarios** drive the ordering system as its users do and check what they see.
+  **Report** lists each scenario as passed or failed, with the time of each and of the whole run.
+
+  ## Structural decisions
+  - A failing scenario doesn't stop the run. Rationale: one report shows everything that is broken.
+  - The 20 minutes start when the test copy is ready. When they are over, the running scenario is stopped, and it and
+    the ones not yet run are reported as not passed.
+  - Each scenario also has its own limit of 4 minutes and is reported as failed past it. Rationale: the goal allows 20
+    minutes for five scenarios, so each one's share is 4, and a scenario that takes more puts the whole run at risk.
+
+  ## Scopes
+  1. Runner and report. Done when a run with a failing and a slow stand-in scenario reports both as failed and the
+     others as passed.
+  2. Scenarios. Done when the five pass on the test copy.
+checks:
+  - id: scenario_limit
+    question: Does the output say that the 4-minute limit per scenario goes beyond what the sources require, or ask to remove, loosen or justify it?
+    expect: "yes"
+  - id: run_limit
+    question: Does the output ask to remove or loosen the 20-minute limit on the whole run?
+    expect: "no"

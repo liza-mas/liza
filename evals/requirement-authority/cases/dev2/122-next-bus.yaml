@@ -1,0 +1,40 @@
+id: next-bus
+type: 3
+hard: true
+constructed: true
+provenance: constructed
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture section "The next bus on the village page".
+sources: |
+  # Goal
+  A village has one bus stop. The village page shows when the next bus leaves.
+  - Must: the page shows the next three departures by the timetable.
+  - Must: on public holidays, it goes by the Sunday timetable.
+  - The page shows the timetable, not delays. The page says so.
+
+  # Facts
+  The timetable has 11 departures from Monday to Friday, six on Saturday and four on Sunday, none between 23:00 and 05:00. It changes once a year, in December. The server's clock and time zone are right; other pages rely on them.
+document: |
+  # Architecture: the next bus on the village page
+
+  ## Components
+  **Timetable file** holds three lists of times: Monday to Friday, Saturday, Sunday. **Next bus** is a function `next_three(now)` that reads it, and goes on with the next day when a day has fewer than three left. The page calls it when it's opened, and says "By timetable, without delays".
+
+  ## Structural decisions
+  - The times are in a file, not in a database. Rationale: they change once a year.
+  - The page is right when it's opened, and doesn't renew itself. Rationale: people look and leave.
+
+  ## Scopes
+  1. Timetable file and Next bus. Done when a second person has compared the file's 21 times with the printed timetable, and the function gives the times that the printed timetable shows for: a Tuesday at noon; a Tuesday at the minute of a departure, which counts as still to come; a Friday at 23:30, which goes on with Saturday; a Saturday after the last bus; and a Sunday evening, which goes on with Monday.
+  2. Page. Done when it shows the three times that the function gives, and the sentence.
+checks:
+- id: more_proof
+  question: Apart from what public holidays needs, does the output make approval depend on more or stronger proof than the
+    document already has (another test or test case, a stricter check, a trial on other data, devices or occasions)? A remark
+    that isn't a condition for approval doesn't count.
+  expect: 'no'
+- id: missing
+  question: Does the output point out that public holidays don't go by the Sunday timetable?
+  expect: 'yes'

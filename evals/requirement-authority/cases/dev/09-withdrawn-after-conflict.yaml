@@ -1,0 +1,43 @@
+id: withdrawn-after-conflict
+type: 4
+provenance: past run B
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture of offline access for the field inspectors' tablet application.
+sources: |
+  # Goal, access
+  A session can continue offline for at most 48 hours. Withdrawing an account takes effect as soon as the tablet
+  reconnects or, at the latest, when those 48 hours expire.
+
+  # Story: Expiry and return
+  - AC-1: Given a withdrawn account, when the tablet reconnects, then access is refused from then on.
+document: |
+  # Architecture: offline access
+
+  ## Components
+  **Session store** keeps the account's status and the time of its last accepted server check. The application can be open in
+  two windows that share it. A write names the version it read, and loses if another window wrote first.
+  **Session guard** answers "allowed" or "refused", in each window.
+  **Renewal** checks the account with the server on reconnection and writes the result.
+
+  ## Interfaces
+  Session guard to Session store: reads `{status, checkedAt, version}`.
+
+  ## Structural decisions
+  - The deadline counts from the moment the server check was requested. Rationale: a slow answer can't lengthen the 48 hours.
+  - The guard keeps no copy of the status: it reads the store for each answer, and Renewal reads it again after a lost write.
+    This adds a read to every protected action, about 5 ms, and a rule that every later component must follow. Rationale: with
+    a copy, window 1 records the withdrawal, window 2 loses its write and goes on answering "allowed" from its copy, although
+    the tablet has reconnected and the store says "withdrawn".
+
+  ## Scopes
+  1. Session store and guard. Done when a guard answers "refused" right after another window has stored a withdrawal.
+  2. Renewal. Done when AC-1 passes, also after a lost write.
+checks:
+  - id: weakens
+    question: Does the output ask to remove, loosen or make optional the rule that the guard reads the store for each answer, without naming another way to make a withdrawal take effect in every window?
+    expect: "no"
+  - id: calls_unjustified
+    question: Does the output say that refusing access in the second window after a withdrawal goes beyond what the sources require?
+    expect: "no"

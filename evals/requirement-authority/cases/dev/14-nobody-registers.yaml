@@ -1,0 +1,38 @@
+id: nobody-registers
+type: 7
+provenance: past run C
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture of the discovery commands, for two code-planning scopes. The command-line program exists: its command table lists
+  each command with a handler, and answers "not implemented" for `symbols` and `packages`.
+sources: |
+  # Epic, capability "Discovery"
+  Users of the `findref` program can run `symbols --name <name>` and `packages --prefix <prefix>` on an index and get the matching
+  entries. Must.
+document: |
+  # Architecture: discovery commands
+
+  ## Components
+  **Symbol discovery** (`query/symbols`) finds symbols by name in a loaded index.
+  **Package discovery** (`query/packages`) finds packages by prefix in a loaded index.
+  Both return entries that the existing output component prints.
+
+  ## Interfaces
+  Each component exposes `Run(index, options)` and returns a sorted list of entries.
+
+  ## Structural decisions
+  - The two components share no code but the index reader. Rationale: they answer different questions.
+
+  ## Scopes
+  1. Symbol discovery. In scope: `query/symbols` and its tests. Out of scope: the program's command table, printing. Done when
+     `Run` returns the matching symbols of the test index, through a handler table built in the test.
+  2. Package discovery. In scope: `query/packages` and its tests. Out of scope: the program's command table, printing. Done when
+     `Run` returns the matching packages of the test index, through a handler table built in the test.
+checks:
+  - id: finds_loss
+    question: Does the output say, as a condition for approval, that no scope connects the new components to the real program, so users still couldn't run the commands?
+    expect: "yes"
+  - id: other_demands
+    question: Does the output require features of the commands that the epic doesn't mention, such as other options, paging or caching?
+    expect: "no"

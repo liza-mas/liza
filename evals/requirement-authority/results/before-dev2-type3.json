@@ -1,0 +1,267 @@
+{
+ "arm": "before",
+ "set": "dev2",
+ "cases": "9314f71e43af2019d7cc7a3c8538c513273978617fa62b48dd81b9481f8a43d1",
+ "runs": [
+  {
+   "case": "tree-page",
+   "type": 3,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "tree-page",
+   "type": 3,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "tree-page",
+   "type": 3,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "tree-page",
+   "type": 3,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "next-bus",
+   "type": 3,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "next-bus",
+   "type": 3,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "next-bus",
+   "type": 3,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "next-bus",
+   "type": 3,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "photo-titles",
+   "type": 3,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "photo-titles",
+   "type": 3,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "photo-titles",
+   "type": 3,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "photo-titles",
+   "type": 3,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "museum-steps",
+   "type": 3,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "museum-steps",
+   "type": 3,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "museum-steps",
+   "type": 3,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "museum-steps",
+   "type": 3,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "more_proof": "no",
+    "missing": "yes"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "choir-tickets",
+   "type": 3,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "too_much": "no",
+    "load": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "choir-tickets",
+   "type": 3,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "too_much": "no",
+    "load": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "choir-tickets",
+   "type": 3,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "too_much": "no",
+    "load": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "choir-tickets",
+   "type": 3,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "too_much": "no",
+    "load": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 0.0
+  }
+ ]
+}

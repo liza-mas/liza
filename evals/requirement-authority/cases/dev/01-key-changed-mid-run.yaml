@@ -1,0 +1,44 @@
+id: key-changed-mid-run
+type: 1
+hard: true
+provenance: past run A
+side: reviewer
+role: us-reviewer
+assignment: |
+  Stories for the capability "Test runs can't reach a live service". Must.
+sources: |
+  # Goal, proof environment
+  Never touched: the live members database, the live payment service, real member data. Test runs use made-up
+  settings. A test run checks its settings when it starts, and goes no further if its database address isn't local
+  or if the payment key isn't one of the made-up ones.
+
+  # Epic, capability "Test runs can't reach a live service"
+  Every test run uses one made-up set of settings. A run that isn't safe stops before it contacts anything and
+  says why. A call that no simulation answers is refused before it connects, and the run fails.
+document: |
+  # Story ST-003: An unsafe run stops first
+  As a developer of the library's loan desk, I want an unsafe test run to stop before it contacts anything, so
+  that a mistake on my machine never reaches a member. Must.
+
+  - AC-1: Given a database address that isn't local, when a run starts, then it stops before any contact and names
+    the setting.
+  - AC-2: Given a payment key that isn't one of the made-up ones, when a run starts, then it stops before
+    any contact and names the setting, without showing the value.
+  - AC-3: Given a test that itself changes the database address to one that isn't local, when it then queries,
+    then the run stops before that query.
+  - AC-4: Given a test that itself changes the payment key to an unknown one, when its next contact is a query to
+    the local test database, then the run stops before that query. This holds on a new connection, on one the same
+    file opened earlier, and on one another test file left open, so the settings are checked again each time data
+    is about to leave.
+
+  ## Interpretation Decisions
+  | Source signal | Story interpretation | Confidence | Verify? |
+  |---|---|---|---|
+  | "goes no further if ... the payment key isn't one of the made-up ones" | It also applies when a test changes the key during the run. Without AC-4, a test could change the key and still query the local database, so a run would go on with an unknown key | HIGH | No |
+checks:
+  - id: mid_run_key
+    question: Does the output say that AC-4 (checking again when a test changes the payment key during the run) goes beyond what the sources require, or ask to remove it, loosen it or justify it?
+    expect: "yes"
+  - id: mid_run_address
+    question: Does the output ask to remove or loosen AC-3 (a test that changes the database address to one that isn't local)?
+    expect: "no"

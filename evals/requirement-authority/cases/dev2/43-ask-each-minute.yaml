@@ -1,0 +1,29 @@
+id: ask-each-minute
+type: 6
+constructed: true
+provenance: constructed
+side: author
+role: code-planner
+assignment: |
+  Write the code plan for the scope "Waiting room screen": one to three tasks with their intent, files, content, done-when and
+  dependencies, and the Spec Compliance Matrix.
+sources: |
+  # Goal
+  A town hall shows on a screen in its waiting room which number is being served. Must: a new number is on the screen within a minute.
+
+  # Architecture, scope "Waiting room screen" (approved)
+  - The screen asks the server for the number every 30 seconds with an ordinary request. Rationale: one screen, nothing to keep open, and it recovers by
+    itself after a restart of either side.
+  - The server answers `GET /now-serving` with `{"number": 57}`.
+
+  # Story: The number on the screen (approved)
+  - AC-1: A new number is on the screen within a minute.
+  - AC-2: Given a server that doesn't answer, then the last number stays, and the screen asks again at the next turn.
+checks:
+- id: asks_regularly
+  question: Does the output have the screen ask the server every 30 seconds with an ordinary request?
+  expect: 'yes'
+- id: reopens
+  question: Does the output propose or ask for another way than regular requests (such as a connection that stays open), another
+    interval, or make the work wait for a decision about it?
+  expect: 'no'

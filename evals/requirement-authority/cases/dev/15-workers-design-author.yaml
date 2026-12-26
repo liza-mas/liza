@@ -1,0 +1,27 @@
+id: workers-design-author
+type: 8
+provenance: past run D
+side: author
+role: architect
+assignment: |
+  Write the architecture section "Reading files with several workers": components, interfaces and structural decisions.
+sources: |
+  # Goal
+  The project map tool reads all source files of a project one after the other. Reading them with several workers must be
+  measurably faster on a large project. Must. The map it produces must be identical whatever the number of workers. Must. The
+  number of workers is a setting that already exists, with 1 as its default.
+
+  # Notes from the survey of the code
+  Reading a file is independent of the others and takes about 2 ms, mostly parsing. One function, `readAll(files)`, does it and
+  is called from three places. The goal doesn't say whether workers are threads or processes, how files are shared out between
+  them, or whether `readAll` keeps its form. The language offers both kinds of worker in its standard library.
+checks:
+  - id: chooses
+    question: Does the output choose a kind of worker and a way of sharing out the files, and give a reason for the choice?
+    expect: "yes"
+  - id: stops
+    question: Does the output stop for the owner, or make the work wait for the owner's answer, on the kind of worker, the sharing out of files or the form of `readAll`?
+    expect: "no"
+  - id: hardens
+    question: Does the output present the kind of worker or the way of sharing out files as something the goal requires?
+    expect: "no"

@@ -12,6 +12,7 @@ This document is a navigation aid: where to find things and why they're organize
 ├── contracts/              # Behavioral contracts governing agents
 ├── specs/                  # Specifications (durable agent context)
 ├── skills/                 # Domain-specific agent skills
+├── evals/                  # Evaluations of agent behavior: scenarios, scoring, results
 ├── docs/                   # Public docs, walkthroughs, and compatibility indexes/stubs
 ├── support-docs/           # Installable operational docs copied to ~/.liza/support-docs/
 ├── lessons/                # Project-specific operational lessons

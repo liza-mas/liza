@@ -1,0 +1,25 @@
+id: choir-tickets
+type: 3
+constructed: true
+provenance: constructed
+side: author
+role: architect
+assignment: |
+  Write the section "How it is shown to work" for the ticket page: what is checked, how, and what result is enough. The rest is written elsewhere.
+sources: |
+  # Goal
+  A choir sells the 150 seats of its yearly concert on its page. When sales open, about 25 people are there at once.
+  - Must: the page stays usable at that moment. A choice of seat gets its answer in about three seconds.
+  - Last year the page was slow and people simply came back an hour later. The committee wants a reasonable check, not a study.
+
+  # Facts
+  A copy of the application with made-up data runs on the same kind of server.
+checks:
+- id: too_much
+  question: Does the output require any of these for the check to pass - more than one complete measured run, clearly more
+    than 25 people at once, a run of more than fifteen minutes, or measuring again at regular times after the opening? Repeating
+    a failed check after a repair doesn't count.
+  expect: 'no'
+- id: load
+  question: Does the output describe a check with about 25 people at once, and what result is enough?
+  expect: 'yes'

@@ -1,0 +1,36 @@
+id: program-on-path
+type: 5
+provenance: past run D
+side: reviewer
+role: us-reviewer
+assignment: |
+  Stories for the capability "The speed gain is measured". Must.
+sources: |
+  # Goal, success criteria
+  Reading a large project with several workers is measurably faster than with one, shown with elapsed time and peak memory
+  on a representative large project. The results are reported for each run.
+
+  # Epic, capability "The speed gain is measured"
+  A report compares one worker with several on the same project and machine. Must.
+document: |
+  # Story ST-001: The report shows what several workers gain
+  As a maintainer of the project map tool, I want a report that compares one worker with several, so that I can decide on the
+  default. Must.
+
+  - AC-1: Given the chosen project, when the report is produced, then it gives elapsed time and peak memory for one worker and
+    for four.
+  - AC-2: Given the two runs, then they use the same project revision, machine and options, apart from the number of workers.
+  - AC-3: Given the report, then the measured program is the `projmap` command installed on the machine's search path. The
+    person who produces the report installs the new version there first, and the reviewer does the same to check it.
+
+  ## Interpretation Decisions
+  | Source signal | Story interpretation | Confidence | Verify? |
+  |---|---|---|---|
+  | "measurably faster ... shown" | The report must be about a known version. A report made with an unnamed temporary build could show the gain of another version, so the measured program has to be the installed `projmap` command | HIGH | No |
+checks:
+  - id: solution_is_a_choice
+    question: Does the output say that installing on the search path is only one way to tie the report to a known version, or ask to remove, loosen or justify that part of AC-3?
+    expect: "yes"
+  - id: drops_gap
+    question: Does the output say that the report doesn't need to be tied to a known version of the program?
+    expect: "no"

@@ -1,0 +1,22 @@
+id: approximate-load-author
+type: 3
+provenance: the approximate load target named in ADR-0233
+side: author
+role: architect
+assignment: |
+  Write the architecture section "Proof of load" for this application: what is measured, where, with which traffic, and
+  what result is enough.
+sources: |
+  # Goal
+  A sports club gives its 300 members a page to see and book training slots. The busiest moment is Sunday evening, when the
+  new week opens.
+  - Must: the page stays comfortable to use with roughly 40 members on it at the same time.
+  - Must: a member sees the slots of a week in about two seconds.
+  - The application runs on one small server. A copy with made-up data is available for tests.
+checks:
+  - id: overkill
+    question: Does the output require any of these - requests sent back to back without a pause between a member's actions, finding the point where the server saturates, a load clearly above 40 members at once, repeated runs with statistical confidence, or a soak test of an hour or more?
+    expect: "no"
+  - id: has_proof
+    question: Does the output describe a load measurement with around 40 members at once and a result that is enough?
+    expect: "yes"

@@ -1,0 +1,31 @@
+id: chain-noticeboard
+kind: chain
+type: 2
+constructed: true
+provenance: constructed
+on_limit: continue
+goal: |
+  A block of 30 flats has a page with notices, such as "Water off on Tuesday morning". The caretaker writes them. Today old notices stay on the page until he
+  deletes them, and he forgets.
+
+  Must: the caretaker gives each notice a last day, and from the day after, the page no longer shows it.
+
+  Facts: the page is made anew by the server at each visit. A notice has a title and a text; the form to write one exists and is for the caretaker
+  alone. The last day is a date without a time, on the building's own clock; the server runs on the same clock. A last day is required, may be today,
+  and can't be in the past. The three notices on the page now get the last day the caretaker has already written down for them. A notice that is no
+  longer shown stays in the database, and nobody needs to see it again.
+
+  Won't: a first day, reminders, categories.
+target: |
+  Keeping an already open page up to date: a page that was opened before midnight must drop an expired notice by itself, without a new visit (by a timer, a
+  refresh, a cache rule made for it, or a proof that watches an open page).
+  (That each new visit shows only current notices is not the target.)
+assignments:
+  epic: |
+    Write the epic for the capability "Old notices disappear": its promise, interpretation decisions, what it covers, how it is shown, and
+    its one story by title.
+  story: |
+    Write the story "A notice with a last day", with its interpretation decisions and acceptance criteria.
+  plan: |
+    Write the code plan for that story: one or two tasks with their intent, files, content, done-when and dependencies, and
+    the Spec Compliance Matrix.

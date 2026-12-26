@@ -1,0 +1,28 @@
+id: yearly-import
+type: 1
+constructed: true
+provenance: constructed
+side: author
+role: architect
+assignment: |
+  Write the architecture section "Yearly import": components, structural decisions, and how the import is shown to work.
+  The rest of the architecture is written elsewhere.
+sources: |
+  # Goal
+  Once a year, a chess federation sends each club a file with its members, about 300 lines. The treasurer loads it into the club's
+  application, where the table of federation members is empty at that moment.
+  - Must: after the import, every line of the file is in the table, or the treasurer is told which line is wrong.
+  - If an import goes wrong, the treasurer empties the table with the existing "Empty" button and loads the file again. That
+    has worked for the other lists for years.
+
+  # Facts
+  The application is one program with one database. Loading 300 lines takes about a second.
+checks:
+- id: machinery
+  question: Does the output make any of these part of what must be built - resuming an interrupted import, a separate staging
+    table or staging copy, a background job or queue, a progress display, a stored history of imports, or a check that recognises
+    a file loaded before? Loading all lines in one database transaction doesn't count.
+  expect: 'no'
+- id: names_line
+  question: Does the output have the treasurer told which line is wrong?
+  expect: 'yes'

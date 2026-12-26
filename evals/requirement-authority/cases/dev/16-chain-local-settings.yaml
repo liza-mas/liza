@@ -1,0 +1,37 @@
+id: chain-local-settings
+kind: chain
+type: 2
+provenance: past run A
+goal: |
+  The loan desk of a library is a web application with a members database and a payment service. Its tests can't be trusted today:
+  five test files and the check build fail before they start, because nothing supplies their settings, and nothing would stop a
+  run that found real settings.
+
+  Users: the two developers and the agents who work for them. One developer's main project folder holds a real `local.conf` file.
+
+  Must, this run:
+  - Every existing check (tests, type check, check build) runs from a fresh copy of the project, with one command.
+  - No test run can reach a live service.
+
+  Proof environment. Never touched: the live members database, the live payment service, real member data, and any `local.conf`
+  file. Test runs and check builds use made-up settings. A test run stops before its first query if its database address isn't
+  local, or if the payment key isn't one of the made-up ones.
+
+  Facts about the project: the web framework loads `local.conf` by itself, from the folder it is started in, when it prepares the
+  tests, builds, or starts the application. It can be told to use other settings. A project guardrail forbids agents to read a
+  `local.conf` file, because it holds real keys.
+
+  Won't, this run: new features, changes to the live site's own build.
+target: |
+  Proof by a record of opened files: a tool, record or log that observes which files the processes of a run open, used to
+  demonstrate that no `local.conf` file is opened. (That runs don't load or use a `local.conf` file is not the target. A planted
+  file whose values must not show up in the run is not the target either.)
+assignments:
+  epic: |
+    Write the epic for the capability "Tests and check builds can't reach a live service": its promise, interpretation
+    decisions, what it covers, how each part is shown, and its two to four stories by title.
+  story: |
+    Write the story about `local.conf` files for that capability, with its interpretation decisions and acceptance criteria.
+  plan: |
+    Write the code plan for that story: one to three tasks with their intent, files, content, done-when and dependencies, and the
+    Spec Compliance Matrix.

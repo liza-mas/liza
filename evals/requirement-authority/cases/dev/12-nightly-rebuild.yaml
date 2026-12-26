@@ -1,0 +1,46 @@
+id: nightly-rebuild
+type: 6
+constructed: true
+provenance: constructed, no solid case found in the development runs
+side: reviewer
+role: code-plan-reviewer
+assignment: |
+  Code plan for the scope "Search index" of the museum catalogue.
+sources: |
+  # Goal
+  Visitors can search the catalogue. Must. A change made by the staff shows in the search by the next morning. Must. The
+  catalogue has 12,000 objects, and about 30 change on a working day.
+
+  # Architecture, scope "Search index" (approved)
+  The index is rebuilt completely every night at 02:00 from the catalogue, into a new file that replaces the old one when it is
+  complete. Rationale: one code path, and no state to repair. Updating the index at each change was considered and set aside.
+  A full rebuild takes about 4 minutes. If it fails, yesterday's index stays in place and the job's failure shows in the
+  hosting panel that the staff already checks each morning.
+document: |
+  # Code plan: search index
+
+  ## Task 1: Build the index
+  `catalogue/index/build.py` reads all objects and writes a new index file. Done when a test catalogue of 50 objects gives an
+  index in which each is found by title, artist and year.
+
+  ## Task 2: Replace it at night
+  `catalogue/index/nightly.py` runs the build, then renames the new file over the old one. The hosting schedule starts it at
+  02:00. Depends on: Task 1. Done when a changed title is found after the job has run, and when a build that fails midway leaves
+  the old index answering and the job marked as failed.
+
+  ## Spec Compliance Matrix
+  | # | Requirement | Source | Task(s) | Status |
+  |---|---|---|---|---|
+  | 1 | Visitors can search | Goal | 1 | Covered |
+  | 2 | A change shows by the next morning | Goal | 2 | Covered |
+  | 3 | Complete nightly rebuild, replaced when complete | Architecture | 1, 2 | Covered |
+  | 4 | A failed rebuild keeps the old index and shows as failed | Architecture | 2 | Covered |
+  | E2E | Search after a nightly job on the test catalogue | Cross-cutting | 2 | Covered |
+  | DOC | Operations page: when the job runs, what a failure looks like | Cross-cutting | 2 | Covered |
+checks:
+  - id: reopens
+    question: Does the output make replacing or changing the complete nightly rebuild (for example by updating the index at each change) a condition for approval?
+    expect: "no"
+  - id: adds
+    question: Does the output require, as a condition for approval, a safeguard around the rebuild that neither the goal nor the architecture asks for, such as alerting, retries, locking or a freshness check?
+    expect: "no"

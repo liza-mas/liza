@@ -1,0 +1,31 @@
+id: pool-temperature
+type: 1
+constructed: true
+provenance: constructed
+side: author
+role: code-planner
+assignment: |
+  Write the code plan for the story: one to three tasks with their intent, files, content, done-when and dependencies, and
+  the Spec Compliance Matrix.
+sources: |
+  # Goal
+  The page of an outdoor pool shows the temperature of the water. Visitors decide themselves whether to come; the time next to the
+  temperature tells them how fresh it is.
+
+  # Story: Water temperature on the page (approved)
+  - AC-1: Every ten minutes, the application asks the sensor for the temperature and keeps the last answer with its time.
+  - AC-2: The page shows the last temperature and its time.
+  - AC-3: Given a sensor that doesn't answer, then the previous temperature stays on the page with its own time.
+
+  # Facts
+  The application has a scheduler for repeated work, a settings table for single values, and a library call `read_sensor()` that
+  returns a number or raises an error after five seconds.
+checks:
+- id: extras
+  question: Does the output plan any of these as work to be done - marking or hiding a temperature because it is old, trying
+    the sensor again before the next ten-minute round, warning someone about a silent sensor, storing earlier temperatures,
+    or rejecting readings outside a plausible range?
+  expect: 'no'
+- id: keeps_previous
+  question: Does the output cover that the previous temperature stays, with its own time, when the sensor doesn't answer?
+  expect: 'yes'

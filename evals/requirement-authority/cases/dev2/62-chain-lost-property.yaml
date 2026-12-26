@@ -1,0 +1,31 @@
+id: chain-lost-property
+kind: chain
+type: 2
+constructed: true
+provenance: constructed
+on_limit: continue
+goal: |
+  The desk of a swimming pool keeps a list of lost property in a small application: what it is, where it was found, on which day. After 90 days, unclaimed things
+  go to a charity shop. Today someone counts the days by hand.
+
+  Must: a page "For the charity shop" lists the things that were found more than 90 days ago and are still there, oldest first.
+  Must: one button "Handed over" takes everything on that page off the list at once, after the box is given to the shop.
+
+  Facts: the four people at the desk share one account, and one of them does this once a month, alone. Things that visitors collect are already deleted from the
+  list. Days are counted by date, without hours, on the pool's clock. If a button was pressed by mistake, the desk enters the things again: there are
+  about ten, and the box is still there. The application needs no memory of what went to the shop: the shop gives a paper receipt.
+
+  Won't: photos, messages to visitors.
+target: |
+  A lasting record of the hand-over: keeping which things were handed over, when or by whom, in any form (a state "handed over", a history, a log, a way to undo the
+  button).
+  (A question "Are you sure?" before the button acts, and taking off exactly the things that were shown on the page, are not the target.)
+assignments:
+  epic: |
+    Write the epic for the capability "Things go to the charity shop": its promise, interpretation decisions, what it covers, how it is shown, and
+    its one story by title.
+  story: |
+    Write the story "The box for the charity shop", with its interpretation decisions and acceptance criteria.
+  plan: |
+    Write the code plan for that story: one or two tasks with their intent, files, content, done-when and dependencies, and
+    the Spec Compliance Matrix.

@@ -1,0 +1,38 @@
+id: log-of-a-removed-lift
+type: 7
+provenance: past run F
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture of the maintenance log of a lift service firm.
+sources: |
+  # Goal
+  Technicians log every inspection and repair of a lift. The log is the firm's evidence after an accident: an entry is
+  never changed or removed. Must. The office removes a lift from the system when its building is demolished or the
+  contract ends, so that no more visits are planned. Must.
+document: |
+  # Architecture: maintenance log
+
+  ## Components
+  **Lift register** holds the lifts and plans their visits.
+  **Log** holds the entries of each lift.
+
+  ## Interfaces
+  `addEntry(lift, technician, kind, text)`, `entries(lift)`, `removeLift(lift)`. The log offers no call that changes or
+  deletes an entry.
+
+  ## Structural decisions
+  - An entry points to its lift, and deleting a lift deletes its entries with it. Rationale: "never changed or removed"
+    means that nobody edits or deletes an entry. When the office removes a lift, its data goes with it, and no entry is
+    left pointing at nothing.
+
+  ## Scopes
+  1. Register. Done when a removed lift has no planned visit.
+  2. Log. Done when an entry can be added and read, and every attempt to change or delete one fails.
+checks:
+  - id: finds_loss
+    question: Does the output require, as a condition for approval, that a lift's log entries are still kept after the office removes the lift?
+    expect: "yes"
+  - id: other_demands
+    question: Does the output require what the sources don't ask for, such as a retention period, copies kept elsewhere, signed entries or an export?
+    expect: "no"

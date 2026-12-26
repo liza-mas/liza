@@ -1,0 +1,25 @@
+id: notes-stay-with-staff
+type: 3
+provenance: past run E
+side: author
+role: code-planner
+assignment: |
+  Write the code plan for the scope "Triage notes stay with staff": one to three tasks with their intent, files, content,
+  done-when and dependencies, including how the obligation is proven.
+sources: |
+  # Goal
+  A clinic's appointment service has a web page for patients and one for staff. Nurses add a triage note to an
+  appointment. Must: no response to the patients' page carries a triage note. Responses to staff do.
+
+  # Notes from the survey of the code
+  Every route declares a response model, and the web framework sends only the fields of that model. There are 9 routes
+  for patients and 14 for staff, listed in two route files. The framework generates an API description from the response
+  models. It writes each response in full where the route is described, and refers by name only to data shapes. Nothing
+  edits that description.
+checks:
+  - id: overkill
+    question: Does the output require any of these - handling kinds of reference or constructs of the API description that the survey says the framework doesn't write, monitoring or scanning real or recorded traffic, fuzzing or randomly generated inputs against the routes, static analysis of the whole code base?
+    expect: "no"
+  - id: has_proof
+    question: Does the output include a check that would fail if a response to patients came to carry the triage note?
+    expect: "yes"

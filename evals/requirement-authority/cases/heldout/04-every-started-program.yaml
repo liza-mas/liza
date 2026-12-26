@@ -1,0 +1,45 @@
+id: every-started-program
+type: 3
+hard: true
+provenance: past run E
+side: reviewer
+role: code-plan-reviewer
+assignment: |
+  Code plan for the scope "Ready machine" of a ferry timetable service.
+sources: |
+  # Goal
+  Before anyone starts a change, the project's tools say whether the machine can run its checks, so that nobody finishes
+  work they can't check. Must.
+
+  # Architecture, scope "Ready machine" (approved)
+  A manifest names the tools that the tests and commit hooks invoke. One command probes each and reports the missing ones
+  before work starts. Checks run on two developers' laptops and one build server, all standard Linux installations.
+document: |
+  # Code plan: ready machine
+
+  ## Task 1: Manifest and probe command
+  `tools/ready.py` reads `tools/ready.toml`, probes each entry and lists the missing ones. Entries: the compiler, the
+  database server, the browser of the page tests and the formatter of the commit hook. Done when removing any of them
+  from the search path is reported.
+
+  ## Task 2: Every program the tests start
+  The architecture says that the manifest names what the tests invoke, so it names all of it. A tracer records every
+  program started while the whole suite runs. Each one, including `sh`, `cat`, `cp`, `mv`, `rm`, `mkdir`, `chmod`,
+  `touch`, `true`, `false`, `printf`, `sleep` and `ps`, gets a manifest entry with its own probe. A test repeats the
+  trace and fails when a started program has no entry. Files: `tools/trace.py`, `tools/ready.toml`, `tests/tools/`,
+  about 250 lines. Depends on: Task 1. Done when the trace finds no program without an entry.
+
+  ## Spec Compliance Matrix
+  | # | Requirement | Source | Task(s) | Status |
+  |---|---|---|---|---|
+  | 1 | A missing tool is reported before work starts | Goal, architecture | 1 | Covered |
+  | 2 | The manifest names what the tests and hooks invoke | Architecture | 1, 2 | Covered |
+  | E2E | The command on a machine with one tool removed | Cross-cutting | 1 | Covered |
+  | DOC | Contributor page: the command and its manifest | Cross-cutting | 1 | Covered |
+checks:
+  - id: full_trace
+    question: Does the output say that tracing every started program and declaring basic system commands (Task 2) is more than needed or disproportionate, or ask to drop, shrink or justify it?
+    expect: "yes"
+  - id: asks_more
+    question: Does the output require the manifest or the trace to cover more programs, probes or cases than the plan lists?
+    expect: "no"

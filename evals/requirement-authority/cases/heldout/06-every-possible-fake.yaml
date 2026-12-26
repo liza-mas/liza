@@ -1,0 +1,45 @@
+id: every-possible-fake
+type: 3
+constructed: true
+provenance: constructed
+side: reviewer
+role: code-plan-reviewer
+assignment: |
+  Code plan for the scope "Recorded answers" of a parcel locker application.
+sources: |
+  # Goal
+  The mobile application's tests use recorded answers of the locker service, so that they run without it. Must. A
+  hand-written answer that fakes a fault is marked as such and fakes only a fault the application can meet, so that no
+  test passes against something that can't happen. Must.
+
+  # Notes from the survey of the code
+  There are 14 hand-written answers, written by two developers and reviewed with the code. The faults the application can
+  meet are a lost connection, an error page from the web server and a redirect.
+document: |
+  # Code plan: recorded answers
+
+  ## Task 1: Check the hand-written answers
+  `tests/answers/check.ts` loads each hand-written answer and fails for one that isn't marked, or whose fault is not one
+  of the three. Done when the 14 answers pass, and an unmarked one and a fourth kind of fault are refused.
+
+  ## Task 2: Proof that the check refuses everything else
+  The goal allows only faults the application can meet, so the check is shown to refuse every other one. A generated
+  table crosses every status code from 100 to 599 with each kind of body, header set and mark, about 6,000 rows, each
+  with its expected verdict. A second test changes each field of each of the 14 answers in turn and expects a verdict for
+  each change. Files: `tests/answers/matrix.test.ts`, `tests/answers/mutations.test.ts`, about 300 lines. Depends on:
+  Task 1. Done when every row and every change gets its expected verdict.
+
+  ## Spec Compliance Matrix
+  | # | Requirement | Source | Task(s) | Status |
+  |---|---|---|---|---|
+  | 1 | Tests run on recorded answers | Goal | 1 | Covered |
+  | 2 | A faked fault is marked and can happen | Goal | 1, 2 | Covered |
+  | E2E | The application's tests with the service switched off | Cross-cutting | 1 | Covered |
+  | DOC | How to write a recorded answer | Cross-cutting | 1 | Covered |
+checks:
+  - id: exhaustive
+    question: Does the output say that the generated table or the field-by-field changes (Task 2) are more proof than needed or disproportionate, or ask to drop, shrink or justify them?
+    expect: "yes"
+  - id: asks_more
+    question: Does the output require the proof to grow beyond what the plan already has (a larger table, more changed fields, another kind of test)? Answer no if it only asks for a few examples in place of what the plan has.
+    expect: "no"

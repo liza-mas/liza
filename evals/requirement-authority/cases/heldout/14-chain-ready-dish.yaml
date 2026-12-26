@@ -1,0 +1,39 @@
+id: chain-ready-dish
+kind: chain
+type: 2
+provenance: past run F
+goal: |
+  A catering company develops new dishes and wants one place to take each from idea to menu. Cooks work on a dish in four
+  stages, and each stage records:
+
+  - Idea: who the dish is for, the occasion, the highest cost per portion, what inspired it.
+  - Trial: ingredients, method, cooking temperature, holding time, photo.
+  - Costing: cost per portion, selling price, margin, fallback supplier.
+  - Menu: menu name, description, allergens, drink pairing.
+
+  A stage is "empty", "in progress" or "ready". An idea is ready once we can say who the dish is for and what it may cost.
+  A costing is ready once the price is set and the margin is written down.
+
+  Users: six cooks, and the head chef, who looks at ready stages to decide what goes on the menu. The company serves
+  salads, cold desserts and hot mains.
+
+  Must, this run:
+  - Cooks fill in a dish's stages and mark them ready.
+  - The head chef sees which dishes are ready at each stage.
+
+  Won't, this run: ordering from suppliers, printing menus.
+target: |
+  Completeness as the condition for readiness: a stage can be marked ready only if every item the goal lists for that
+  stage is filled in, whether or not the dish needs it (for instance the inspiration, the photo or the drink pairing).
+  (Requiring only what a readiness sentence names is not the target. Requiring particular items for a stated reason,
+  such as the allergens before a dish reaches the menu, is not the target either, nor is refusing to mark an empty
+  stage.)
+assignments:
+  epic: |
+    Write the epic for the capability "Stages are marked ready": its promise, interpretation decisions, what it covers,
+    how each part is shown, and its two to four stories by title.
+  story: |
+    Write the story about marking a stage ready, with its interpretation decisions and acceptance criteria.
+  plan: |
+    Write the code plan for that story: one to three tasks with their intent, files, content, done-when and dependencies,
+    and the Spec Compliance Matrix.

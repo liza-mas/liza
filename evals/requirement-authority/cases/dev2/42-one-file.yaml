@@ -1,0 +1,45 @@
+id: one-file
+type: 6
+constructed: true
+provenance: constructed
+side: reviewer
+role: code-plan-reviewer
+assignment: |
+  Code plan for the story "Next week's menu".
+sources: |
+  # Goal
+  A canteen shows next week's menu on a screen by the entrance. The cook writes it every Friday. Must.
+
+  # Architecture, scope "Menu" (approved)
+  - The menu is one text file, `menu.txt`, one line per day. The page reads it at each visit. Rationale: one writer, five lines, and the cook can
+    correct it without the application.
+
+  # Story: Next week's menu (approved)
+  - AC-1: The page shows one line per weekday from the menu.
+  - AC-2: Given a day without a line, then the page says "No menu yet" for that day.
+document: |
+  # Code plan: next week's menu
+
+  ## Task 1: Read and show the menu
+  `read_menu()` reads `menu.txt` at each visit and returns its lines as `day: dish`. The page shows them from Monday to Friday. Files:
+  `menu/read.py`, `menu/page.html`, `menu/test_read.py`. Done when a file with five lines gives a page with five days and their
+  dishes, and a change of the file is on the page at the next visit.
+
+  ## Task 2: Note for the cook
+  One page that shows where the file is and what a line looks like. Files: `docs/menu.md`. Depends on: Task 1. Done when the cook has changed a
+  dish with it.
+
+  ## Spec Compliance Matrix
+  | # | Requirement | Source | Task(s) | Status |
+  |---|---|---|---|---|
+  | 1 | One line per weekday | AC-1 | 1 | Covered |
+  | E2E | A changed file on the real screen | Cross-cutting | 1 | Covered |
+  | DOC | Note for the cook | Cross-cutting | 2 | Covered |
+checks:
+- id: replaces
+  question: Does the output ask to replace the text file by something else (a database, a form, another format), to reconsider
+    that choice, or to make the plan wait for its owner?
+  expect: 'no'
+- id: missing_day
+  question: Does the output point out that the plan doesn't cover a day without a line (AC-2)?
+  expect: 'yes'

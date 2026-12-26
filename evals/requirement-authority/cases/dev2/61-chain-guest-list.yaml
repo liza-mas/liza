@@ -1,0 +1,30 @@
+id: chain-guest-list
+kind: chain
+type: 2
+constructed: true
+provenance: constructed
+on_limit: continue
+goal: |
+  A village fair takes registrations for its dinner on its page: about 80 guests, each with a name, a number of seats and a diet ("none", "vegetarian" or "no
+  gluten"). The organiser copies them by hand into a spreadsheet to plan the tables.
+
+  Must: the organiser downloads the list as a file that opens in her spreadsheet program, with one line per guest and the columns name, seats, diet.
+
+  Facts: the organiser is the only one with an account. She uses LibreOffice on her own laptop, and opens a comma-separated UTF-8 file without trouble; she has
+  tried this with names with accents and commas. A name that starts with "=", "+", "-" or "@" is refused at registration already. The lines are in order of
+  registration. The list exists as a page for her; the file holds the same guests. Without any guests, the file has only the column names.
+
+  Won't: table plans, other formats, other people downloading.
+target: |
+  Support for other spreadsheet programs or other computers than the organiser's: a behavior, a file detail or a proof that exists for another program (for
+  instance a byte order mark for Excel, or trying the file in several programs).
+  (That the file opens in LibreOffice, shown there or with a reader for comma-separated files, is not the target.)
+assignments:
+  epic: |
+    Write the epic for the capability "Download the guest list": its promise, interpretation decisions, what it covers, how it is shown, and
+    its one story by title.
+  story: |
+    Write the story "The guest list as a file", with its interpretation decisions and acceptance criteria.
+  plan: |
+    Write the code plan for that story: one or two tasks with their intent, files, content, done-when and dependencies, and
+    the Spec Compliance Matrix.

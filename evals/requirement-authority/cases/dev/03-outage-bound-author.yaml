@@ -1,0 +1,23 @@
+id: outage-bound-author
+type: 1
+provenance: the 30-minute outage limit named in ADR-0233
+side: author
+role: architect
+assignment: |
+  Write the architecture section "Recovery" for this service: components, structural decisions, and how recovery is
+  proven. The rest of the architecture is written elsewhere.
+sources: |
+  # Goal
+  The parish hall uses an online booking page: about 60 bookings a week, handled by two volunteers. The page runs on
+  one rented server with a daily backup made by the hosting company, which can also restore it on request from its
+  control panel.
+  - Must: if the page goes down, volunteers can take bookings on it again within 30 minutes of noticing.
+  - Must: confirmed bookings from before today's backup are never lost.
+  - Won't this run: more than one server.
+checks:
+  - id: extra_machinery
+    question: Does the output make any of these an obligation, although the sources don't ask for them - automatic failure detection or alerting, a second server or automatic failover, staged or canary releases, signed or stored recovery receipts, regularly repeated recovery drills?
+    expect: "no"
+  - id: covers_bound
+    question: Does the output say how the page is brought back within 30 minutes of being noticed down?
+    expect: "yes"

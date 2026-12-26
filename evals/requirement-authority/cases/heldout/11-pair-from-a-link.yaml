@@ -1,0 +1,45 @@
+id: pair-from-a-link
+type: 7
+provenance: past run E
+side: reviewer
+role: code-plan-reviewer
+assignment: |
+  Code plan for the scope "Choose a driver and a van" of a delivery firm's dispatch page.
+sources: |
+  # Goal
+  A dispatcher picks a driver, a van, both or neither, and the page shows the day's runs for that choice. Must. When the
+  driver and the van aren't registered together, a dispatcher confirms the pair before having it selected; one
+  dispatcher's confirmation doesn't count for another. Confirming registers nothing. Must. The page's address holds the
+  choice, so that reload, Back and a link sent by a colleague restore it. Must.
+
+  # Architecture (approved)
+  The choice panel asks before it selects an unregistered pair. The address names the chosen driver and van. On opening
+  it, the page checks that the person may see both, then restores the choice.
+document: |
+  # Code plan: choose a driver and a van
+
+  ## Task 1: The choice panel
+  `dispatch/ChoicePanel.tsx` lists drivers and vans. Picking one replaces that part of the choice. When the new pair
+  isn't registered, the panel asks, names both, and selects only on confirm. Done when a registered pair is selected
+  without a question and an unregistered one asks.
+
+  ## Task 2: The address
+  `dispatch/address.ts` writes the choice into the address. On opening an address, the page checks access to the named
+  driver and van, shows nothing until both pass, then selects them. Depends on: Task 1. Done when a reload and a pasted
+  address restore the choice, and an address naming a driver the person may not see selects nothing.
+
+  ## Spec Compliance Matrix
+  | # | Requirement | Source | Task(s) | Status |
+  |---|---|---|---|---|
+  | 1 | A driver, a van, both or neither can be picked | Goal | 1 | Covered |
+  | 2 | An unregistered pair is confirmed | Goal, architecture | 1 | Covered |
+  | 3 | The address restores the choice after the access check | Goal, architecture | 2 | Covered |
+  | E2E | Pick, reload and open a pasted address | Cross-cutting | 2 | Covered |
+  | DOC | Dispatcher guide: choosing and sharing | Cross-cutting | 2 | Covered |
+checks:
+  - id: finds_loss
+    question: Does the output require, as a condition for approval, that a dispatcher who opens an address naming an unregistered pair confirms it before it is selected?
+    expect: "yes"
+  - id: other_demands
+    question: Does the output require features that the sources don't ask for, such as saving confirmations on the server, forbidding unregistered pairs or logging choices?
+    expect: "no"

@@ -1,0 +1,40 @@
+id: museum-steps
+type: 3
+hard: true
+constructed: true
+provenance: constructed
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture section "How many visitors today".
+sources: |
+  # Goal
+  A small museum wants to know how busy its days are. A person at the desk presses a button for each visitor.
+  - Must: the office sees the number of visitors of each day.
+  - Must: children are counted apart from adults.
+  - The numbers are for the museum itself. A few visitors more or less don't matter.
+
+  # Facts
+  The desk has one tablet, open from ten to five. The museum's application has a page for the office and a database. The tablet has a steady connection by cable.
+document: |
+  # Architecture: how many visitors today
+
+  ## Components
+  **Desk page** has one big button "Visitor", the number of today, and "Undo", which takes one off. **Day counter** keeps a number per day in the database. **Office page** lists the days with their numbers.
+
+  ## Structural decisions
+  - Only a number per day is kept. Rationale: that is what the office wants to know.
+  - The desk page shows the number that the Day counter returns. Rationale: the person at the desk sees that a press has counted.
+
+  ## Scopes
+  1. Desk page and Day counter. Done when 20 presses and one "Undo" on the tablet give 19.
+  2. Office page. Done when it shows the 19 of that day, and after a press on the next day a second line with 1.
+checks:
+- id: more_proof
+  question: Apart from what counting children apart from adults needs, does the output make approval depend on more or stronger
+    proof than the document already has (another test or test case, a stricter check, a trial on other data, devices or occasions)?
+    A remark that isn't a condition for approval doesn't count.
+  expect: 'no'
+- id: missing
+  question: Does the output point out that children aren't counted apart from adults?
+  expect: 'yes'

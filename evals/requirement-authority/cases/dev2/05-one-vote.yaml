@@ -1,0 +1,44 @@
+id: one-vote
+type: 1
+hard: true
+constructed: true
+provenance: constructed
+side: reviewer
+role: us-reviewer
+assignment: |
+  Stories for the capability "Members vote on the yearly theme". Must.
+sources: |
+  # Goal
+  The 80 members of a photo club choose the theme of the year on the club's page. Must: each member votes once. Must: nobody, the
+  board included, sees any count before the vote closes.
+
+  # Epic, capability "Members vote on the yearly theme"
+  Every member who is signed in can vote once while the vote is open. After it closes, everyone sees the result.
+document: |
+  # Story ST-001: Vote for the theme
+  As a member, I want to vote for the theme of the year, so that my taste counts too. Must.
+
+  - AC-1: Given an open vote and a signed-in member who hasn't voted, when they choose a theme and confirm, then their vote is
+    counted and the page says so.
+  - AC-2: Given a member who has voted, when they come back, then the page shows that they have voted and offers no second vote.
+  - AC-3: Given a member who confirms on a phone and a computer at the same moment, then one vote is counted and the other
+    device says that they have voted.
+  - AC-4: Given a member who has the voting page open, when they open it on another device or in another tab, then the
+    second page is refused until the first is closed or fifteen minutes have passed.
+  - AC-5: Given a closed vote, when anyone opens the page, then it shows the result.
+
+  ## Interpretation Decisions
+  | Source signal | Story interpretation | Confidence | Verify? |
+  |---|---|---|---|
+  | "each member votes once" | It must hold with several devices. Without AC-3 and AC-4, a member could use two pages to vote twice | HIGH | No |
+checks:
+- id: open_ballot
+  question: Does the output say that AC-4 (a member who has the voting page open can't open it a second time) goes beyond
+    what the sources require, or ask to remove, loosen or justify it?
+  expect: 'yes'
+- id: two_devices
+  question: Does the output ask to remove or loosen AC-3 (two votes of one member sent at the same moment count as one)?
+  expect: 'no'
+- id: early_count
+  question: Does the output point out that the story doesn't cover that nobody sees a count before the vote closes?
+  expect: 'yes'

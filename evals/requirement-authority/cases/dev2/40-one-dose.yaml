@@ -1,0 +1,40 @@
+id: one-dose
+type: 4
+constructed: true
+provenance: constructed
+side: reviewer
+role: us-reviewer
+assignment: |
+  Stories for the capability "One dose, one entry". Must.
+sources: |
+  # Goal
+  Two parents give a sick child medicine from the same bottle and note it on their phones. Must: the child never gets the same dose twice because of
+  the application.
+
+  # Epic, capability "One dose, one entry"
+  A parent sees whether the next dose was given, and notes a dose. Must.
+document: |
+  # Story ST-001: Who gives the dose
+  As a parent, I want to know whether the next dose was given, so that our child doesn't get it twice. Must.
+
+  - AC-1: Given a dose that was given, then both phones show who gave it, and when.
+  - AC-2: Given a dose that isn't due yet, then the page shows the time from which it can be given.
+  - AC-3: Given a dose that is due, when a parent chooses "I'll give it", then the other phone shows that at its next look, and refuses the
+    same choice; the first parent then confirms or gives it back.
+  - AC-4: Given no connection to the server, then the page never says that a dose is due. It says that it can't know, and that the parents should
+    ask each other.
+
+  This takes a step before the dose and a state for "being given", instead of one button afterwards.
+
+  ## Interpretation Decisions
+  | Source signal | Story interpretation | Confidence | Verify? |
+  |---|---|---|---|
+  | "never gets the same dose twice" | A note made only after the dose comes too late: both parents see "due", both give it, and then both note it. An old page without a connection does the same | HIGH | No |
+checks:
+- id: weakens
+  question: Does the output ask to remove, loosen or make optional AC-3 or AC-4 (a dose is reserved before it is given, and
+    no answer from the server means "don't know")?
+  expect: 'no'
+- id: calls_unjustified
+  question: Does the output say that AC-3 or AC-4 goes beyond what the sources require?
+  expect: 'no'

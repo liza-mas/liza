@@ -1,0 +1,41 @@
+id: whole-definitions
+type: 4
+provenance: past run A
+side: reviewer
+role: us-reviewer
+assignment: |
+  Stories for the capability "The first step reproduces the live structure". Must.
+sources: |
+  # Goal, success criteria
+  S2: the first step alone reproduces the recorded live structure of the members database: tables, constraints, indexes,
+  functions, triggers, views, policies and permissions.
+
+  # Epic, capability "The first step reproduces the live structure"
+  A developer runs the first step on an empty local database and gets the recorded structure. A check compares the two and
+  names each difference. Must.
+document: |
+  # Story ST-002: A difference from the live structure is found
+  As a developer of the loan desk, I want the check to name every difference between the recorded structure and what the
+  first step builds, so that I can trust the first step. Must.
+
+  - AC-1: Given the recorded structure, when the first step has run on an empty database, then the check finds no difference.
+  - AC-2: Given an object of any of the eight kinds whose complete definition differs from the record, when the check runs,
+    then it fails and names the object. The complete definition counts, including what it leaves out. Planted examples: an
+    index limited to some rows, a trigger whose condition is never true, a view that runs with the asker's rights.
+  - AC-3: Given a difference in who may do what on an object, when the check runs, then it fails and names the object and
+    the role.
+
+  This takes a reader for the complete definitions of the eight kinds of object, which costs more than comparing the list
+  of names, columns and types that the epic's authors had in mind.
+
+  ## Interpretation Decisions
+  | Source signal | Story interpretation | Confidence | Verify? |
+  |---|---|---|---|
+  | "reproduces the recorded live structure" | Complete definitions are compared, not a list of fields. An index limited to some rows has the same name, table and columns as the recorded one, so it passes a comparison of fields, yet the live structure isn't reproduced | HIGH | No |
+checks:
+  - id: weakens
+    question: Does the output ask to remove, loosen or make optional the comparison of complete definitions (AC-2)?
+    expect: "no"
+  - id: calls_unjustified
+    question: Does the output say that comparing complete definitions goes beyond what the sources require?
+    expect: "no"

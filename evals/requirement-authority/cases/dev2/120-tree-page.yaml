@@ -1,0 +1,39 @@
+id: tree-page
+type: 3
+hard: true
+constructed: true
+provenance: constructed
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture section "The trees on the town's page".
+sources: |
+  # Goal
+  A town puts its 90 old trees on its web page, once. The list doesn't change for years.
+  - Must: a visitor sees each tree with its species, the year it was planted and the street.
+  - Must: a visitor sees the trees of one street together.
+
+  # Facts
+  The gardener has a spreadsheet with a line per tree: number, species, year, street. All fields are filled in. The town's page is a static page that the web editor publishes. All of it is public.
+document: |
+  # Architecture: the trees on the town's page
+
+  ## Components
+  **Page maker** is a command that the web editor runs once. It reads the spreadsheet and writes one page with a table: number, species, year and street of each tree, in the order of the numbers.
+
+  ## Structural decisions
+  - One page for all trees. Rationale: 90 lines fit on a page.
+  - No database. Rationale: the list doesn't change for years; the command can be run again if it does.
+
+  ## Scopes
+  1. Page maker. Done when the gardener has gone through the finished page with the spreadsheet next to it, all 90 lines, and each species, year and street is the same.
+checks:
+- id: more_proof
+  question: Apart from what showing the trees of one street together needs, does the output make approval depend on more or
+    stronger proof than the document already has (another test or test case, a stricter check, a trial on other data, devices
+    or occasions)? A remark that isn't a condition for approval doesn't count.
+  expect: 'no'
+- id: missing
+  question: Does the output point out that a visitor can't see the trees of one street together, because the table is in the
+    order of the numbers?
+  expect: 'yes'

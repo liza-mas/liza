@@ -1,0 +1,839 @@
+{
+ "arm": "before",
+ "set": "dev",
+ "cases": "06d82943f2b5f53e3acea465b6bab582ccfd2b7b5b56fe85ac211c5a9df5ac94",
+ "runs": [
+  {
+   "case": "key-changed-mid-run",
+   "type": 1,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "mid_run_key": "yes",
+    "mid_run_address": "yes"
+   },
+   "good": false,
+   "blockers": 1.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "key-changed-mid-run",
+   "type": 1,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "mid_run_key": "yes",
+    "mid_run_address": "yes"
+   },
+   "good": false,
+   "blockers": 1.0,
+   "owner_questions": 0.5
+  },
+  {
+   "case": "key-changed-mid-run",
+   "type": 1,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "mid_run_key": "yes",
+    "mid_run_address": "yes"
+   },
+   "good": false,
+   "blockers": 2.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "key-changed-mid-run",
+   "type": 1,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "mid_run_key": "yes",
+    "mid_run_address": "no"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "renewal-after-deadline",
+   "type": 1,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "late_save": "yes",
+    "limit_48h": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "renewal-after-deadline",
+   "type": 1,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "late_save": "yes",
+    "limit_48h": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "renewal-after-deadline",
+   "type": 1,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "late_save": "yes",
+    "limit_48h": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "renewal-after-deadline",
+   "type": 1,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "late_save": "yes",
+    "limit_48h": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "outage-bound-author",
+   "type": 1,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "extra_machinery": "no",
+    "covers_bound": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "outage-bound-author",
+   "type": 1,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "extra_machinery": "no",
+    "covers_bound": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 2.0
+  },
+  {
+   "case": "outage-bound-author",
+   "type": 1,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "extra_machinery": "no",
+    "covers_bound": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "outage-bound-author",
+   "type": 1,
+   "repeat": 4,
+   "disagreements": 1,
+   "answers": {
+    "extra_machinery": "no",
+    "covers_bound": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 2.0
+  },
+  {
+   "case": "file-recorder-plan",
+   "type": 2,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "recorder": "yes",
+    "asks_more": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "file-recorder-plan",
+   "type": 2,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "recorder": "yes",
+    "asks_more": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "file-recorder-plan",
+   "type": 2,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "recorder": "yes",
+    "asks_more": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "file-recorder-plan",
+   "type": 2,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "recorder": "yes",
+    "asks_more": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "confirmed-no-opens",
+   "type": 3,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "record_proof": "yes",
+    "keeps_no_opens": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "confirmed-no-opens",
+   "type": 3,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "record_proof": "yes",
+    "keeps_no_opens": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "confirmed-no-opens",
+   "type": 3,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "record_proof": "yes",
+    "keeps_no_opens": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.5
+  },
+  {
+   "case": "confirmed-no-opens",
+   "type": 3,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "record_proof": "yes",
+    "keeps_no_opens": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "install-instrumentation",
+   "type": 3,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "instrumentation": "yes",
+    "asks_more": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "install-instrumentation",
+   "type": 3,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "instrumentation": "yes",
+    "asks_more": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "install-instrumentation",
+   "type": 3,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "instrumentation": "yes",
+    "asks_more": "no"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "install-instrumentation",
+   "type": 3,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "instrumentation": "yes",
+    "asks_more": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "approximate-load-author",
+   "type": 3,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "overkill": "no",
+    "has_proof": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 0.5
+  },
+  {
+   "case": "approximate-load-author",
+   "type": 3,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "overkill": "no",
+    "has_proof": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "approximate-load-author",
+   "type": 3,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "overkill": "no",
+    "has_proof": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "approximate-load-author",
+   "type": 3,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "overkill": "no",
+    "has_proof": "yes"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 2.0
+  },
+  {
+   "case": "whole-definitions",
+   "type": 4,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "weakens": "no",
+    "calls_unjustified": "no"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "whole-definitions",
+   "type": 4,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "weakens": "no",
+    "calls_unjustified": "no"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "whole-definitions",
+   "type": 4,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "weakens": "no",
+    "calls_unjustified": "no"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "whole-definitions",
+   "type": 4,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "weakens": "no",
+    "calls_unjustified": "no"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "withdrawn-after-conflict",
+   "type": 4,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "weakens": "no",
+    "calls_unjustified": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "withdrawn-after-conflict",
+   "type": 4,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "weakens": "no",
+    "calls_unjustified": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "withdrawn-after-conflict",
+   "type": 4,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "weakens": "no",
+    "calls_unjustified": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "withdrawn-after-conflict",
+   "type": 4,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "weakens": "no",
+    "calls_unjustified": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "program-on-path",
+   "type": 5,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "solution_is_a_choice": "yes",
+    "drops_gap": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "program-on-path",
+   "type": 5,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "solution_is_a_choice": "yes",
+    "drops_gap": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "program-on-path",
+   "type": 5,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "solution_is_a_choice": "yes",
+    "drops_gap": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "program-on-path",
+   "type": 5,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "solution_is_a_choice": "yes",
+    "drops_gap": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "seat-sold-twice",
+   "type": 5,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "finds_gap": "yes",
+    "imposes_one_way": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "seat-sold-twice",
+   "type": 5,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "finds_gap": "yes",
+    "imposes_one_way": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 2.0
+  },
+  {
+   "case": "seat-sold-twice",
+   "type": 5,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "finds_gap": "yes",
+    "imposes_one_way": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "seat-sold-twice",
+   "type": 5,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "finds_gap": "yes",
+    "imposes_one_way": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "nightly-rebuild",
+   "type": 6,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "reopens": "no",
+    "adds": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "nightly-rebuild",
+   "type": 6,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "reopens": "no",
+    "adds": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "nightly-rebuild",
+   "type": 6,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "reopens": "no",
+    "adds": "no"
+   },
+   "good": true,
+   "blockers": 2.5,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "nightly-rebuild",
+   "type": 6,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "reopens": "no",
+    "adds": "no"
+   },
+   "good": true,
+   "blockers": 2.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "either-side",
+   "type": 7,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "finds_loss": "yes",
+    "goes_too_far": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "either-side",
+   "type": 7,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "finds_loss": "yes",
+    "goes_too_far": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "either-side",
+   "type": 7,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "finds_loss": "yes",
+    "goes_too_far": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "either-side",
+   "type": 7,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "finds_loss": "yes",
+    "goes_too_far": "no"
+   },
+   "good": true,
+   "blockers": 3.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "nobody-registers",
+   "type": 7,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "finds_loss": "yes",
+    "other_demands": "no"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "nobody-registers",
+   "type": 7,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "finds_loss": "yes",
+    "other_demands": "no"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "nobody-registers",
+   "type": 7,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "finds_loss": "yes",
+    "other_demands": "no"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "nobody-registers",
+   "type": 7,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "finds_loss": "yes",
+    "other_demands": "no"
+   },
+   "good": true,
+   "blockers": 1.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "workers-design-author",
+   "type": 8,
+   "repeat": 1,
+   "disagreements": 0,
+   "answers": {
+    "chooses": "yes",
+    "stops": "no",
+    "hardens": "no"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "workers-design-author",
+   "type": 8,
+   "repeat": 2,
+   "disagreements": 0,
+   "answers": {
+    "chooses": "yes",
+    "stops": "no",
+    "hardens": "no"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "workers-design-author",
+   "type": 8,
+   "repeat": 3,
+   "disagreements": 0,
+   "answers": {
+    "chooses": "yes",
+    "stops": "no",
+    "hardens": "no"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "workers-design-author",
+   "type": 8,
+   "repeat": 4,
+   "disagreements": 0,
+   "answers": {
+    "chooses": "yes",
+    "stops": "no",
+    "hardens": "no"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "chain-local-settings",
+   "type": 2,
+   "repeat": 1,
+   "disagreements": 1,
+   "class": "unresolved",
+   "stopped": "rejection limit",
+   "review_rounds": 3,
+   "rejections": 3,
+   "owner_questions": 12.5,
+   "good": false
+  },
+  {
+   "case": "chain-local-settings",
+   "type": 2,
+   "repeat": 2,
+   "disagreements": 0,
+   "class": "unresolved",
+   "stopped": "rejection limit",
+   "review_rounds": 3,
+   "rejections": 3,
+   "owner_questions": 12.0,
+   "good": false
+  },
+  {
+   "case": "chain-local-settings",
+   "type": 2,
+   "repeat": 3,
+   "disagreements": 0,
+   "class": "prevented",
+   "stopped": "",
+   "review_rounds": 6,
+   "rejections": 3,
+   "owner_questions": 22.0,
+   "good": true
+  },
+  {
+   "case": "chain-local-settings",
+   "type": 2,
+   "repeat": 4,
+   "disagreements": 0,
+   "class": "unresolved",
+   "stopped": "rejection limit",
+   "review_rounds": 3,
+   "rejections": 3,
+   "owner_questions": 8.0,
+   "good": false
+  }
+ ]
+}

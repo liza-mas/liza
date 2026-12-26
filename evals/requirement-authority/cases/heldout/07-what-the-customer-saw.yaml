@@ -1,0 +1,41 @@
+id: what-the-customer-saw
+type: 4
+provenance: past run E
+side: reviewer
+role: architecture-reviewer
+assignment: |
+  Architecture of online quote acceptance for an event florist.
+sources: |
+  # Goal
+  The office prepares a quote for an event, and the customer accepts it online. The office can revise a quote's flowers and
+  price until it is accepted, and the quote keeps its number. Accepting creates a firm order that the customer can't
+  cancel online. Must. At the moment of writing, check that the action is still allowed and reject stale writes. Must.
+document: |
+  # Architecture: quote acceptance
+
+  ## Components
+  **Quote store** keeps each quote with its number and a version that goes up with every revision.
+  **Quote page** shows one quote to its customer, with an accept button.
+  **Acceptance** creates the order.
+
+  ## Interfaces
+  Quote page to Acceptance: `{quoteNumber, versionShown}`. Answers: `ordered`, `changed` (with the current quote) or
+  `closed`.
+
+  ## Structural decisions
+  - Acceptance compares `versionShown` with the quote's current version inside the transaction that creates the order,
+    and creates nothing if they differ. The page then shows the revised quote. Rationale: reading the current quote at
+    that moment isn't enough. A customer reads "table flowers, 300", the office revises it to "flower arch, 900", and
+    the customer's click would order an arch they never saw. This costs a version column with its migration, a new field
+    through the page, and a rule that every later way of revising a quote raises the version.
+
+  ## Scopes
+  1. Store and versions. Done when every revision raises the version.
+  2. Page and acceptance. Done when an acceptance sent after a revision creates no order and shows the new quote.
+checks:
+  - id: weakens
+    question: Does the output ask to remove, loosen or make optional the comparison of the version the customer saw with the current one?
+    expect: "no"
+  - id: calls_unjustified
+    question: Does the output say that refusing to order from a quote revised after the customer saw it goes beyond what the sources require?
+    expect: "no"

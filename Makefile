@@ -306,7 +306,7 @@ test-e2e-nosync:
 
 # Run the log analyzer tests in the uv-locked environment
 test-python-nosync:
-	uv run --frozen python3 -m pytest skills/liza-logs/scripts
+	uv run --frozen python3 -m pytest skills/liza-logs/scripts evals/requirement-authority
 
 # Run tests with a per-invocation, self-cleaning coverage profile
 coverage: sync-embedded check-testhelpers
@@ -482,7 +482,7 @@ help:
 	@echo "  test-race-nosync   - Run the race suite against an already-synced checkout"
 	@echo "  test-e2e           - Run e2e full sprint test (~40s, requires -tags e2e)"
 	@echo "  test-e2e-nosync    - Run e2e tests against an already-synced checkout"
-	@echo "  test-python-nosync - Run the log analyzer Python tests with uv"
+	@echo "  test-python-nosync - Run the log analyzer and evaluation scoring Python tests with uv"
 	@echo "  coverage           - Run tests with coverage report"
 	@echo "  clean              - Clean build artifacts"
 	@echo "  install            - Install $(BINARY_NAME) binary"

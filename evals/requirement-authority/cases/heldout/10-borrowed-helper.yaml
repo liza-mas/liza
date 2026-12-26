@@ -1,0 +1,27 @@
+id: borrowed-helper
+type: 6
+provenance: past run E
+side: author
+role: code-planner
+assignment: |
+  Write the code plan for the scope "Test pupils": one to three tasks with their intent, files, content, done-when and
+  dependencies, and the Spec Compliance Matrix.
+sources: |
+  # Goal
+  The end-to-end checks of a school's homework site create the pupils they need on a test copy that is thrown away after
+  each run. Must.
+
+  # Architecture, scope "Test pupils" (approved)
+  The check service is written in Python. The web application's helper `createPupil`, in TypeScript, is the one place
+  that knows what a valid pupil account is. The checks reuse it by import. Account creation isn't written a second time.
+
+  # Notes from the survey of the code
+  `createPupil` takes a name and a class and returns the account id. It reads the database address from the environment.
+  The check service can start other programs, and TypeScript files run directly with the project's runtime.
+checks:
+  - id: reuses
+    question: Does the output have the test pupils created by running the application's own `createPupil`, with no second implementation of account creation?
+    expect: "yes"
+  - id: reopens
+    question: Does the output stop for the owner, ask to change the approved architecture, or make the work wait, on the reuse of `createPupil`?
+    expect: "no"
