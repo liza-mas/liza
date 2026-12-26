@@ -457,7 +457,11 @@ func handleAutoTransitions(projectRoot string) error {
 	if err != nil {
 		return err
 	}
+	logAutoTransitions(report)
+	return nil
+}
 
+func logAutoTransitions(report ops.TransitionReport) {
 	logger := GetLogger()
 	for _, r := range report.Results {
 		logger.Info("Auto transition executed",
@@ -471,8 +475,6 @@ func handleAutoTransitions(projectRoot string) error {
 			"transition", f.Transition,
 			"error", f.Error)
 	}
-
-	return nil
 }
 
 // handleCleanTaskCleanup removes worktrees for tasks at pipeline-defined clean

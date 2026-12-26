@@ -219,10 +219,10 @@ func detectOrchestratorWakeTriggers(state *models.State, pipelineTerminals []mod
 	if (only == WakeTriggerNone || only == WakeTriggerCodingComplete || only == WakeTriggerSprintComplete) && state.AllPlannedTasksTerminalWith(pipelineTerminals) {
 		// A held, failed or undecided plan is merged, hence terminal, but its
 		// children do not exist yet: the sprint waits for new input, not for
-		// the orchestrator.
+		// the orchestrator. A pending auto transition waits for its pass.
 		if state.Sprint.Status == models.SprintStatusCheckpoint ||
 			state.Sprint.Status == models.SprintStatusCompleted ||
-			ops.HasHeldPlan(state) || handoff.HasStalledHandoff(state) || ops.CountOpenDecompositionConcerns(state) != 0 {
+			ops.HasHeldPlan(state) || handoff.HasStalledHandoff(state) || handoff.HasPendingAutoHandoff(state) || ops.CountOpenDecompositionConcerns(state) != 0 {
 			return OrchestratorWakeResult{Trigger: WakeTriggerNone}
 		}
 		if integrationProjection != nil && (state.Goal.BaseCommit != nil || state.Goal.Integration != nil) {

@@ -345,7 +345,8 @@ From the CLI:
 # Abort
 §BRAND_BINARY_NAME§ stop
 
-# Checkpoint (halt + generate summary)
+# Checkpoint (halt + generate summary). Run it yourself: an agent asked to do it
+# gets a no-op unless a hand-off waits for review or the sprint is complete
 §BRAND_BINARY_NAME§ sprint-checkpoint
 
 # Activity log

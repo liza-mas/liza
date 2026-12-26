@@ -477,21 +477,38 @@ func ExecuteAvailableTransitionsReport(projectRoot string, triggerFilter string)
 // normal wait, not reported as failures: they stay eligible for their own
 // orchestrator review or human action.
 func ExecuteTransitionsReportWith(projectRoot string, triggerFilter string, admission TransitionAdmission) (TransitionReport, error) {
-	return executeTransitionsReportScoped(projectRoot, triggerFilter, admission, nil)
+	return executeTransitionsReportScoped(projectRoot, triggerFilter, admission, nil, nil)
+}
+
+// ErrAutoTransitionsGated reports that the run no longer admitted automatic
+// work when RetryAutoTransitions took the state lock; nothing was written.
+var ErrAutoTransitionsGated = errors.New("auto transitions are gated: the system is not running or the sprint is not in progress")
+
+// RetryAutoTransitions runs the automatic pass for a caller that saw the run
+// open only in an earlier snapshot: a pause, stop, HALT or checkpoint committed
+// since then refuses it under the lock, before any attempt stamp or child.
+func RetryAutoTransitions(projectRoot string) (TransitionReport, error) {
+	return executeTransitionsReportScoped(projectRoot, string(models.TransitionTriggerAuto), AdmitReviewed, nil, func(s *models.State) error {
+		if s.Config.Mode != "" && s.Config.Mode != models.SystemModeRunning ||
+			s.Sprint.Status != models.SprintStatusInProgress || checkedTransitionBlocked(s) {
+			return ErrAutoTransitionsGated
+		}
+		return nil
+	})
 }
 
 // executeTransitionsReportScoped is ExecuteTransitionsReportWith whose
 // checked pass skips active checkpoints and HALTs under the lock. Otherwise its
 // admission applies only to the plans review, judged inside the state
 // transaction, still covers; any other plan needs AdmitReviewed. A nil review
-// bounds nothing.
-func executeTransitionsReportScoped(projectRoot string, triggerFilter string, admission TransitionAdmission, review *operatorReview) (TransitionReport, error) {
+// bounds nothing. A non-nil gate refuses the whole pass on the locked state.
+func executeTransitionsReportScoped(projectRoot string, triggerFilter string, admission TransitionAdmission, review *operatorReview, gate func(*models.State) error) (TransitionReport, error) {
 	resolver, _, err := loadResolverWithRuntimePolicy(projectRoot)
 	if err != nil {
 		return TransitionReport{}, fmt.Errorf("failed to load pipeline config: %w", err)
 	}
 	pass := &transitionPass{
-		projectRoot: projectRoot, triggerFilter: triggerFilter, admission: admission, review: review,
+		projectRoot: projectRoot, triggerFilter: triggerFilter, admission: admission, review: review, gate: gate,
 		resolver: resolver, handoff: NewPlanHandoffDomain(resolver), blackboard: db.For(paths.New(projectRoot).StatePath()),
 	}
 	preState := pass.readInputs()

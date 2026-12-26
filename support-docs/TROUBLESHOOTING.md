@@ -881,7 +881,8 @@ or inheritance errors, dependency cycles (including tasks downstream of one),
 and transition errors such as a merged planning task without `output[]` or a
 many-to-one cohort that cannot complete. Normal waits are not reported: a
 transition that already ran, or a cohort whose remaining members are still in
-progress.
+progress. A plan expanded by an `auto` transition has no checkpoint to show its
+failure, so it also raises one `PLAN HANDOFF FAILED` alert per cause.
 
 While a failure remains, goal completion is not detected, so an otherwise empty
 sprint does not stop the system. Fix the named cause; every later transition

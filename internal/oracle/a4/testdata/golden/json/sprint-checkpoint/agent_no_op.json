@@ -1,0 +1,10 @@
+{
+  "exit_code": 0,
+  "stdout": {
+    "ok": true,
+    "result": {
+      "message": "No checkpoint created: no hand-off awaits a checkpoint and the sprint is not complete",
+      "no_op": true
+    }
+  }
+}

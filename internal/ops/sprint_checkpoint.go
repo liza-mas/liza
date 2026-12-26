@@ -29,6 +29,14 @@ type SprintCheckpointResult struct {
 // passed-plan checkpoint; nothing was written.
 var ErrNoPassedPlanCheckpoint = errors.New("no passed plan awaits a checkpoint")
 
+// ErrNoCheckpointDue reports that an agent's checkpoint request has no reason:
+// no hand-off waits for a gate and the sprint is not complete. Nothing was written.
+var ErrNoCheckpointDue = errors.New("no hand-off awaits a checkpoint and the sprint is not complete")
+
+// ErrCheckpointReasonChanged reports that the reason an agent's checkpoint was
+// requested for was replaced by another before the write. Nothing was written.
+var ErrCheckpointReasonChanged error = &PreconditionError{Reason: "the reason for this checkpoint changed while it was prepared; nothing was written, run the command again"}
+
 // sprintCheckpointBeforeModifyTestHook runs between the preliminary read and
 // the locked write, so tests can commit a competing write there.
 var sprintCheckpointBeforeModifyTestHook func()
@@ -56,10 +64,74 @@ func CheckpointPassedPlans(projectRoot string) ([]string, error) {
 		}
 		return nil
 	}
-	if _, err := sprintCheckpoint(projectRoot, models.CheckpointTriggerPlanningComplete, admit); err != nil {
+	if _, err := sprintCheckpoint(projectRoot, func(*models.State) string { return models.CheckpointTriggerPlanningComplete }, admit); err != nil {
 		return nil, err
 	}
 	return ids, nil
+}
+
+// checkpointReasonSprintComplete is the agent checkpoint reason that is not a
+// transition trigger.
+const checkpointReasonSprintComplete = models.CheckpointTriggerSprintComplete
+
+// AgentSprintCheckpoint is SprintCheckpoint for an agent, whose request can be
+// obsolete by the time it runs. It checkpoints only for a pending transition
+// hand-off or, unless transitionOnly, a complete sprint; without either it
+// returns ErrNoCheckpointDue instead of pausing every agent. The reason is
+// judged on the first read and must be the same under the lock that writes the
+// checkpoint. Git is not read under that lock: integration progress is judged
+// on the first read only.
+func AgentSprintCheckpoint(projectRoot string, transitionOnly bool) (*SprintCheckpointResult, error) {
+	detCtx, err := LoadDetectionContext(projectRoot)
+	if err != nil {
+		return nil, fmt.Errorf("load pipeline for checkpoint: %w", err)
+	}
+	return agentSprintCheckpoint(projectRoot, detCtx, transitionOnly)
+}
+
+func agentSprintCheckpoint(projectRoot string, detCtx *PipelineDetectionContext, transitionOnly bool) (*SprintCheckpointResult, error) {
+	requested := ""
+	admit := func(s *models.State) error {
+		reason := pendingTransitionTrigger(s, detCtx)
+		if reason == "" && !transitionOnly && allPlannedTasksSettled(s, detCtx) {
+			reason = checkpointReasonSprintComplete
+		}
+		switch {
+		case reason == "":
+			return ErrNoCheckpointDue
+		case requested != "" && reason != requested:
+			return ErrCheckpointReasonChanged
+		case requested == "" && reason == checkpointReasonSprintComplete:
+			if err := requireIntegrationComplete(projectRoot, s); err != nil {
+				return err
+			}
+		}
+		requested = reason
+		return nil
+	}
+	return sprintCheckpoint(projectRoot, func(*models.State) string {
+		// The admitted reason is the trigger; a complete sprint's is a hard checkpoint.
+		if requested == checkpointReasonSprintComplete {
+			return ""
+		}
+		return requested
+	}, admit)
+}
+
+// requireIntegrationComplete returns ErrNoCheckpointDue while a goal that has
+// integration work still has some outstanding, as the SPRINT_COMPLETE wake does.
+func requireIntegrationComplete(projectRoot string, s *models.State) error {
+	if s.Goal.BaseCommit == nil && s.Goal.Integration == nil {
+		return nil
+	}
+	decision, err := EvaluateLiveIntegrationProgress(s, projectRoot)
+	if err != nil {
+		return fmt.Errorf("evaluate integration progress for checkpoint: %w", err)
+	}
+	if !decision.IntegrationComplete {
+		return ErrNoCheckpointDue
+	}
+	return nil
 }
 
 // SprintCheckpoint transitions sprint status to CHECKPOINT and writes a sprint summary report.
@@ -67,12 +139,13 @@ func CheckpointPassedPlans(projectRoot string) ([]string, error) {
 // "MANY_TO_ONE_READY", "SPRINT_COMPLETE", or "" for manual). Transition checkpoints gate
 // downstream transition creation; hard checkpoints pause all agents. No terminal I/O.
 func SprintCheckpoint(projectRoot string, trigger string) (*SprintCheckpointResult, error) {
-	return sprintCheckpoint(projectRoot, trigger, nil)
+	return sprintCheckpoint(projectRoot, func(s *models.State) string { return resolveCheckpointTrigger(projectRoot, s, trigger) }, nil)
 }
 
 // sprintCheckpoint is SprintCheckpoint with an optional admission, checked on
 // the preliminary read and again under the lock before anything is written.
-func sprintCheckpoint(projectRoot string, trigger string, admit func(*models.State) error) (*SprintCheckpointResult, error) {
+// triggerFor names the trigger once the preliminary read is admitted.
+func sprintCheckpoint(projectRoot string, triggerFor func(*models.State) string, admit func(*models.State) error) (*SprintCheckpointResult, error) {
 	lizaPaths := paths.New(projectRoot)
 	blackboard := db.For(lizaPaths.StatePath())
 
@@ -80,7 +153,7 @@ func sprintCheckpoint(projectRoot string, trigger string, admit func(*models.Sta
 	if err != nil {
 		return nil, err
 	}
-	trigger = resolveCheckpointTrigger(projectRoot, state, trigger)
+	trigger := triggerFor(state)
 
 	run := sprintCheckpointRun{
 		blackboard: blackboard,
@@ -119,13 +192,8 @@ func admitSprintCheckpoint(blackboard *db.Blackboard, admit func(*models.State) 
 		return nil, fmt.Errorf("failed to read state: %w", err)
 	}
 
-	switch state.Sprint.Status {
-	case models.SprintStatusCheckpoint:
-		return nil, ErrSprintAlreadyCheckpoint
-	case models.SprintStatusCompleted:
-		return nil, &PreconditionError{Reason: "cannot checkpoint: sprint is COMPLETED"}
-	case models.SprintStatusAborted:
-		return nil, &PreconditionError{Reason: "cannot checkpoint: sprint is ABORTED"}
+	if err := refuseUncheckpointableSprint(state); err != nil {
+		return nil, err
 	}
 	if admit != nil {
 		if err := admit(state); err != nil {
@@ -133,6 +201,20 @@ func admitSprintCheckpoint(blackboard *db.Blackboard, admit func(*models.State) 
 		}
 	}
 	return state, nil
+}
+
+// refuseUncheckpointableSprint refuses a sprint that is already at a checkpoint
+// or has ended.
+func refuseUncheckpointableSprint(state *models.State) error {
+	switch state.Sprint.Status {
+	case models.SprintStatusCheckpoint:
+		return ErrSprintAlreadyCheckpoint
+	case models.SprintStatusCompleted:
+		return &PreconditionError{Reason: "cannot checkpoint: sprint is COMPLETED"}
+	case models.SprintStatusAborted:
+		return &PreconditionError{Reason: "cannot checkpoint: sprint is ABORTED"}
+	}
+	return nil
 }
 
 // resolveCheckpointTrigger returns the given trigger, or detects a transition
@@ -148,6 +230,12 @@ func resolveCheckpointTrigger(projectRoot string, state *models.State, trigger s
 	if err != nil {
 		return ""
 	}
+	return pendingTransitionTrigger(state, detCtx)
+}
+
+// pendingTransitionTrigger returns the transition trigger whose hand-off waits
+// for a checkpoint, or "" when none does.
+func pendingTransitionTrigger(state *models.State, detCtx *PipelineDetectionContext) string {
 	for _, taskID := range state.Sprint.Scope.Planned {
 		task := state.FindTask(taskID)
 		if detCtx.PlanHandoff.HasUnfailedHandoff(state, task) {
@@ -221,14 +309,17 @@ func stageSprintSummary(dir, report string) (string, error) {
 	return stagedReportPath, nil
 }
 
-// apply is the locked update: it judges the admission and the authorization
-// again on the locked state, publishes the staged report and moves the sprint
+// apply is the locked update: it judges the admission, the sprint status and the
+// authorization again on the locked state, publishes the staged report and moves the sprint
 // to CHECKPOINT with its pending steering-report obligation.
 func (r sprintCheckpointRun) apply(s *models.State, stagedReportPath string, authorization *effectiveIntegrationCompletionAuthorization) error {
 	if r.admit != nil {
 		if err := r.admit(s); err != nil {
 			return err
 		}
+	}
+	if err := refuseUncheckpointableSprint(s); err != nil {
+		return err
 	}
 	if authorization != nil {
 		if err := authorization.validateState(s, true); err != nil {

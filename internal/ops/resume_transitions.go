@@ -113,7 +113,7 @@ func reportResumeTransitions(projectRoot string, origin resumeOrigin, resumedChe
 	if origin == resumeOriginAutomatic {
 		admission = AdmitReviewed
 	}
-	report, err := executeTransitionsReportScoped(projectRoot, "", admission, review)
+	report, err := executeTransitionsReportScoped(projectRoot, "", admission, review, nil)
 	if errors.Is(err, errCheckedTransitionBlocked) {
 		return resumeTransitionReport{}
 	}

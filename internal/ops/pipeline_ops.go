@@ -564,10 +564,14 @@ func allPlannedTasksTerminalForProject(s *models.State, projectRoot string) (boo
 	if err != nil {
 		return false, err
 	}
-	if context.PlanHandoff.HasStalledHandoff(s) {
-		return false, nil
-	}
-	return s.AllPlannedTasksTerminalWith(context.SprintTerminals), nil
+	return allPlannedTasksSettled(s, context), nil
+}
+
+// allPlannedTasksSettled reports that every planned task is sprint-terminal and
+// none still owes children or a decision.
+func allPlannedTasksSettled(s *models.State, detCtx *PipelineDetectionContext) bool {
+	return CountOpenDecompositionConcerns(s) == 0 && !detCtx.PlanHandoff.HasStalledHandoff(s) &&
+		!detCtx.PlanHandoff.HasPendingAutoHandoff(s) && s.AllPlannedTasksTerminalWith(detCtx.SprintTerminals)
 }
 
 // LoadResolverForModels loads the pipeline resolver as a models.PipelineResolver.

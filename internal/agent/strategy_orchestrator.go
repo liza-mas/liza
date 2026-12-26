@@ -28,6 +28,9 @@ type orchestratorStrategy struct {
 	// one already alerted; process memory, so a restart forgets them.
 	unresolvedBlocked string
 	alertedBlocked    string
+
+	// autoTransitionsTriedAt is when the wait last ran a pending auto transition.
+	autoTransitionsTriedAt time.Time
 }
 
 var (
@@ -176,6 +179,9 @@ func (s *orchestratorStrategy) WaitForWork(ctx context.Context, bb *db.Blackboar
 				}
 				state = fresh
 			}
+			if detErr == nil {
+				state = s.retryPendingAutoTransitions(bb, config.ProjectRoot, state, detCtx.PlanHandoff, pollInterval)
+			}
 			// This closure is the orchestrator's only look at fresh state
 			// while it waits, and a checkpoint suppresses the wake triggers
 			// below — so without this the wait runs to timeout and the
@@ -203,6 +209,34 @@ func (s *orchestratorStrategy) WaitForWork(ctx context.Context, bb *db.Blackboar
 			}
 			return false, ""
 		}, nil)
+}
+
+// retryPendingAutoTransitions expands sources whose auto transition no reviewer
+// ran, so a wait without reviewers does not hold the sprint open for them. It
+// returns the state to detect work on. The gate seen here is only a hint;
+// RetryAutoTransitions judges it again under the lock. A refused attempt still
+// writes its attempt stamp, which re-evaluates this wait, so the interval is
+// what bounds the retry.
+func (s *orchestratorStrategy) retryPendingAutoTransitions(bb *db.Blackboard, projectRoot string, state *models.State, handoff ops.PlanHandoffDomain, interval time.Duration) *models.State {
+	if state.Sprint.Status != models.SprintStatusInProgress || RolePauseReason(state, "orchestrator") != "" ||
+		!handoff.HasPendingAutoHandoff(state) || time.Since(s.autoTransitionsTriedAt) < interval {
+		return state
+	}
+	s.autoTransitionsTriedAt = time.Now()
+	report, err := ops.RetryAutoTransitions(projectRoot)
+	switch {
+	case errors.Is(err, ops.ErrAutoTransitionsGated):
+		GetLogger().Debug("Pending auto transitions not run", "reason", err)
+	case err != nil:
+		GetLogger().Warn("Pending auto transitions failed", "error", err)
+	default:
+		logAutoTransitions(report)
+	}
+	fresh, err := bb.ReadSnapshot()
+	if err != nil {
+		return state
+	}
+	return fresh
 }
 
 func (s *orchestratorStrategy) ClaimTask(_ SupervisorConfig, _ *db.Blackboard) (string, string, error) {
@@ -436,17 +470,15 @@ func selfHealCheckpoint(projectRoot string, trigger OrchestratorWakeTrigger) boo
 		return false
 	}
 
-	triggerStr := ""
-	switch trigger {
-	case WakeTriggerPlanningComplete:
-		triggerStr = models.CheckpointTriggerPlanningComplete
-	case WakeTriggerManyToOneReady:
-		triggerStr = models.CheckpointTriggerManyToOneReady
-	}
-	_, err := ops.SprintCheckpoint(projectRoot, triggerStr)
+	// A hand-off wake whose hand-off is gone must not become a sprint checkpoint.
+	_, err := ops.AgentSprintCheckpoint(projectRoot, trigger != WakeTriggerSprintComplete)
 	if err != nil {
 		if errors.Is(err, ops.ErrSprintAlreadyCheckpoint) {
 			return true // already done, count as healed
+		}
+		if errors.Is(err, ops.ErrNoCheckpointDue) {
+			GetLogger().Info("Self-heal skipped: no checkpoint is due any more", "trigger", trigger)
+			return false
 		}
 		GetLogger().Warn("Self-heal checkpoint failed", "error", err)
 		return false

@@ -40,8 +40,10 @@ type transitionPass struct {
 	admission     TransitionAdmission
 	// review, when set, bounds admission to the plans a checked resume approved;
 	// covered is that set, judged inside the state transaction.
-	review     *operatorReview
-	covered    map[string]bool
+	review  *operatorReview
+	covered map[string]bool
+	// gate, when set, refuses the pass before it writes anything.
+	gate       func(*models.State) error
 	resolver   *pipeline.Resolver
 	handoff    PlanHandoffDomain
 	blackboard *db.Blackboard
@@ -107,6 +109,11 @@ func (p *transitionPass) needsGeneration(preState *models.State, task *models.Ta
 
 // execute is the pass body, run inside the single state transaction.
 func (p *transitionPass) execute(s *models.State) error {
+	if p.gate != nil {
+		if err := p.gate(s); err != nil {
+			return err
+		}
+	}
 	if p.review != nil {
 		if checkedTransitionBlocked(s) {
 			return errCheckedTransitionBlocked
@@ -343,8 +350,12 @@ func (p *transitionPass) executeSorted(s *models.State, sorted []pendingTx) {
 			s.Sprint.Timeline.TransitionsAttemptedAt = &passStart
 			planningAttemptStamped = true
 		}
+		reported := len(p.failures)
 		if result, ok := p.executeOne(s, task, tx); ok {
 			p.results = append(p.results, result)
+		} else if len(p.failures) > reported && p.handoff.expandsAutomatically(s, task) {
+			// No checkpoint shows this refusal to a human, so it alerts.
+			p.skippedHandoffs = append(p.skippedHandoffs, p.failures[len(p.failures)-1])
 		}
 	}
 }

@@ -228,7 +228,7 @@ in the activity log.
 liza pause                         # Stop new claims, provider turns and merges (sets PAUSED)
 liza resume                        # Resume or advance sprint (see Sprint Lifecycle)
 liza stop                          # Abort system
-liza sprint-checkpoint             # Force checkpoint (halt + summary)
+liza sprint-checkpoint             # Force checkpoint (halt + summary); operator only, an agent cannot force one
 liza replan [task-id] [--reason <text>] # Invalidate planner output, create new planning task
 liza plan-check <task-id> --clear  # Release a plan held for a human action (operator only)
 liza proceed <task-id> <transition> # Create child tasks for next role-pair

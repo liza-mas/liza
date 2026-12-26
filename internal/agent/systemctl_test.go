@@ -1106,6 +1106,14 @@ func TestSelfHealCheckpoint_ManyToOneReady(t *testing.T) {
 	testhelpers.SetupPipelineConfig(t, tmpDir)
 
 	now := time.Now().UTC()
+	// A ready cohort: every story of one epic is merged.
+	var cohort []models.Task
+	for _, id := range []string{"us-1", "us-2"} {
+		story := testhelpers.BuildTaskByStatus(id, models.TaskStatusMerged, now)
+		story.RolePair = "us-writing-pair"
+		story.ParentTasks = []string{"epic-plan-1"}
+		cohort = append(cohort, story)
+	}
 	state := &models.State{
 		Version: 1,
 		Goal: models.Goal{
@@ -1118,15 +1126,13 @@ func TestSelfHealCheckpoint_ManyToOneReady(t *testing.T) {
 			ID:     "sprint-1",
 			Number: 1,
 			Status: models.SprintStatusInProgress,
-			Scope:  models.SprintScope{Planned: []string{"task-1"}},
+			Scope:  models.SprintScope{Planned: []string{"us-1", "us-2"}},
 			Timeline: models.SprintTimeline{
 				Started:  now.Add(-1 * time.Hour),
 				Deadline: now.Add(1 * time.Hour),
 			},
 		},
-		Tasks: []models.Task{
-			testhelpers.BuildTaskByStatus("task-1", models.TaskStatusMerged, now),
-		},
+		Tasks:          cohort,
 		Config:         models.Config{IntegrationBranch: "main"},
 		CircuitBreaker: models.CircuitBreaker{Status: "OK"},
 	}
@@ -1145,6 +1151,9 @@ func TestSelfHealCheckpoint_ManyToOneReady(t *testing.T) {
 	}
 	if after.Sprint.Status != models.SprintStatusCheckpoint {
 		t.Errorf("Sprint status = %s, want CHECKPOINT", after.Sprint.Status)
+	}
+	if after.Sprint.CheckpointTrigger != models.CheckpointTriggerManyToOneReady {
+		t.Errorf("CheckpointTrigger = %q, want MANY_TO_ONE_READY", after.Sprint.CheckpointTrigger)
 	}
 }
 

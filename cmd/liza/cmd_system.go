@@ -516,7 +516,11 @@ This is useful for:
 - Sprint review meetings
 - Progress assessment
 - Decision points (continue vs pivot)
-- Coordinated team synchronization`,
+- Coordinated team synchronization
+
+Run by an agent (` + brand.EnvName("AGENT_ID") + ` is set), it checkpoints only when a hand-off
+waits for one or the sprint is complete. Otherwise it creates nothing and
+succeeds, with "no_op": true in JSON output.`,
 	RunE: func(cmd *cobra.Command, args []string) (retErr error) {
 		if isJSON(cmd) {
 			log.SetOutput(io.Discard)
@@ -534,11 +538,15 @@ This is useful for:
 			return err
 		}
 
+		byAgent := !operatorInvocation(cmd)
 		if isJSON(cmd) {
-			result, err := ops.SprintCheckpoint(projectRoot, "")
+			result, noOp, err := commands.CreateSprintCheckpoint(projectRoot, byAgent)
+			if noOp != nil {
+				return jsonout.WriteResult(os.Stdout, noOp, nil, nil)
+			}
 			return jsonout.WriteResult(os.Stdout, result, nil, err)
 		}
-		return commands.SprintCheckpointCommand(projectRoot)
+		return commands.SprintCheckpointCommand(projectRoot, byAgent)
 	},
 }
 

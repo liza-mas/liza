@@ -102,7 +102,7 @@ func TestSprintCheckpointCommand(t *testing.T) {
 			bb := testhelpers.WriteInitialState(t, stateFile, state)
 
 			// Run checkpoint command
-			err := SprintCheckpointCommand(tmpDir)
+			err := SprintCheckpointCommand(tmpDir, false)
 
 			// Check error
 			if tt.wantErr {
@@ -199,7 +199,7 @@ func TestSprintCheckpointCommandTransitionCheckpointOutput(t *testing.T) {
 		t.Fatalf("pipe stdout: %v", err)
 	}
 	os.Stdout = w
-	err = SprintCheckpointCommand(tmpDir)
+	err = SprintCheckpointCommand(tmpDir, false)
 	w.Close()
 	os.Stdout = oldStdout
 	if err != nil {

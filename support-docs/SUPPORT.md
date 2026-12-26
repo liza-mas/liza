@@ -228,7 +228,7 @@ in the activity log.
 §BRAND_BINARY_NAME§ pause                         # Stop new claims, provider turns and merges (sets PAUSED)
 §BRAND_BINARY_NAME§ resume                        # Resume or advance sprint (see Sprint Lifecycle)
 §BRAND_BINARY_NAME§ stop                          # Abort system
-§BRAND_BINARY_NAME§ sprint-checkpoint             # Force checkpoint (halt + summary)
+§BRAND_BINARY_NAME§ sprint-checkpoint             # Force checkpoint (halt + summary); operator only, an agent cannot force one
 §BRAND_BINARY_NAME§ replan [task-id] [--reason <text>] # Invalidate planner output, create new planning task
 §BRAND_BINARY_NAME§ plan-check <task-id> --clear  # Release a plan held for a human action (operator only)
 §BRAND_BINARY_NAME§ proceed <task-id> <transition> # Create child tasks for next role-pair

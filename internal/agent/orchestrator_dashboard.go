@@ -69,6 +69,7 @@ func resolveOrchestratorDashboardInput(state *models.State, projectRoot, agentID
 		m2oTransitions = detCtx.ManyToOneTransitions
 		domain = detCtx.PlanHandoff
 	}
+	in.PendingAutoHandoff = domain.HasPendingAutoHandoff(state)
 	in.CycleBlocked = countCycleBlockedPlanning(state.Tasks, planningPairs)
 	if in.WakeOpen {
 		in.PlanningTasks = collectMergedPlanningTasks(state, domain)

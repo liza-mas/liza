@@ -20,5 +20,5 @@ direct human request within your existing authority and role capabilities:
 5. Notes are marked seen when this session exits successfully; a note you
    could not complete is shown again on your next wake.
 
-Do NOT call {{binaryName}} sprint-checkpoint for a note unless the note asks for it.
+Do NOT call {{binaryName}} sprint-checkpoint for a note unless the note asks for it. It cannot pause unfinished work: if it returns no_op, report that the operator must run it.
 {{- end -}}

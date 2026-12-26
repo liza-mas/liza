@@ -4,7 +4,9 @@ import "testing"
 
 func TestOracleSprintCheckpoint(t *testing.T) {
 	for _, c := range []oracleCase{
-		{name: "sprint-checkpoint/success", fixture: "base", identity: "orch", args: []string{"sprint-checkpoint"}, json: true, contains: "sprint_summary.md"},
+		{name: "sprint-checkpoint/success", fixture: "base", identity: "op", args: []string{"sprint-checkpoint"}, json: true, contains: "sprint_summary.md"},
+		// Same unfinished sprint: only an operator can pause it (GH #260).
+		{name: "sprint-checkpoint/agent_no_op", fixture: "base", identity: "orch", args: []string{"sprint-checkpoint"}, json: true, contains: "No checkpoint created"},
 		// The well-formed CHECKPOINT fixture reaches ErrSprintAlreadyCheckpoint.
 		// JSON deliberately records internal/internal error; human mode names it.
 		{name: "sprint-checkpoint/refused", fixture: "sprint-at-checkpoint", identity: "orch", args: []string{"sprint-checkpoint"}, json: true, wantExit: 1},

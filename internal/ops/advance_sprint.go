@@ -237,16 +237,15 @@ func collectNonTerminalTaskIDs(state *models.State, pipelineTerminals []models.T
 // with output that has not yet been expanded into child tasks. Used by both
 // sprint advance (carry-forward) and orchestrator wake detection (PLANNING_COMPLETE).
 func IsUnconsumedPlanningOutput(task *models.Task, planningPairs map[string]bool) bool {
-	if task != nil && task.AmendsPlan != "" {
-		return false
-	}
-	if task == nil || task.Status != models.TaskStatusMerged || len(task.Output) == 0 || task.PlanHandoffRetired() {
-		return false
-	}
-	if len(task.TransitionsExecuted) > 0 {
-		return false // transitions already fired — children exist
-	}
-	return IsPlanningPair(task.RolePair, planningPairs)
+	// Once a transition fired, children exist.
+	return isPlanningSource(task, planningPairs) && len(task.TransitionsExecuted) == 0
+}
+
+// isPlanningSource reports whether task is a merged planning task whose output
+// transitions may expand, whichever of them already ran.
+func isPlanningSource(task *models.Task, planningPairs map[string]bool) bool {
+	return task != nil && task.AmendsPlan == "" && task.Status == models.TaskStatusMerged &&
+		len(task.Output) > 0 && !task.PlanHandoffRetired() && IsPlanningPair(task.RolePair, planningPairs)
 }
 
 // IsTransitionCycleBlocked checks if a task has a transition_cycle_blocked history event.

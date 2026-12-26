@@ -275,8 +275,8 @@
     {
       "role": "orchestrator",
       "variant": "wake HUMAN_NOTE",
-      "before_bytes": 17579,
-      "after_bytes": 17579,
+      "before_bytes": 17671,
+      "after_bytes": 17671,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0

@@ -138,13 +138,14 @@ func (d PlanHandoffDomain) needsStaleProviderReplan(state *models.State, task *m
 }
 
 // HasUnfailedHandoff distinguishes work that can be retried from outstanding
-// repair. Admission (review, hold and cycles) is evaluated separately.
+// repair. Admission (review, hold and cycles) is evaluated separately. A source
+// that expands automatically has no hand-off for the orchestrator to run.
 func (d PlanHandoffDomain) HasUnfailedHandoff(state *models.State, task *models.Task) bool {
 	if !d.Pending(task) {
 		return false
 	}
 	if !d.InDomain(task) {
-		return true
+		return !d.expandsAutomatically(state, task)
 	}
 	for _, name := range d.selectedGatedTransitions(task) {
 		if !task.TransitionsExecuted[name] && d.TransitionFailure(state, task, name) == nil {
@@ -152,6 +153,42 @@ func (d PlanHandoffDomain) HasUnfailedHandoff(state *models.State, task *models.
 		}
 	}
 	return false
+}
+
+// expandsAutomatically reports whether auto transitions alone consume task's
+// output: at least one is available and applies, and no manual one does. The
+// automatic passes own such a source, so it needs no orchestrator checkpoint.
+// Availability is the transition pass's own, no-follow-up policy included.
+func (d PlanHandoffDomain) expandsAutomatically(state *models.State, task *models.Task) bool {
+	if d.resolver == nil || task == nil || d.InDomain(task) {
+		return false
+	}
+	approved, err := d.resolver.ApprovedStatus(task.RolePair)
+	if err != nil {
+		return false
+	}
+	applies := func(name string) bool {
+		return d.resolver.TransitionApplies(name, task.Output) &&
+			!(state.Config.NoFollowUp && d.resolver.IsPipelineTransition(name))
+	}
+	return slices.ContainsFunc(d.resolver.AvailableAutoTransitions(approved, task.TransitionsExecuted), applies) &&
+		!slices.ContainsFunc(d.resolver.AvailableManualTransitions(approved, task.TransitionsExecuted), applies)
+}
+
+// HasPendingAutoHandoff reports a planned source that an automatic pass still
+// has to expand. Like a held plan it keeps the sprint open: its children do not
+// exist yet. Each auto transition counts on its own, so one that ran does not
+// hide another still to run. A source no pass will expand (replanned,
+// cycle-blocked, or a Deep Review report whose repairs are refused) does not
+// count.
+func (d PlanHandoffDomain) HasPendingAutoHandoff(state *models.State) bool {
+	return slices.ContainsFunc(state.Sprint.Scope.Planned, func(id string) bool {
+		task := state.FindTask(id)
+		return isPlanningSource(task, d.planningPairs) && !task.TransitionsExecuted[models.ReplannedTransition] &&
+			d.expandsAutomatically(state, task) &&
+			!IsTransitionCycleBlocked(task) && !HasCycleBlockedDependency(task, state) &&
+			deepRepairAdmission(state, task) == nil
+	})
 }
 
 // HasHeldPlan reports whether a planned task is held for a human action. A

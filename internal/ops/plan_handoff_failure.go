@@ -225,8 +225,8 @@ func writeHandoffFailureAlert(projectRoot string, failure PlanHandoffFailure, no
 	})
 }
 
-// writeHandoffSkipAlert surfaces a passed plan's skipped transition that no
-// input observation classifies (D-172). It stays retryable, so the alert is
+// writeHandoffSkipAlert surfaces a skipped transition that no input observation
+// classifies: a passed plan's (D-172) or an auto-expanding source's (GH #260). It stays retryable, so the alert is
 // once per task, transition and masked error.
 func writeHandoffSkipAlert(projectRoot string, skipped TransitionFailure, now time.Time) error {
 	message := secretmask.New().MaskText(skipped.Error)

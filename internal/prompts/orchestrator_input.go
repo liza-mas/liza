@@ -137,6 +137,9 @@ type OrchestratorDashboardInput struct {
 	ReadyManyToOne int
 	// HeldPlan reports a planned task held for a human action.
 	HeldPlan bool
+	// PendingAutoHandoff reports a planned source an automatic transition still
+	// has to expand; like a held plan it keeps the sprint open.
+	PendingAutoHandoff bool
 	// BlockedAwaitPlanningHandoff reports blocked tasks that only wait for a
 	// planning hand-off; it ranks PLANNING_COMPLETE above BLOCKED_TASKS.
 	BlockedAwaitPlanningHandoff bool
@@ -177,7 +180,7 @@ func SelectOrchestratorWake(in *OrchestratorDashboardInput) WakeTrigger {
 	if len(in.PlanningTasks) > 0 && in.BlockedAwaitPlanningHandoff {
 		trigger = WakePlanningComplete
 	} else {
-		sprintComplete := state.AllPlannedTasksTerminalWith(in.SprintTerminals) && in.WakeOpen && !in.HeldPlan && in.OpenConcernCount == 0
+		sprintComplete := state.AllPlannedTasksTerminalWith(in.SprintTerminals) && in.WakeOpen && !in.HeldPlan && !in.PendingAutoHandoff && in.OpenConcernCount == 0
 		codingComplete := state.Goal.BaseCommit != nil && !hasIntegrationTaskInSprint(state)
 		blocked := len(in.ActionableBlockedIDs)
 		if blocked > 0 && len(in.IdleRecheckIDs) == blocked && (len(in.PlanningTasks) > 0 || in.ReadyManyToOne > 0) {

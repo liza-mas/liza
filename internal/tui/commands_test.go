@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/commands"
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/embedded"
@@ -543,6 +544,26 @@ func TestActionCmds_ReturnNonNil(t *testing.T) {
 				t.Fatalf("%s returned nil tea.Cmd", tt.name)
 			}
 		})
+	}
+}
+
+// The dashboard acts for the operator: it checkpoints unfinished work even with
+// no hand-off pending, whatever identity the shell exports.
+func TestCheckpointCmdForcesCheckpoint(t *testing.T) {
+	t.Setenv(brand.EnvName("AGENT_ID"), "orchestrator-1")
+	root := t.TempDir()
+	statePath, _ := testhelpers.SetupLizaDir(t, root)
+	state := testhelpers.CreateValidState()
+	state.Sprint.Status = models.SprintStatusInProgress
+	state.Tasks = []models.Task{testhelpers.BuildTaskByStatus("active", models.TaskStatusImplementing, time.Now().UTC())}
+	state.Sprint.Scope.Planned = []string{"active"}
+	bb := testhelpers.WriteInitialState(t, statePath, state)
+
+	if result, ok := checkpointCmd(root)().(CmdResultMsg); !ok || !result.Success {
+		t.Fatalf("result = %+v, want success", result)
+	}
+	if after, err := bb.Read(); err != nil || after.Sprint.Status != models.SprintStatusCheckpoint {
+		t.Fatalf("sprint = %v (%v), want CHECKPOINT", after.Sprint.Status, err)
 	}
 }
 

@@ -393,6 +393,8 @@ liza analyze
 ```bash
 liza sprint-checkpoint
 # Sets sprint.status: CHECKPOINT and generates sprint summary
+# With an agent identity: only for a pending hand-off or a complete
+# sprint; otherwise writes nothing, exits 0 and returns "no_op": true (--json)
 ```
 
 **liza agent** — Agent supervisor

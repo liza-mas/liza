@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -9,13 +10,37 @@ import (
 	"github.com/liza-mas/liza/internal/ops"
 )
 
+// SprintCheckpointNoOp is the result of an agent's request that needed no
+// checkpoint: nothing was written.
+type SprintCheckpointNoOp struct {
+	NoOp    bool   `json:"no_op"`
+	Message string `json:"message"`
+}
+
+// CreateSprintCheckpoint creates a checkpoint with an empty trigger, from which
+// ops detects a transition checkpoint. An operator always gets one; an agent
+// whose request has no reason gets a no-op instead.
+func CreateSprintCheckpoint(projectRoot string, byAgent bool) (*ops.SprintCheckpointResult, *SprintCheckpointNoOp, error) {
+	if !byAgent {
+		result, err := ops.SprintCheckpoint(projectRoot, "")
+		return result, nil, err
+	}
+	result, err := ops.AgentSprintCheckpoint(projectRoot, false)
+	if errors.Is(err, ops.ErrNoCheckpointDue) {
+		return nil, &SprintCheckpointNoOp{NoOp: true, Message: "No checkpoint created: " + ops.ErrNoCheckpointDue.Error()}, nil
+	}
+	return result, nil, err
+}
+
 // SprintCheckpointCommand creates a sprint checkpoint and prints the result to stdout.
-// Delegates business logic to ops.SprintCheckpoint.
-// CLI checkpoints pass an empty trigger; ops may auto-detect transition checkpoints.
-func SprintCheckpointCommand(projectRoot string) error {
-	result, err := ops.SprintCheckpoint(projectRoot, "")
+func SprintCheckpointCommand(projectRoot string, byAgent bool) error {
+	result, noOp, err := CreateSprintCheckpoint(projectRoot, byAgent)
 	if err != nil {
 		return fmt.Errorf("checkpoint: %w", err)
+	}
+	if noOp != nil {
+		fmt.Println(noOp.Message)
+		return nil
 	}
 
 	fmt.Println("Sprint checkpoint created")
