@@ -26,6 +26,14 @@ func signalProcessGroup(pid int, _ os.Signal) error {
 	return procscan.KillProcessTree(pid)
 }
 
+// signalProcess kills the tree pid roots, as signalProcessGroup does.
+func signalProcess(pid int, sig os.Signal) error {
+	return signalProcessGroup(pid, sig)
+}
+
+// inheritOnExec has nothing to pass: a Windows lock belongs to its process.
+func inheritOnExec([]*os.File) error { return nil }
+
 // reapProcessGroup cannot establish that a tree ended: once the root exited,
 // its PID may be reused, so killing or probing a tree by it could hit an
 // unrelated process. It fails closed; deferred validation refuses to run on

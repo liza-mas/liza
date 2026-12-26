@@ -339,7 +339,7 @@ func executeAcceptanceReceipt(ctx context.Context, root string, task *models.Tas
 	budget := acceptanceBatchTimeout(input.batchTimeoutSeconds)
 	held.progress.set(fmt.Sprintf("running canonical validation, batch budget %s", budget), time.Now().Add(budget))
 	worktree := git.New(root).GetWorktreePath(task.ID)
-	receipt.Commands, err = executeAcceptanceCommandsWith(ctx, task.ID, worktree, commands, indices, input.batchTimeoutSeconds, grant, held.files())
+	receipt.Commands, err = executeAcceptanceCommandsWith(ctx, task.ID, worktree, commands, indices, input.batchTimeoutSeconds, grant, held)
 	var timeout *acceptanceBatchTimeoutError
 	if errors.As(err, &timeout) && retry.applies() {
 		first := err
@@ -358,7 +358,7 @@ func executeAcceptanceReceipt(ctx context.Context, root string, task *models.Tas
 			retryLabel += ", clipped by " + retry.clippedBy
 		}
 		held.progress.set(fmt.Sprintf("batch timed out at command[%d]; re-running the whole batch once, budget %s (admission_timeout_retry, ruling %s)", timeout.Index, retryLabel, retry.ruling), time.Now().Add(retryBudget))
-		receipt.Commands, err = executeAcceptanceCommandsWith(ctx, task.ID, worktree, commands, indices, retry.seconds, grant, held.files())
+		receipt.Commands, err = executeAcceptanceCommandsWith(ctx, task.ID, worktree, commands, indices, retry.seconds, grant, held)
 		if errors.Is(err, errAcceptanceBatchTimedOut) {
 			return nil, refuse(fmt.Sprintf("the whole-batch retry at %s also timed out", retryLabel))
 		}

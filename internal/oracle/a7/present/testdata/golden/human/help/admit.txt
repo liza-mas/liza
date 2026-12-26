@@ -10,11 +10,14 @@ last slot when it has more than one; a running command is never preempted. A
 command matching no class runs at once.
 Wrap shell syntax as sh -c '...'. With runtime inputs, put admit outside:
 liza admit -- liza run-live --task <id> -- <command>
-The command runs in its own process group with inherited stdio. Interrupts
-are forwarded to the group, and its slots are released only once the group
-is gone; if a descendant may survive, the slots stay held until it exits and
-admit fails naming the slot directories. A class still full after --max-wait
-is refused without running the command. The exit code is the command's.
+Inside a command that already holds the class (canonical validation, a
+deferred probe, another admit), it runs at once in that slot and in the
+caller's process group, waiting only for classes the caller lacks.
+Otherwise the command runs in its own process group. Interrupts are forwarded
+to the group, and its slots are released only once the group is gone; if a
+descendant may survive, the slots stay held until it exits and admit fails
+naming the slot directories. Stdio is inherited. A class still full after
+--max-wait is refused without running the command. The exit code is the command's.
 Usage:
 liza admit [--max-wait <seconds>] -- <command> [args...] [flags]
 Flags:

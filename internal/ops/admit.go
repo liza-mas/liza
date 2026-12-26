@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
@@ -64,6 +65,12 @@ var admitReapSupported = runtime.GOOS != "windows"
 // the slots, and releases them once the group is gone. A command matching no
 // class runs at once. It returns the command's exit code; on an error no
 // command ran, except with AdmitSurvivorError.
+//
+// Started by a command that already runs in a class's slot, it is nested: it
+// waits only for classes no holder above it has, and its command stays in the
+// caller's process group, so whatever stops the holder's group stops it too.
+// It cannot reap a group it shares, so slots it took itself stay with its
+// command's processes until the last one exits.
 func RunAdmitted(projectRoot string, input AdmitInput) (int, error) {
 	if len(input.Argv) == 0 || input.Argv[0] == "" {
 		return -1, &PreconditionError{Reason: "admit requires a command after --"}
@@ -77,6 +84,8 @@ func RunAdmitted(projectRoot string, input AdmitInput) (int, error) {
 	}
 	limits := models.AdmissionLimitsFor(models.Config{AdmissionLimits: state.Config.AdmissionLimits}, []string{strings.Join(input.Argv, " ")})
 	slots := newLocalAdmissionSlots(input.MaxWait)
+	slots.inheritClaims(projectRoot, os.Getenv(brand.EnvName(admissionHeldEnvSuffix)), state.Config.AdmissionLimits)
+	nested := len(slots.inherited) > 0
 	if len(limits) > 0 {
 		if err := acquireUntilSignal(projectRoot, slots, limits, input.Signals); err != nil {
 			return -1, err
@@ -86,8 +95,20 @@ func RunAdmitted(projectRoot string, input AdmitInput) (int, error) {
 	cmd := exec.CommandContext(context.Background(), input.Argv[0], input.Argv[1:]...)
 	cmd.Dir = input.Dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = input.Stdin, input.Stdout, input.Stderr
-	cmd.ExtraFiles = slots.files()
-	configProcessGroupKill(cmd)
+	cmd.Env = slots.environment(cmd.Environ()) // Environ sets PWD to Dir.
+	deliver := signalProcessGroup
+	if nested {
+		deliver = signalProcess
+		// ExtraFiles would take the numbers of the descriptors inherited from
+		// the holder (its slots, the deferred runner's lock) and drop them.
+		if err := inheritOnExec(slots.files()); err != nil {
+			slots.release()
+			return -1, fmt.Errorf("admit could not pass its slots to the command: %w", err)
+		}
+	} else {
+		cmd.ExtraFiles = slots.files()
+		configProcessGroupKill(cmd)
+	}
 	cmd.WaitDelay = admitWaitDelay
 	if err := cmd.Start(); err != nil {
 		slots.release()
@@ -100,7 +121,7 @@ func RunAdmitted(projectRoot string, input AdmitInput) (int, error) {
 		for {
 			select {
 			case sig := <-input.Signals:
-				_ = signalProcessGroup(cmd.Process.Pid, sig)
+				_ = deliver(cmd.Process.Pid, sig)
 			case <-done:
 				return
 			}
@@ -117,6 +138,10 @@ func RunAdmitted(projectRoot string, input AdmitInput) (int, error) {
 	if waitErr != nil && !errors.As(waitErr, &exitErr) {
 		// WaitDelay expired on inherited stdio; the group is reaped below.
 		code = max(code, 1)
+	}
+	if nested && admitReapSupported {
+		slots.abandon()
+		return code, nil
 	}
 	if len(limits) == 0 {
 		return code, nil

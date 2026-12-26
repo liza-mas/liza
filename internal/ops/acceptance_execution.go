@@ -69,9 +69,10 @@ func acceptanceBatchTimeout(timeoutSeconds int) time.Duration {
 // kills the running command's process group like the batch timeout does.
 // indices[i] is commands[i]'s canonical validation index, which diagnostics
 // name; nil means commands is the whole canonical list. Every command inherits
-// the admission slot descriptors in inherit (ADR-0209).
-func executeAcceptanceCommandsWith(ctx context.Context, taskID, worktree string, commands []string, indices []int, timeoutSeconds int, grant *runtimeInputGrant, inherit []*os.File) ([]models.AcceptanceCommandResult, error) {
-	environ := os.Environ()
+// the admission slots in held, as descriptors and as the claim a nested admit
+// reads (ADR-0209).
+func executeAcceptanceCommandsWith(ctx context.Context, taskID, worktree string, commands []string, indices []int, timeoutSeconds int, grant *runtimeInputGrant, held *admissionSlots) ([]models.AcceptanceCommandResult, error) {
+	environ := held.environment(os.Environ())
 	masked := environ
 	if grant != nil {
 		masked = slices.Clone(environ)
@@ -123,7 +124,7 @@ func executeAcceptanceCommandsWith(ctx context.Context, taskID, worktree string,
 		}
 		cmd.Stdout, cmd.Stderr = output, output
 		cmd.Env = grant.commandEnvironment(environ, command)
-		cmd.ExtraFiles = inherit
+		cmd.ExtraFiles = held.files()
 		configProcessGroupKill(cmd)
 		cmd.WaitDelay = acceptanceCommandWaitDelay
 		err = cmd.Run()

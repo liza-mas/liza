@@ -733,6 +733,11 @@ is gone; if a descendant may survive, the slots stay held until it exits and
 `admit` fails naming the slot directories. Put `admit` outside `run-live`,
 never inside it.
 
+An `admit` started by a command that already holds the class, such as a
+canonical validation command or a script it calls, runs at once in that slot
+instead of waiting for another. It still waits for any other class it matches.
+Whatever stops the outer command stops it too.
+
 ### Admission timeout retry
 
 A batch that times out under contention usually passes unchanged or at a larger

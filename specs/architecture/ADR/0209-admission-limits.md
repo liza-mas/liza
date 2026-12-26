@@ -193,3 +193,44 @@ none.
 - **Not changed:** non-preemption; probes may still hold every slot of a class
   and delay a submit until one finishes. Upgrade trigger: submits refused
   `RETRYABLE` while probes held the class.
+
+## Amendment (2026-12-26, issue #239)
+
+Task prompts teach the `admit -- <command>` form, so it reached plans'
+canonical validation. The submit held the class's slot, the `admit` inside its
+command queued for another as a local run, and the submit waited for its own
+command: always at `max_concurrent = 1`, at 2 with one such submit, at L with
+L − 1 at once. Deferred probes and an outer `admit` had the same self-wait.
+Admission is now re-entrant.
+
+- **Claim.** Taking a slot writes a fresh random generation to
+  `slot-<i>.generation`, under the queue lock where every slot is taken;
+  without it the slot is not taken. Canonical execution, probes and `admit`
+  start their commands with a variable listing the slots they hold and those
+  generations. Each writes only what it vouches for: the engine drops a value
+  it was started with, `admit` adds to the live ones.
+- **Check.** A claim counts only for a slot of the same project and a
+  configured class that still has that generation and is still locked, both
+  read under the queue lock. A slot freed or taken again vouches for nothing.
+- **Nested run.** An `admit` with any live claim waits only for the matched
+  classes no claim covers. Its command stays in the caller's process group,
+  whatever its text matches, so a batch timeout, a probe's reap or an outer
+  `admit`'s reap stops the whole chain. It cannot reap a group it shares, so a
+  slot it took itself stays with its command's processes until the last exits.
+  Its command inherits the holder's descriptors beside its own.
+- **From a lane.** `admit` also resolves its project from a deferred-validation
+  lane worktree, where probes start their commands: Git names the owning
+  project, never the claim. Other commands keep refusing a lane.
+- **Ceilings.** Nested runs in parallel share one slot, as the same commands
+  without `admit` do. A nested run waiting for a further class keeps the first
+  meanwhile; two crossing each other wait until `--max-wait` or the batch
+  budget, as before. A descendant that leaves the group (`setsid`) escapes, as
+  before.
+- **Mixed binaries.** A nested `admit` needs both itself and its holder
+  upgraded, else it queues as before. An older binary taking a slot writes no
+  generation, so a stale claim on that slot could pass until older processes
+  have drained.
+- **Rejected.** Refusing the form at plan check: it leaves reviewed contracts
+  stuck and misses an `admit` inside a script. Proving a hold by its owner
+  metadata (best-effort diagnostics) or by a second lock (a process can keep it
+  without the slot).

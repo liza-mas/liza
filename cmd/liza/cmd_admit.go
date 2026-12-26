@@ -10,6 +10,7 @@ import (
 
 	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/ops"
+	"github.com/liza-mas/liza/internal/paths"
 	"github.com/spf13/cobra"
 )
 
@@ -28,16 +29,20 @@ command matching no class runs at once.
 Wrap shell syntax as sh -c '...'. With runtime inputs, put admit outside:
   %s -- %s --task <id> -- <command>
 
-The command runs in its own process group with inherited stdio. Interrupts
-are forwarded to the group, and its slots are released only once the group
-is gone; if a descendant may survive, the slots stay held until it exits and
-admit fails naming the slot directories. A class still full after --max-wait
-is refused without running the command. The exit code is the command's.`, brand.Command("admit"), brand.Command("run-live")),
+Inside a command that already holds the class (canonical validation, a
+deferred probe, another admit), it runs at once in that slot and in the
+caller's process group, waiting only for classes the caller lacks.
+
+Otherwise the command runs in its own process group. Interrupts are forwarded
+to the group, and its slots are released only once the group is gone; if a
+descendant may survive, the slots stay held until it exits and admit fails
+naming the slot directories. Stdio is inherited. A class still full after
+--max-wait is refused without running the command. The exit code is the command's.`, brand.Command("admit"), brand.Command("run-live")),
 	Args:         cobra.MinimumNArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		maxWait, _ := cmd.Flags().GetInt("max-wait")
-		projectRoot, err := requireProjectRoot()
+		projectRoot, err := requireAdmitRoot()
 		if err != nil {
 			return err
 		}
@@ -68,6 +73,25 @@ is refused without running the command. The exit code is the command's.`, brand.
 		}
 		return nil
 	},
+}
+
+// requireAdmitRoot is requireProjectRoot for a command that a deferred probe may
+// run too: it also accepts the lane worktree the probe starts in. Git names the
+// project that owns the worktree; nothing is read from the environment.
+func requireAdmitRoot() (string, error) {
+	projectRoot, err := requireProjectRoot()
+	if err == nil {
+		return projectRoot, nil
+	}
+	if explicit, _ := rootCmd.PersistentFlags().GetString("project-root"); explicit != "" {
+		return "", err
+	}
+	owner, ownerErr := paths.GetProjectRoot()
+	dir, dirErr := os.Getwd()
+	if ownerErr == nil && dirErr == nil && ops.IsDeferredValidationLane(owner, dir) {
+		return owner, nil
+	}
+	return "", err
 }
 
 func init() {

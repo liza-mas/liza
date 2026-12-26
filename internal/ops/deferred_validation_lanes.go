@@ -220,6 +220,27 @@ func (r *deferredValidationRunner) laneWorktree(i int) string {
 	return filepath.Join(r.dir, fmt.Sprintf(deferredLaneWorktreeFormat, i))
 }
 
+// IsDeferredValidationLane reports whether dir is exactly one of projectRoot's
+// lane worktrees, the directory its deferred commands start in; a
+// subdirectory of one is not.
+func IsDeferredValidationLane(projectRoot, dir string) bool {
+	lanes, err := filepath.EvalSymlinks(deferredValidationDir(projectRoot))
+	if err != nil {
+		return false
+	}
+	lane, err := filepath.EvalSymlinks(dir)
+	if err != nil || filepath.Dir(lane) != lanes {
+		return false
+	}
+	name := filepath.Base(lane)
+	if name == deferredLaneWorktreeName {
+		return true
+	}
+	var i int
+	_, err = fmt.Sscanf(name, deferredLaneWorktreeFormat, &i)
+	return err == nil && i > 0 && name == fmt.Sprintf(deferredLaneWorktreeFormat, i)
+}
+
 // resetLanes recreates n lane worktrees from scratch at commit, so nothing a
 // predecessor left survives, and removes lanes a larger batch left. Git's
 // worktree bookkeeping is shared, so this runs before any lane starts, one
@@ -394,7 +415,12 @@ func (r *deferredValidationRunner) probe(ctx context.Context, config models.Conf
 	}
 	result.StartedAt = time.Now().UTC()
 	res := r.run(ctx, time.Duration(command.TimeoutSeconds)*time.Second, true, func(ctx context.Context) (*exec.Cmd, error) {
-		return shellCommandContext(ctx, command.Command, worktree)
+		cmd, err := shellCommandContext(ctx, command.Command, worktree)
+		if err != nil {
+			return nil, err
+		}
+		cmd.Env = slots.environment(cmd.Environ()) // Environ sets PWD to Dir.
+		return cmd, nil
 	}, slots.files()...)
 	if res.orphaned {
 		slots.abandon() // The slots stay with the descendants, like the runner lock.

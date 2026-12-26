@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // configProcessGroupKill sets up the command to run in its own process group
@@ -23,11 +25,27 @@ func configProcessGroupKill(cmd *exec.Cmd) {
 // signalProcessGroup delivers sig to every member of the process group pid
 // leads (a configProcessGroupKill command).
 func signalProcessGroup(pid int, sig os.Signal) error {
+	return signalProcess(-pid, sig)
+}
+
+// signalProcess delivers sig to the process pid.
+func signalProcess(pid int, sig os.Signal) error {
 	number, ok := sig.(syscall.Signal)
 	if !ok {
 		number = syscall.SIGTERM
 	}
-	return syscall.Kill(-pid, number)
+	return syscall.Kill(pid, number)
+}
+
+// inheritOnExec lets every command this process starts from now on inherit
+// files at their current descriptor numbers.
+func inheritOnExec(files []*os.File) error {
+	for _, file := range files {
+		if _, err := unix.FcntlInt(file.Fd(), unix.F_SETFD, 0); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // processGroupPollInterval spaces the probes for a killed process group's

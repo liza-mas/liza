@@ -157,6 +157,14 @@ func TestNonDefaultBrandAdmissionLimitHelp(t *testing.T) {
 	assertNoDefaultBrandLeaks(t, "admission-limit set help", help)
 }
 
+func TestNonDefaultBrandAdmitHelp(t *testing.T) {
+	bin := buildNonDefaultBrandBinary(t)
+	help := runBrandSmokeCommand(t, bin, "admit", "--help")
+	assertContains(t, help, "acme-agent admit -- acme-agent run-live --task <id> -- <command>")
+	assertContains(t, help, "Inside a command that already holds the class")
+	assertNoDefaultBrandLeaks(t, "admit help", help)
+}
+
 func TestNonDefaultBrandRefreshProjectHelp(t *testing.T) {
 	bin := buildNonDefaultBrandBinary(t)
 	help := runBrandSmokeCommand(t, bin, "refresh-project", "--help")

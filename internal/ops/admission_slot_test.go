@@ -534,7 +534,7 @@ func TestAdmissionWaiterTakesNoSlotOnceAHigherTierQueued(t *testing.T) {
 		}
 	}
 	type result struct {
-		held *filelock.Held
+		held *admissionSlot
 		err  error
 	}
 	results := make(chan result, 1)

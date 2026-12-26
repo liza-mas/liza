@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/filelock"
 	"github.com/liza-mas/liza/internal/models"
@@ -39,6 +41,7 @@ const (
 	admissionWaitLockOperation  = "admission-slot-wait"
 	admissionSlotLockOperation  = "admission-slot"
 	admissionPruneLockOperation = "admission-slot-prune"
+	admissionClaimLockOperation = "admission-slot-claim"
 )
 
 // admissionQueueDirName is the per-class directory of waiter tickets.
@@ -50,6 +53,20 @@ const admissionDirMode = 0o755
 // admissionTicketNonceBytes is the random part of a ticket name, which keeps
 // tickets created in the same nanosecond apart.
 const admissionTicketNonceBytes = 8
+
+// admissionGenerationBytes is the random part of a slot's generation.
+const admissionGenerationBytes = 16
+
+// admissionGenerationFileSuffix names the file beside a slot that holds the
+// generation of its latest acquisition, and admissionGenerationFileMode its mode.
+const (
+	admissionGenerationFileSuffix = ".generation"
+	admissionGenerationFileMode   = 0o600
+)
+
+// admissionHeldEnvSuffix is the suffix brand turns into the variable that tells
+// a command which slots it already runs in: a JSON list of admissionClaim.
+const admissionHeldEnvSuffix = "ADMISSION_HELD"
 
 // Lock-file names filelock derives from a protected path (filelock.go): the
 // lock itself and its owner metadata. filelock exports no constant for them.
@@ -143,8 +160,12 @@ func (tier admissionTier) usableSlots(maxConcurrent int) int {
 type admissionSlots struct {
 	deadline time.Time
 	tier     admissionTier
-	classes  []string
-	held     []*filelock.Held
+	// classes are the ones acquire skips: held here or, for a nested admit,
+	// by a holder it runs under.
+	classes []string
+	held    []*admissionSlot
+	// inherited are the live claims of the holders a nested admit runs under.
+	inherited []admissionClaim
 	// progress, when a submit owns the slots, hears their queue wait and the
 	// batch they admit.
 	progress *submitProgress
@@ -203,12 +224,65 @@ func (s *admissionSlots) acquire(ctx context.Context, projectRoot string, limits
 // to a child.
 func (s *admissionSlots) files() []*os.File {
 	var files []*os.File
+	if s == nil {
+		return nil
+	}
 	for _, held := range s.held {
 		if file := held.File(); file != nil {
 			files = append(files, file)
 		}
 	}
 	return files
+}
+
+// environment returns base with the claim on every slot s holds or inherited,
+// which an admit started under them reads (inheritClaims). It replaces any
+// claim base carries, so a command never sees one its starter did not vouch for.
+func (s *admissionSlots) environment(base []string) []string {
+	name := brand.EnvName(admissionHeldEnvSuffix)
+	env := models.ScrubEnvironment(base, map[string]bool{name: true})
+	if s == nil {
+		return env
+	}
+	claims := slices.Clone(s.inherited)
+	for _, held := range s.held {
+		claims = append(claims, held.claim)
+	}
+	if len(claims) == 0 {
+		return env
+	}
+	value, err := json.Marshal(claims)
+	if err != nil {
+		log.Printf("WARNING: admission slots not passed on, a nested admit will queue: %v", err)
+		return env
+	}
+	return append(env, name+"="+string(value))
+}
+
+// inheritClaims adopts the live claims in value, this process's own
+// admissionHeldEnvSuffix variable: acquire then skips their classes, because a
+// command waiting for the slot it runs in would never get it (issue #239).
+// Only slots of projectRoot's classes in limits count; anything else is ignored.
+func (s *admissionSlots) inheritClaims(projectRoot, value string, limits []models.AdmissionLimit) {
+	if value == "" {
+		return
+	}
+	var claims []admissionClaim
+	if err := json.Unmarshal([]byte(value), &claims); err != nil {
+		// The error could quote the variable's value.
+		log.Printf("WARNING: %s ignored: not a list of admission slots", brand.EnvName(admissionHeldEnvSuffix))
+		return
+	}
+	slotsDir := paths.New(projectRoot).AdmissionSlotsDir()
+	for _, claim := range claims {
+		configured := slices.ContainsFunc(limits, func(limit models.AdmissionLimit) bool {
+			return limit.Class == claim.Class && models.ValidateAdmissionLimit(limit) == nil
+		})
+		if configured && claim.live(slotsDir) {
+			s.inherited = append(s.inherited, claim)
+			s.classes = append(s.classes, claim.Class)
+		}
+	}
 }
 
 // release unlocks every slot, also for any command still holding an
@@ -229,6 +303,89 @@ func (s *admissionSlots) abandon() {
 		_ = file.Close()
 	}
 	s.classes, s.held = nil, nil
+}
+
+// admissionSlot is one held slot and the claim that names this hold.
+type admissionSlot struct {
+	*filelock.Held
+	claim admissionClaim
+}
+
+// admissionClaim names one hold of a slot: the slot, and the generation its
+// acquisition wrote.
+type admissionClaim struct {
+	SlotsDir   string `json:"slots_dir"`
+	Class      string `json:"class"`
+	Slot       int    `json:"slot"`
+	Generation string `json:"generation"`
+}
+
+// live reports whether the claimed hold is one of slotsDir's and still lasts:
+// the slot is locked and was not taken again since. Paths come from slotsDir,
+// a configured class and a bounded index, never from the claim's own text.
+// Both are read under the queue lock, where slots are taken, so no waiter sees
+// a free slot held by this probe.
+func (c admissionClaim) live(slotsDir string) bool {
+	if c.Generation == "" || c.Slot < 0 || c.Slot >= models.MaxAdmissionLimitConcurrent {
+		return false
+	}
+	claimed, claimedErr := os.Stat(c.SlotsDir)
+	own, ownErr := os.Stat(slotsDir)
+	if claimedErr != nil || ownErr != nil || !os.SameFile(claimed, own) {
+		return false
+	}
+	dir := filepath.Join(slotsDir, c.Class)
+	queue := filepath.Join(dir, admissionQueueDirName)
+	if _, err := os.Stat(queue); err != nil {
+		return false // Every hold of the class created it.
+	}
+	live := false
+	err := filelock.New(queue).WithLockOperation(admissionQueueLockOperation, func() error {
+		slot := admissionSlotPath(dir, c.Slot)
+		generation, err := os.ReadFile(slot + admissionGenerationFileSuffix)
+		if err != nil || string(generation) != c.Generation {
+			return err
+		}
+		held, acquired, err := filelock.New(slot).TryHold(admissionClaimLockOperation)
+		if err != nil {
+			return err
+		}
+		if acquired {
+			return held.Release()
+		}
+		live = true
+		return nil
+	})
+	if err != nil {
+		log.Printf("WARNING: claim on an admission slot of class %s ignored: %v", c.Class, err)
+		return false
+	}
+	return live
+}
+
+func admissionSlotPath(dir string, index int) string {
+	return filepath.Join(dir, fmt.Sprintf("slot-%d", index))
+}
+
+// writeAdmissionGeneration gives slot, which the caller just locked under the
+// queue lock, a generation no earlier hold had. It creates the file anew, so a
+// link left at its path is replaced, not followed.
+func writeAdmissionGeneration(slot string) (string, error) {
+	random := make([]byte, admissionGenerationBytes)
+	if _, err := rand.Read(random); err != nil {
+		return "", err
+	}
+	generation := hex.EncodeToString(random)
+	path := slot + admissionGenerationFileSuffix
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, admissionGenerationFileMode)
+	if err != nil {
+		return "", err
+	}
+	_, err = file.WriteString(generation)
+	return generation, errors.Join(err, file.Close())
 }
 
 // currentAdmissionMax reads class's stored max_concurrent without the state
@@ -259,7 +416,7 @@ func currentAdmissionMax(statePath, class string) (int, bool) {
 // max_concurrent: once the head waiter has found every slot held, on its next
 // poll and then at most every admissionLimitRefreshInterval, keeping the last
 // known value when it reports none (D-180). A zero deadline never expires.
-func acquireAdmissionSlot(ctx context.Context, dir string, limit models.AdmissionLimit, deadline time.Time, tier admissionTier, queued func(ahead int), current func() (int, bool)) (*filelock.Held, error) {
+func acquireAdmissionSlot(ctx context.Context, dir string, limit models.AdmissionLimit, deadline time.Time, tier admissionTier, queued func(ahead int), current func() (int, bool)) (*admissionSlot, error) {
 	started := time.Now()
 	queue := filepath.Join(dir, admissionQueueDirName)
 	if err := os.MkdirAll(queue, admissionDirMode); err != nil {
@@ -304,7 +461,7 @@ func acquireAdmissionSlot(ctx context.Context, dir string, limit models.Admissio
 				}
 			}
 			full = true
-			var held *filelock.Held
+			var held *admissionSlot
 			held, ahead, err = takeAdmissionSlot(dir, tier.usableSlots(limit.MaxConcurrent), queueLock, queue, ticketPath)
 			if err != nil {
 				return nil, err
@@ -353,18 +510,26 @@ func acquireAdmissionSlot(ctx context.Context, dir string, limit models.Admissio
 // no slot is tried and ahead reports how many wait before ticketPath. Both
 // happen under the queue lock, where tickets are created: a caller with a
 // single attempt never finds a slot held by a waiter about to give it back.
-func takeAdmissionSlot(dir string, usable int, queueLock *filelock.FileLock, queue, ticketPath string) (held *filelock.Held, ahead int, err error) {
+// The slot's new generation is written there too; without one it is not taken.
+func takeAdmissionSlot(dir string, usable int, queueLock *filelock.FileLock, queue, ticketPath string) (held *admissionSlot, ahead int, err error) {
 	err = queueLock.WithLockOperation(admissionQueueLockOperation, func() error {
 		if ahead, err = admissionTicketsAhead(queue, ticketPath); err != nil || ahead > 0 {
 			return err
 		}
 		for i := range usable {
-			slot, acquired, err := filelock.New(filepath.Join(dir, fmt.Sprintf("slot-%d", i))).TryHold(admissionSlotLockOperation)
+			path := admissionSlotPath(dir, i)
+			slot, acquired, err := filelock.New(path).TryHold(admissionSlotLockOperation)
 			if err != nil {
 				return err
 			}
 			if acquired {
-				held = slot
+				generation, err := writeAdmissionGeneration(path)
+				if err != nil {
+					return errors.Join(fmt.Errorf("admission slot generation not written: %w", err), slot.Release())
+				}
+				held = &admissionSlot{Held: slot, claim: admissionClaim{
+					SlotsDir: filepath.Dir(dir), Class: filepath.Base(dir), Slot: i, Generation: generation,
+				}}
 				return nil
 			}
 		}
