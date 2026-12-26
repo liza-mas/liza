@@ -23,7 +23,7 @@
         },
         {
           "operation": "record-rejection-rca",
-          "version": 1
+          "version": 2
         },
         {
           "operation": "replace-task",
@@ -31,7 +31,7 @@
         },
         {
           "operation": "resume-rejection-rca",
-          "version": 1
+          "version": 2
         },
         {
           "operation": "set-task-output",

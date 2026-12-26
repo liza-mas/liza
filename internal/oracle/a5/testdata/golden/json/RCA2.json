@@ -9,7 +9,7 @@
             "constraint": "at least one contribution is required",
             "field": "/contributions",
             "safe_action": "correct_input",
-            "schema_version": 1,
+            "schema_version": 2,
             "value_class": "missing"
           }
         ],
@@ -20,7 +20,7 @@
         "task_id": "",
         "task_status": "UNKNOWN"
       },
-      "message": "record-rejection-rca: INVALID_INPUT (safe_action=correct_input): payload rejected by the record-rejection-rca schema, version 1: /contributions at least one contribution is required"
+      "message": "record-rejection-rca: INVALID_INPUT (safe_action=correct_input): payload rejected by the record-rejection-rca schema, version 2: /contributions at least one contribution is required"
     },
     "ok": false,
     "result": {
@@ -29,7 +29,7 @@
           "constraint": "at least one contribution is required",
           "field": "/contributions",
           "safe_action": "correct_input",
-          "schema_version": 1,
+          "schema_version": 2,
           "value_class": "missing"
         }
       ],

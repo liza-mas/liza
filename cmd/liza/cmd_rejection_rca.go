@@ -36,11 +36,26 @@ var recordRejectionRCACmd = newRejectionRCACmd(rejectionRCACommand{
 }, "Record a classified rejection RCA on a task held by the rejection-RCA gate",
 	`Record the durable root-cause analysis a high-churn rejection gate requires.
 
-The --rca-file content is exactly the request object: schema_version, summary
-and contributions, each contribution naming a rejection_index, one or more
-categories (product_defect, capability_failure, lifecycle_retry, unknown) and
-bounded evidence. The gate's threshold, rejection count and timing are seeded by
-the gate and cannot be sent. Resubmitting an equivalent request is NO_CHANGE.
+The --rca-file content is exactly the request object: schema_version (2),
+summary, contributions and commitments. Each contribution names a
+rejection_index, one or more categories (product_defect, capability_failure,
+lifecycle_retry, unknown) and bounded evidence. The gate's threshold, rejection
+count and timing are seeded by the gate and cannot be sent. Resubmitting an
+equivalent request is NO_CHANGE; a different one replaces the analysis.
+
+commitments is required when a contribution is a product_defect, and refused
+otherwise. Each one is something the work was held to, with whether it still
+holds given what it has cost:
+  kind            requirement, design_choice or demanded_proof
+  statement       what the work was held to
+  owner_document  the document that owns it
+  findings        [{rejection_index, finding}]: the findings it explains;
+                  every product_defect rejection needs at least one
+  answer          holds, should_change or owner_decides
+  reason          why, given the cost so far
+  correction      only with should_change, once it is corrected:
+                  {kind: reviewed_correction, reference: <merged task ID>} or
+                  {kind: authorized_replacement, reference: <human decision>}
 
 Requires a registered orchestrator with the record-rejection-rca capability.
 Preflight the file with `+"`"+brand.Command("validate-payload", "record-rejection-rca", "--payload", "<file>")+"`"+`
@@ -54,10 +69,15 @@ var resumeRejectionRCACmd = newRejectionRCACmd(rejectionRCACommand{
 }, "Close a recorded rejection-RCA gate with an authorized recovery disposition",
 	`Record the recovery disposition that closes a task's rejection-RCA gate.
 
-The --disposition-file content is exactly the request object: schema_version,
-recovery_path (implementation_correction, capability_reroute, lifecycle_repair,
-rescope, human_override) and rationale, required for human_override. The restore
-mode, actor, lifecycle version and decision time are derived, not sent.
+The --disposition-file content is exactly the request object: schema_version (2),
+recovery_path (implementation_correction, commitment_correction,
+capability_reroute, lifecycle_repair, rescope, human_override) and rationale,
+required for human_override. The restore mode, actor, lifecycle version and
+decision time are derived, not sent.
+
+The recorded commitments decide which path is accepted. While one waits for its
+owner, only human_override is. While one should change, the task is rescoped, or
+resumed with commitment_correction once every correction is recorded.
 
 The task stays BLOCKED: unblock-task then restores it in the form the derived
 restore mode allows. Requires a recorded RCA and a registered orchestrator with

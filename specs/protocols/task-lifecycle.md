@@ -545,13 +545,29 @@ The JSON file is exactly `RejectionRCARequest`:
 
 ```json
 {
-  "schema_version": 1,
-  "summary": "Required validation could not run in the assigned session.",
+  "schema_version": 2,
+  "summary": "Three attempts to prove every file open is recorded; one session lacked the tool.",
   "contributions": [
     {
       "rejection_index": 1,
       "categories": ["capability_failure"],
       "evidence": ["Review history entry 1: required validation tool unavailable."]
+    },
+    {
+      "rejection_index": 2,
+      "categories": ["product_defect"],
+      "evidence": ["Review history entry 2: the recorder misses symlinks."]
+    }
+  ],
+  "commitments": [
+    {
+      "kind": "demanded_proof",
+      "statement": "the test recorder lists every file the process opens",
+      "owner_document": "specs/plans/recorder.md#validation",
+      "findings": [{"rejection_index": 2, "finding": "the recorder misses symlinks"}],
+      "answer": "should_change",
+      "reason": "Three attempts went into the recorder and none into shipped behavior.",
+      "correction": {"kind": "reviewed_correction", "reference": "recorder-plan-fix"}
     }
   ]
 }
@@ -567,10 +583,35 @@ contribution (64 bytes each), and at most four evidence entries (256 bytes each)
 An index above the task's durable rejection count fails a state precondition,
 not structural validation.
 
+**Commitments.** A `product_defect` says the work missed something it was held
+to; `commitments` says what that was and whether it still holds, given what it
+has cost ([ADR-0261](../architecture/ADR/0261-question-the-commitment-behind-repeated-rejections.md)).
+They are required when any contribution is a `product_defect` and refused
+otherwise, because capability and lifecycle failures question nothing about the
+work. Each commitment has:
+
+| Field | Content |
+|-------|---------|
+| `kind` | `requirement`, `design_choice` or `demanded_proof` |
+| `statement` | What the work was held to (512 bytes) |
+| `owner_document` | The document that owns it (256 bytes); recorded, not resolved |
+| `findings` | 1–16 of `{rejection_index, finding}` (256 bytes each): the findings it explains. An index must name a `product_defect` contribution, and every such contribution needs at least one finding |
+| `answer` | `holds`, `should_change` or `owner_decides` |
+| `reason` | Why, given the cost so far (1024 bytes) |
+| `correction` | Only with `should_change`, once it is corrected: `{kind, reference}` (256 bytes), see below |
+
+A request holds at most eight commitments. A `reviewed_correction` references a
+task merged here after an independent review; a task merged by external
+reconciliation does not qualify. An `authorized_replacement` references a human
+decision, which is recorded and not looked up. The engine checks that each
+commitment is answered and each correction recorded, not that the answers are
+right.
+
 The stored `RejectionRCARecord` separates provenance: the gate seeds
 `schema_version`, `threshold`, `rejection_count`, `gated_at` and `gating_commit`;
-recording writes normalized `summary` and `contributions`, then derives
-`fingerprint`, `recorded_at` and `recorded_by`. Seeded values remain unchanged.
+recording writes normalized `summary`, `contributions` and `commitments`, then derives
+`fingerprint`, `recorded_at` and `recorded_by`. Seeded values remain unchanged,
+except that `schema_version` becomes the request's.
 Requests cannot supply record-only fields. Identity covers only the normalized
 request, so whitespace/category-order-equivalent resubmissions return `NO_CHANGE`
 without another history entry; materially changed RCA content replaces the caller
@@ -582,9 +623,9 @@ with exactly `RejectionRCADispositionRequest`:
 
 ```json
 {
-  "schema_version": 1,
-  "recovery_path": "capability_reroute",
-  "rationale": "Reroute validation to a session with the required tool."
+  "schema_version": 2,
+  "recovery_path": "commitment_correction",
+  "rationale": "The plan now asks for a smaller proof; resume against it."
 }
 ```
 
@@ -594,6 +635,28 @@ resume. The stored disposition contains `recovery_path` and `rationale` plus
 derived `restore_mode`, `actor` (authenticated agent), `lifecycle_version`
 (task lifecycle revision), `decided_at` (transaction time) and `iteration_exempt`.
 Resume closes the gate but leaves the task `BLOCKED`.
+
+The recorded commitments decide which path resume accepts:
+
+| Recorded commitments | Accepted paths |
+|----------------------|----------------|
+| None, or every one `holds` | every path except `commitment_correction` |
+| One `should_change`, without its correction | `rescope`, `human_override` |
+| One or more `should_change`, all corrected | `commitment_correction`, `rescope`, `human_override` |
+| One `owner_decides` | `human_override` only |
+
+While the gate is open and a commitment is `owner_decides`, the task is on hold:
+`supersede-task`, `replace-task` and plan-declared replacement refuse it too, so
+the question cannot be dropped with the task. A new analysis that records the
+owner's answer, or `human_override`, releases it. `cancel-task` stays available.
+
+A record stored with schema version 1 stays valid. If it is still open and holds
+a `product_defect`, only `rescope` and `human_override` accept it as it is; the
+other paths need a new analysis.
+
+Resume never stores a path its analysis refuses. State that holds such a pair is
+invalid, and `unblock-task` refuses it before any Git effect. A version 1 record
+that is already closed keeps the path it was closed with.
 
 #### Restore modes
 
@@ -609,10 +672,18 @@ reset clears it. For a closed gate, the restore mode fixes the iteration choice:
 | Recovery path | Restore mode | Authorized restoration |
 |---------------|--------------|------------------------|
 | `implementation_correction` | `claimable` | Requires `--new-iteration`, assigned or not |
+| `commitment_correction` | `claimable` | Requires `--new-iteration`, and a resume commit that contains every reviewed correction |
 | `capability_reroute` | `assign` | Refuses `--new-iteration`; reroute validation without forcing a code change |
 | `lifecycle_repair` | `assign` | Refuses `--new-iteration`; repair ownership without consuming a product iteration |
 | `rescope` | `none` | Unblock refused; route to supersession |
 | `human_override` | `claimable` | Requires `--new-iteration`, with a recorded rationale |
+
+For `commitment_correction`, `unblock-task` checks the exact commit the task
+resumes on: the `--rebase-on` target, else the preserved worktree's HEAD, else
+the commit a fresh claim starts from. It refuses, before changing anything, when
+that commit lacks a reviewed correction. Until the next rejection, doer and
+reviewer prompts name the corrected commitments above the prior rejection, with
+the findings each one lifts; its other findings still apply.
 
 For capability and lifecycle paths, resume sets `iteration_exempt` and resets
 `review_cycles_current` to zero; it leaves `iteration` and the durable total
@@ -662,7 +733,7 @@ The inline `TaskHistoryEntry.Extra` keys form the telemetry contract:
 | Event | Detail keys |
 |-------|-------------|
 | `blocked` from the gate | `blocked_class` = `rejection_rca_required`, `threshold`, `rejection_count`, `gated_at`, `first_rejection_at` (earliest durable rejection) |
-| `rejection_rca_recorded` | `fingerprint`, `threshold`, `rejection_count`, `gated_at`, `causes` (sorted distinct categories, retaining unknown values), `contribution_count`, `recorded_by` |
+| `rejection_rca_recorded` | `fingerprint`, `threshold`, `rejection_count`, `gated_at`, `causes` (sorted distinct categories, retaining unknown values), `contribution_count`, `recorded_by`, `commitments` (as recorded; absent when there are none) |
 | `rejection_rca_resumed` | `fingerprint`, `recovery_path`, `restore_mode`, `actor`, `lifecycle_version`, `decided_at`, `iteration_exempt`, `gated_at` (cycle being closed) |
 
 Event timestamps use RFC3339. Cumulative gate counts, causes, escalation timing,
@@ -675,7 +746,9 @@ backstops. The default gate at four rejections precedes the default budget cap o
 five; after recovery, budget escalation still applies at its own cap (with only
 the capability/lifecycle current-cycle reset described above). Lifecycle outcomes,
 replay and safe actions follow [Lifecycle Results](lifecycle-results.md#result-contract).
-See [ADR-0145](../architecture/ADR/0145-rejection-rca-gate.md) for the decision.
+See [ADR-0145](../architecture/ADR/0145-rejection-rca-gate.md) and
+[ADR-0261](../architecture/ADR/0261-question-the-commitment-behind-repeated-rejections.md)
+for the decisions.
 
 ### Integration-Fix Protocol
 

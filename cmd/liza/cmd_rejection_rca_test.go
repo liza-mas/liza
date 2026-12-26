@@ -48,6 +48,11 @@ func setupRejectionRCACLI(t *testing.T) (string, string, map[string][]string) {
 				map[string]any{"rejection_index": 1, "categories": []string{string(models.RejectionCauseProductDefect)}, "evidence": []string{"verdict 1: missing check"}},
 				map[string]any{"rejection_index": 2, "categories": []string{string(models.RejectionCauseLifecycleRetry)}, "evidence": []string{"STALE_CALLER after reclaim"}},
 			},
+			"commitments": []any{map[string]any{
+				"kind": models.CommitmentRequirement, "statement": "scalars compare by value", "owner_document": "specs/identity.md",
+				"findings": []any{map[string]any{"rejection_index": float64(1), "finding": "scalar mismatch"}},
+				"answer":   models.CommitmentHolds, "reason": "callers rely on it",
+			}},
 		})},
 		"resume-rejection-rca": {"--disposition-file", writeRejectionRCAFile(t, "disposition.json", map[string]any{
 			"schema_version": models.RejectionRCASchemaVersion,

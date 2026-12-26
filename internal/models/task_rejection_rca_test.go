@@ -380,3 +380,43 @@ func TestDurableRejectionCount(t *testing.T) {
 		}
 	})
 }
+
+func TestRejectionRCAFingerprintCoversCommitments(t *testing.T) {
+	withCommitment := func(mutate func(*RejectionRCACommitment)) RejectionRCARequest {
+		request := baseRejectionRCARequest()
+		commitment := RejectionRCACommitment{
+			Kind: CommitmentDemandedProof, Statement: "the recorder lists every opened file", OwnerDocument: "specs/recorder.md",
+			Findings: []RejectionRCAFinding{{RejectionIndex: 1, Finding: "misses a symlink"}},
+			Answer:   CommitmentShouldChange, Reason: "no shipped behavior depends on it",
+			Correction: &CommitmentCorrection{Kind: CorrectionReviewed, Reference: "task-9"},
+		}
+		mutate(&commitment)
+		request.Commitments = []RejectionRCACommitment{commitment}
+		return request
+	}
+	base := RejectionRCAFingerprint(withCommitment(func(*RejectionRCACommitment) {}))
+
+	padded := RejectionRCAFingerprint(withCommitment(func(c *RejectionRCACommitment) {
+		c.Statement = " the recorder  lists every opened file\n"
+		c.Reason = "no shipped  behavior depends on it"
+		c.Findings[0].Finding = "misses a  symlink"
+		c.Correction.Reference = " task-9"
+	}))
+	if padded != base {
+		t.Error("whitespace changed the identity of an analysis")
+	}
+	for name, mutate := range map[string]func(*RejectionRCACommitment){
+		"kind":           func(c *RejectionRCACommitment) { c.Kind = CommitmentRequirement },
+		"statement":      func(c *RejectionRCACommitment) { c.Statement = "another" },
+		"owner_document": func(c *RejectionRCACommitment) { c.OwnerDocument = "specs/other.md" },
+		"finding":        func(c *RejectionRCACommitment) { c.Findings[0].Finding = "misses a rename" },
+		"answer":         func(c *RejectionRCACommitment) { c.Answer = CommitmentHolds },
+		"reason":         func(c *RejectionRCACommitment) { c.Reason = "another" },
+		"correction":     func(c *RejectionRCACommitment) { c.Correction.Reference = "task-10" },
+		"no correction":  func(c *RejectionRCACommitment) { c.Correction = nil },
+	} {
+		if RejectionRCAFingerprint(withCommitment(mutate)) == base {
+			t.Errorf("a different %s kept the same identity", name)
+		}
+	}
+}

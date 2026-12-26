@@ -202,7 +202,7 @@ func concernCorrectionTask(state *models.State, resolver *pipeline.Resolver, rep
 }
 
 func verifyConcernCorrection(state *models.State, report models.ConcernReport, correction models.ConcernCorrection, task *models.Task, reconciled bool) error {
-	if !concernReviewedMerge(task) {
+	if !independentlyReviewedMerge(task) {
 		return &PreconditionError{Reason: fmt.Sprintf("correction %s needs an independently reviewed merge", task.ID)}
 	}
 	if correction.Route == models.ConcernAmendment {
@@ -235,7 +235,9 @@ func verifyConcernCorrection(state *models.State, report models.ConcernReport, c
 	return nil
 }
 
-func concernReviewedMerge(task *models.Task) bool {
+// independentlyReviewedMerge reports whether task merged with complete reviewed
+// change attribution and an approver other than its author.
+func independentlyReviewedMerge(task *models.Task) bool {
 	if task == nil || task.Status != models.TaskStatusMerged {
 		return false
 	}
@@ -304,7 +306,7 @@ func verifyConcernWork(state *models.State, resolver *pipeline.Resolver, correct
 		followupID = correction.TaskID
 	}
 	followup := state.FindTask(followupID)
-	if followupID != id && concernReviewedMerge(followup) &&
+	if followupID != id && independentlyReviewedMerge(followup) &&
 		(slices.Contains(followup.DependsOn, id) || concernDescendsFrom(state, followupID, id)) {
 		return nil
 	}

@@ -318,8 +318,9 @@ high-churn cycle. The verdict gate seeds it while entering `BLOCKED` with
 
 | Record fields | Provenance |
 |---------------|------------|
-| `schema_version`, `threshold`, `rejection_count`, `gated_at`, `gating_commit` | Gate-seeded; callers cannot override stored provenance. RCA requests carry schema version 1, summary and contributions only. |
+| `schema_version`, `threshold`, `rejection_count`, `gated_at`, `gating_commit` | Gate-seeded; callers cannot override stored provenance. RCA requests carry schema version 2, summary, contributions and commitments only; recording sets the stored `schema_version` to the request's. Version 1 records, stored before commitments existed, stay valid. |
 | `summary`, `contributions[]` | Normalized caller content; each contribution has `rejection_index`, `categories[]`, `evidence[]` |
+| `commitments[]` | Normalized caller content, present only with a `product_defect` contribution: `kind` (`requirement`, `design_choice`, `demanded_proof`), `statement`, `owner_document`, `findings[]` (`rejection_index`, `finding`), `answer` (`holds`, `should_change`, `owner_decides`), `reason`, optional `correction` (`kind` `reviewed_correction` or `authorized_replacement`, `reference`) |
 | `fingerprint`, `recorded_at`, `recorded_by` | Derived when RCA is recorded; empty before recording |
 | `disposition` | Caller `recovery_path` and `rationale`, plus derived `restore_mode`, `actor`, `lifecycle_version`, `decided_at`, `iteration_exempt`; absent until resume |
 
@@ -330,6 +331,7 @@ unknown. Recovery paths are a closed enum:
 | Recovery path | Restore mode |
 |---------------|--------------|
 | `implementation_correction`, `human_override` | `claimable`: requires `--new-iteration` |
+| `commitment_correction` | `claimable`: requires `--new-iteration` and a resume commit containing every reviewed correction |
 | `capability_reroute`, `lifecycle_repair` | `assign`: refuses `--new-iteration`; resets current review cycles and records `iteration_exempt` |
 | `rescope` | `none`: unblock refused; route to supersession |
 
@@ -341,7 +343,7 @@ while earlier cycles remain in history. Inline event fields are:
 | Event | Detail keys |
 |-------|-------------|
 | Gate-appended `blocked` | `blocked_class` = `rejection_rca_required`, `threshold`, `rejection_count`, `gated_at`, `first_rejection_at` (earliest durable rejection) |
-| `rejection_rca_recorded` | `fingerprint`, `threshold`, `rejection_count`, `gated_at`, `causes`, `contribution_count`, `recorded_by` |
+| `rejection_rca_recorded` | `fingerprint`, `threshold`, `rejection_count`, `gated_at`, `causes`, `contribution_count`, `recorded_by`, `commitments` (when recorded) |
 | `rejection_rca_resumed` | `fingerprint`, `recovery_path`, `restore_mode`, `actor`, `lifecycle_version`, `decided_at`, `iteration_exempt`, `gated_at` |
 
 Event times use RFC3339; `causes` is sorted and distinct, retaining unknown

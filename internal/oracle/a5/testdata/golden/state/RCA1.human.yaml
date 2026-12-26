@@ -27,9 +27,10 @@ tasks:
       blocked_reason: 'rejection_rca_required: 4 durable rejections reached the high-churn threshold 4; a classified RCA and a recovery disposition are required before this task is restored'
       blocked_questions:
         - 'Which cause dominated the rejections: product_defect, capability_failure, lifecycle_retry or unknown?'
-        - 'Which recovery path should resume the task: implementation_correction, capability_reroute, lifecycle_repair, rescope or human_override?'
+        - 'For product defects: which requirement, design choice or demanded proof is behind each finding, and does it still hold given what it has cost?'
+        - 'Which recovery path should resume the task: implementation_correction, commitment_correction, capability_reroute, lifecycle_repair, rescope or human_override?'
       rejection_rca:
-        schema_version: 1
+        schema_version: 2
         threshold: 4
         rejection_count: 4
         gated_at: <TIME>
@@ -271,9 +272,10 @@ tasks:
       blocked_reason: 'rejection_rca_required: 4 durable rejections reached the high-churn threshold 4; a classified RCA and a recovery disposition are required before this task is restored'
       blocked_questions:
         - 'Which cause dominated the rejections: product_defect, capability_failure, lifecycle_retry or unknown?'
-        - 'Which recovery path should resume the task: implementation_correction, capability_reroute, lifecycle_repair, rescope or human_override?'
+        - 'For product defects: which requirement, design choice or demanded proof is behind each finding, and does it still hold given what it has cost?'
+        - 'Which recovery path should resume the task: implementation_correction, commitment_correction, capability_reroute, lifecycle_repair, rescope or human_override?'
       rejection_rca:
-        schema_version: 1
+        schema_version: 2
         threshold: 4
         rejection_count: 4
         gated_at: <TIME>
@@ -303,6 +305,21 @@ tasks:
                 - product_defect
               evidence:
                 - A5 defect 4
+        commitments:
+            - kind: requirement
+              statement: A5 requirement
+              owner_document: specs/a5.md
+              findings:
+                - rejection_index: 1
+                  finding: A5 defect 1
+                - rejection_index: 2
+                  finding: A5 defect 2
+                - rejection_index: 3
+                  finding: A5 defect 3
+                - rejection_index: 4
+                  finding: A5 defect 4
+              answer: holds
+              reason: Four different defects, all in shipped behavior.
       lifecycle:
         revision: 2
         completion_sequence: 2
@@ -373,6 +390,21 @@ tasks:
           agent: orchestrator-1
           causes:
             - product_defect
+          commitments:
+            - kind: requirement
+              statement: A5 requirement
+              owner_document: specs/a5.md
+              findings:
+                - rejection_index: 1
+                  finding: A5 defect 1
+                - rejection_index: 2
+                  finding: A5 defect 2
+                - rejection_index: 3
+                  finding: A5 defect 3
+                - rejection_index: 4
+                  finding: A5 defect 4
+              answer: holds
+              reason: Four different defects, all in shipped behavior.
           contribution_count: 4
           fingerprint: <ID>
           gated_at: "<TIME>"

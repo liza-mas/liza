@@ -177,6 +177,7 @@ func unblockTaskLifecycle(projectRoot, taskID, reason, agentID string, opts Unbl
 	if err != nil {
 		return nil, err
 	}
+	call.preflight = preflight
 	// Validate every state-dependent input on an isolated snapshot before Git.
 	if err := call.mutate(preflight); err != nil {
 		if isLifecycleReplay(err) {
@@ -185,7 +186,11 @@ func unblockTaskLifecycle(projectRoot, taskID, reason, agentID string, opts Unbl
 		return nil, err
 	}
 	call.dryRun = false
-	if strings.TrimSpace(opts.RebaseOn) != "" {
+	if strings.TrimSpace(opts.RebaseOn) == "" {
+		if err := call.checkResumeBase(); err != nil {
+			return nil, err
+		}
+	} else {
 		if err := call.rebase(); err != nil {
 			return nil, err
 		}
@@ -225,6 +230,12 @@ func checkUnblockRejectionRCAGate(task *models.Task, newIteration bool) error {
 		return WrapLifecycleError(integrationOperationUnblockTask, task, &PreconditionError{Reason: fmt.Sprintf(
 			"task %s has an open rejection-RCA gate: run %s next, then unblock-task (record-rejection-rca records the classified RCA, resume-rejection-rca records the authorized disposition)",
 			task.ID, missing)}, models.LifecycleStateChanged, LifecycleSafeActionRequery, LifecycleEffectsNone)
+	}
+	// No operation rewrites a closed gate, so a retry cannot clear this.
+	if refusal := record.DispositionRefusal(); refusal != "" {
+		return WrapLifecycleError(integrationOperationUnblockTask, task, &PreconditionError{Reason: fmt.Sprintf(
+			"task %s has a stored recovery path %s that contradicts its recorded rejection RCA (%s): repair the stored record first",
+			task.ID, record.Disposition.RecoveryPath, refusal)}, models.LifecycleStateChanged, LifecycleSafeActionStop, LifecycleEffectsNone)
 	}
 	switch mode := record.Disposition.RestoreMode; mode {
 	// A wrong flag is a payload defect, so both refusals ask to correct it.
@@ -283,7 +294,9 @@ func validateUnblockDirectDependencies(state *models.State, resolver *pipeline.R
 	return nil
 }
 
-func maybeRebaseTaskBeforeUnblock(bb *db.Blackboard, projectRoot, taskID, agentID string, opts UnblockTaskOptions, authority *models.AgentAuthority, request LifecycleRequest, prepare func() error) (*UnblockTaskRebaseResult, error) {
+// maybeRebaseTaskBeforeUnblock rebases the preserved worktree onto the resolved
+// target. checkTarget admits that exact commit before prepare writes anything.
+func maybeRebaseTaskBeforeUnblock(bb *db.Blackboard, projectRoot, taskID, agentID string, opts UnblockTaskOptions, authority *models.AgentAuthority, request LifecycleRequest, checkTarget func(targetSHA string) error, prepare func() error) (*UnblockTaskRebaseResult, error) {
 	if strings.TrimSpace(opts.RebaseOn) == "" {
 		return nil, nil
 	}
@@ -291,6 +304,9 @@ func maybeRebaseTaskBeforeUnblock(bb *db.Blackboard, projectRoot, taskID, agentI
 	gitWrapper := gitpkg.New(projectRoot)
 	snapshot, err := snapshotUnblockRebase(bb, gitWrapper, taskID, opts.RebaseOn)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkTarget(snapshot.TargetSHA); err != nil {
 		return nil, err
 	}
 	if tracked := trackedStatusLines(snapshot.StatusShort); len(tracked) > 0 && !opts.AllowDirty {

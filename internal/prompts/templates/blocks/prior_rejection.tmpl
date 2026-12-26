@@ -1,3 +1,15 @@
+{{- define "corrected-commitments" -}}
+{{- if .CorrectedCommitments}}
+CORRECTED COMMITMENTS: these changed after the rejection below. Only the findings listed here are
+lifted: work from the corrected version instead. Every other finding still applies.
+{{- range .CorrectedCommitments}}
+- {{.Statement}} ({{.OwnerDocument}}) → {{if eq .Correction.Kind "reviewed_correction"}}corrected by merged task {{.Correction.Reference}}{{else}}replaced by authorized decision {{.Correction.Reference}}{{end}}
+{{- range .Findings}}
+  - rejection {{.RejectionIndex}}: {{.Finding}}
+{{- end}}
+{{- end}}
+{{- end}}
+{{- end -}}
 {{- define "prior-rejection" -}}
 {{- if ne .PriorRejection ""}}
 {{- if .CorrectiveContext}}
@@ -8,6 +20,9 @@ verify closure evidence rather than replaying an objection already resolved.
 
 === PRIOR REJECTION (iteration {{sub .IterationNum 1}}) ===
 Only the unresolved findings and closure conditions below remain authoritative.
+{{- if .CorrectedCommitments}}
+{{template "corrected-commitments" .}}
+{{- end}}
 {{.PriorRejection}}
 {{- else}}
 
@@ -16,6 +31,9 @@ Before acting, read `rejection_rca.disposition` via {{binaryName}} get {{.TaskID
 Only the unresolved findings and closure conditions below remain authoritative.
 REQUIRED: blockers, overreach, and rejection-worthy concerns.
 ADVISORY: suggestions and nits.
+{{- if .CorrectedCommitments}}
+{{template "corrected-commitments" .}}
+{{- end}}
 {{.PriorRejection}}
 {{- if .PlannerReworkSections}}
 

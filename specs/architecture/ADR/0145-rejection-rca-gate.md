@@ -10,6 +10,11 @@ refuses `--new-iteration`, `claimable` requires it), and the `continuation`
 field written by `unblock-task` replaces direct assignment as the mechanism that
 avoids the increment.
 
+Amended by [ADR-0261](0261-question-the-commitment-behind-repeated-rejections.md):
+an analysis with a product defect names the commitments behind it and whether
+each still holds, the answers decide which recovery paths are accepted, and
+`commitment_correction` joins them. Requests are schema version 2.
+
 ## Context
 
 Repeated review rejection can mix product defects, unavailable validation

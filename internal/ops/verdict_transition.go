@@ -501,7 +501,8 @@ func rejectionRCAGateReason(rejectionCount, threshold int) string {
 func rejectionRCAGateQuestions() []string {
 	return []string{
 		"Which cause dominated the rejections: product_defect, capability_failure, lifecycle_retry or unknown?",
-		"Which recovery path should resume the task: implementation_correction, capability_reroute, lifecycle_repair, rescope or human_override?",
+		"For product defects: which requirement, design choice or demanded proof is behind each finding, and does it still hold given what it has cost?",
+		"Which recovery path should resume the task: implementation_correction, commitment_correction, capability_reroute, lifecycle_repair, rescope or human_override?",
 	}
 }
 

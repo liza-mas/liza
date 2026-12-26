@@ -8,10 +8,11 @@ import (
 )
 
 // validateTaskRejectionRCA checks a stored RCA record: its gate-seeded fields,
-// its recorded caller fields through the same structural validator both
-// request boundaries use, and its disposition. A BLOCKED task whose gate is
-// open must additionally carry the typed blocked_reason token, so the reason
-// class stays legible to consumers that only read state.
+// its recorded caller fields through the structural rules both request
+// boundaries use, for the version it was recorded with, and its disposition. A
+// BLOCKED task whose gate is open must additionally carry the typed
+// blocked_reason token, so the reason class stays legible to consumers that
+// only read state.
 func validateTaskRejectionRCA(v *violations, task *models.Task) {
 	validateRejectionRCAGateReason(v, task)
 	record := task.RejectionRCA
@@ -26,6 +27,9 @@ func validateTaskRejectionRCA(v *violations, task *models.Task) {
 		validateRejectionRCARecordedFields(v, task.ID, record)
 	}
 	validateRejectionRCADisposition(v, task.ID, record.Disposition, recorded)
+	if refusal := record.DispositionRefusal(); recorded && refusal != "" {
+		v.add(fmt.Errorf("task %s rejection_rca disposition contradicts its recorded analysis: %s", task.ID, refusal))
+	}
 }
 
 func validateRejectionRCAGateReason(v *violations, task *models.Task) {
@@ -44,8 +48,9 @@ func validateRejectionRCAGateReason(v *violations, task *models.Task) {
 }
 
 func validateRejectionRCASeededFields(v *violations, taskID string, record *models.RejectionRCARecord) {
-	if record.SchemaVersion != models.RejectionRCASchemaVersion {
-		v.add(fmt.Errorf("task %s rejection_rca schema_version must be %d", taskID, models.RejectionRCASchemaVersion))
+	if record.SchemaVersion != models.RejectionRCASchemaVersion && record.SchemaVersion != models.RejectionRCASchemaVersionWithoutCommitments {
+		v.add(fmt.Errorf("task %s rejection_rca schema_version must be %d or %d", taskID,
+			models.RejectionRCASchemaVersionWithoutCommitments, models.RejectionRCASchemaVersion))
 	}
 	if record.Threshold < 1 {
 		v.add(fmt.Errorf("task %s rejection_rca threshold must be at least 1", taskID))
@@ -59,7 +64,7 @@ func validateRejectionRCASeededFields(v *violations, taskID string, record *mode
 }
 
 func validateRejectionRCARecordedFields(v *violations, taskID string, record *models.RejectionRCARecord) {
-	for _, diagnostic := range ValidateRejectionRCARequest(record.Request()) {
+	for _, diagnostic := range validateStoredRejectionRCA(record.Request()) {
 		v.add(fmt.Errorf("task %s rejection_rca %s violates: %s", taskID, diagnostic.Field, diagnostic.Constraint))
 	}
 	if strings.TrimSpace(record.RecordedBy) == "" {

@@ -1349,6 +1349,12 @@ detection remain active. Recovery uses `record-rejection-rca`, then
 `resume-rejection-rca`, then the authorized `unblock-task` form; raising the
 threshold does not clear an already-open gate.
 
+When a rejection was a product defect, the RCA also names each requirement,
+design choice or demanded proof behind it and whether it still holds. One that
+should change is corrected in its own document before the task resumes; one that
+waits for its owner keeps the task on hold until the answer is recorded.
+`human_override` resumes the task in any case, with a rationale.
+
 ### Auto-Resume (`auto_resume`)
 
 When enabled, agents automatically resume the system at CHECKPOINT and COMPLETED sprint states instead of blocking for manual `§BRAND_BINARY_NAME§ resume`. Defaults to `false`.

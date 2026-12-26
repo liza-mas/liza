@@ -25,7 +25,26 @@ func validRejectionRCAObject() map[string]any {
 				"categories":      []any{models.RejectionCauseCapabilityFailure, models.RejectionCauseProductDefect},
 			},
 		},
+		"commitments": []any{
+			map[string]any{
+				"kind":           models.CommitmentDemandedProof,
+				"statement":      "the recorder lists every opened file",
+				"owner_document": "specs/plans/recorder.md#validation",
+				"findings": []any{
+					map[string]any{"rejection_index": float64(1), "finding": "misses a symlink"},
+					map[string]any{"rejection_index": float64(2), "finding": "misses a rename"},
+				},
+				"answer":     models.CommitmentShouldChange,
+				"reason":     "two rejections, none about shipped behavior",
+				"correction": map[string]any{"kind": models.CorrectionReplacement, "reference": "ruling-1"},
+			},
+		},
 	}
+}
+
+// commitmentIn returns the object's only commitment, for a case to change.
+func commitmentIn(object map[string]any) map[string]any {
+	return object["commitments"].([]any)[0].(map[string]any)
 }
 
 func validRejectionRCARequest() models.RejectionRCARequest {
@@ -36,18 +55,25 @@ func validRejectionRCARequest() models.RejectionRCARequest {
 			{RejectionIndex: 1, Categories: []models.RejectionCause{models.RejectionCauseProductDefect}, Evidence: []string{"review verdict 1: identity scalar mismatch"}},
 			{RejectionIndex: 2, Categories: []models.RejectionCause{models.RejectionCauseCapabilityFailure, models.RejectionCauseProductDefect}},
 		},
+		Commitments: []models.RejectionRCACommitment{{
+			Kind: models.CommitmentDemandedProof, Statement: "the recorder lists every opened file", OwnerDocument: "specs/plans/recorder.md#validation",
+			Findings:   []models.RejectionRCAFinding{{RejectionIndex: 1, Finding: "misses a symlink"}, {RejectionIndex: 2, Finding: "misses a rename"}},
+			Answer:     models.CommitmentShouldChange,
+			Reason:     "two rejections, none about shipped behavior",
+			Correction: &models.CommitmentCorrection{Kind: models.CorrectionReplacement, Reference: "ruling-1"},
+		}},
 	}
 }
 
 // requireSchemaVersion proves the registry stamped every diagnostic.
 func requireSchemaVersion(t *testing.T, diagnostics []models.FieldDiagnostic, version int) {
 	t.Helper()
-	if version != 1 {
-		t.Errorf("schema version = %d, want 1", version)
+	if version != 2 {
+		t.Errorf("schema version = %d, want 2", version)
 	}
 	for _, diagnostic := range diagnostics {
-		if diagnostic.SchemaVersion != 1 {
-			t.Errorf("diagnostic %s schema_version = %d, want 1", diagnostic.Field, diagnostic.SchemaVersion)
+		if diagnostic.SchemaVersion != 2 {
+			t.Errorf("diagnostic %s schema_version = %d, want 2", diagnostic.Field, diagnostic.SchemaVersion)
 		}
 	}
 }
@@ -166,6 +192,47 @@ func TestRejectionRCASchemaDiagnostics(t *testing.T) {
 			},
 			want: []models.FieldDiagnostic{notRequestKey("/contributions/1/recorded_by")},
 		},
+		{
+			name:   "commitments is an object",
+			mutate: func(o map[string]any) { o["commitments"] = commitmentIn(o) },
+			want:   []models.FieldDiagnostic{wrongType("/commitments")},
+		},
+		{
+			name:   "second commitment is not an object",
+			mutate: func(o map[string]any) { o["commitments"] = append(o["commitments"].([]any), "holds") },
+			want:   []models.FieldDiagnostic{wrongType("/commitments/1")},
+		},
+		{
+			name:   "commitment statement is a list",
+			mutate: func(o map[string]any) { commitmentIn(o)["statement"] = []any{"a", "b"} },
+			want:   []models.FieldDiagnostic{wrongType("/commitments/0/statement")},
+		},
+		{
+			name: "rejection_index is a string on the second finding",
+			mutate: func(o map[string]any) {
+				commitmentIn(o)["findings"].([]any)[1].(map[string]any)["rejection_index"] = "2"
+			},
+			want: []models.FieldDiagnostic{wrongType("/commitments/0/findings/1/rejection_index")},
+		},
+		{
+			name:   "correction reference is a number",
+			mutate: func(o map[string]any) { commitmentIn(o)["correction"].(map[string]any)["reference"] = 5 },
+			want:   []models.FieldDiagnostic{wrongType("/commitments/0/correction/reference")},
+		},
+		{
+			name: "unknown keys inside a commitment, its correction and a finding",
+			mutate: func(o map[string]any) {
+				commitment := commitmentIn(o)
+				commitment["authority"] = "required"
+				commitment["correction"].(map[string]any)["approved_by"] = "someone"
+				commitment["findings"].([]any)[1].(map[string]any)["severity"] = "high"
+			},
+			want: []models.FieldDiagnostic{
+				notRequestKey("/commitments/0/authority"),
+				notRequestKey("/commitments/0/correction/approved_by"),
+				notRequestKey("/commitments/0/findings/1/severity"),
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -283,7 +350,7 @@ func TestResumeRejectionRCASchemaDiagnostics(t *testing.T) {
 		{
 			name:   "unknown recovery path is the shared validator's verdict",
 			mutate: func(o map[string]any) { o["recovery_path"] = "retry_harder" },
-			want:   withoutSchemaVersion(statevalidate.ValidateRejectionRCADispositionRequest(models.RejectionRCADispositionRequest{SchemaVersion: 1, RecoveryPath: "retry_harder"})),
+			want:   withoutSchemaVersion(statevalidate.ValidateRejectionRCADispositionRequest(models.RejectionRCADispositionRequest{SchemaVersion: 2, RecoveryPath: "retry_harder"})),
 		},
 	}
 
@@ -309,7 +376,7 @@ func TestResumeRejectionRCASchemaDiagnostics(t *testing.T) {
 
 	// The delegated case must be a real defect, or the comparison above proves
 	// nothing.
-	if statevalidate.ValidateRejectionRCADispositionRequest(models.RejectionRCADispositionRequest{SchemaVersion: 1, RecoveryPath: "retry_harder"}) == nil {
+	if statevalidate.ValidateRejectionRCADispositionRequest(models.RejectionRCADispositionRequest{SchemaVersion: 2, RecoveryPath: "retry_harder"}) == nil {
 		t.Errorf("shared validator accepted an unknown recovery path; the delegation case is vacuous")
 	}
 }
@@ -317,7 +384,7 @@ func TestResumeRejectionRCASchemaDiagnostics(t *testing.T) {
 func TestResumeRejectionRCARationale(t *testing.T) {
 	t.Parallel()
 	for _, path := range []models.RecoveryPath{
-		models.RecoveryImplementationCorrection, models.RecoveryCapabilityReroute,
+		models.RecoveryImplementationCorrection, models.RecoveryCommitmentCorrection, models.RecoveryCapabilityReroute,
 		models.RecoveryLifecycleRepair, models.RecoveryRescope, models.RecoveryHumanOverride,
 	} {
 		for _, rationale := range []struct {
@@ -332,7 +399,7 @@ func TestResumeRejectionRCARationale(t *testing.T) {
 		} {
 			t.Run(string(path)+"/"+rationale.name, func(t *testing.T) {
 				t.Parallel()
-				payload := map[string]any{"schema_version": float64(1), "recovery_path": string(path)}
+				payload := map[string]any{"schema_version": float64(2), "recovery_path": string(path)}
 				if rationale.present {
 					payload["rationale"] = rationale.value
 				}
@@ -359,11 +426,11 @@ func TestRejectionRCASchemasRegistered(t *testing.T) {
 		if !registered {
 			t.Fatalf("Lookup(%q) found no schema; the operation is not preflightable", operation)
 		}
-		if schema.Version != 1 {
-			t.Errorf("%s version = %d, want 1", operation, schema.Version)
+		if schema.Version != 2 {
+			t.Errorf("%s version = %d, want 2", operation, schema.Version)
 		}
-		if !slices.Contains(List(), Descriptor{Operation: operation, Version: 1}) {
-			t.Errorf("List() = %+v, want a {%s, 1} row", List(), operation)
+		if !slices.Contains(List(), Descriptor{Operation: operation, Version: 2}) {
+			t.Errorf("List() = %+v, want a {%s, 2} row", List(), operation)
 		}
 	}
 }

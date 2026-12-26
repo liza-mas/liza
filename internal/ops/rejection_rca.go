@@ -10,6 +10,7 @@ import (
 	"time"
 
 	lizaerrors "github.com/liza-mas/liza/internal/errors"
+	"github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/identity"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
@@ -46,7 +47,7 @@ var errRejectionRCANoChange = errors.New("rejection rca request already recorded
 // rejectionRCAMutation is one operation's domain step, run inside the locked
 // callback after the request identity and replay checks. It edits the task in
 // place and returns errRejectionRCANoChange when nothing must be written.
-type rejectionRCAMutation func(task *models.Task, actor string, now time.Time) error
+type rejectionRCAMutation func(state *models.State, task *models.Task, actor string, now time.Time) error
 
 // RecordRejectionRCA stores a classified RCA on a task whose rejection-RCA gate
 // is open. The canonical object is models.RejectionRCARequest decoded from the
@@ -85,7 +86,7 @@ func recordRejectionRCA(projectRoot, taskID string, payload any, agentID string,
 		request = models.NormalizeRejectionRCARequest(request)
 		return request, nil
 	}
-	mutate := func(task *models.Task, actor string, now time.Time) error {
+	mutate := func(state *models.State, task *models.Task, actor string, now time.Time) error {
 		if err := requireOpenRejectionRCAGate(operation, task, false); err != nil {
 			return err
 		}
@@ -100,26 +101,39 @@ func recordRejectionRCA(projectRoot, taskID string, payload any, agentID string,
 			return &PreconditionError{Reason: fmt.Sprintf(
 				"highest rejection_index %d exceeds the task's durable rejection count %d", highest, task.DurableRejectionCount())}
 		}
+		if err := checkCommitmentCorrections(state, request.Commitments); err != nil {
+			return err
+		}
 
 		recordedAt := now
+		// A gate opened before commitments existed is recorded in the
+		// version of the request that answers it.
+		record.SchemaVersion = request.SchemaVersion
 		record.Summary = request.Summary
 		record.Contributions = request.Contributions
+		record.Commitments = request.Commitments
 		record.Fingerprint = fingerprint
 		record.RecordedAt = &recordedAt
 		record.RecordedBy = actor
+		extra := map[string]any{
+			"fingerprint":                 fingerprint,
+			rejectionRCAThresholdKey:      record.Threshold,
+			rejectionRCARejectionCountKey: record.RejectionCount,
+			rejectionRCAGatedAtKey:        record.GatedAt.Format(time.RFC3339),
+			rejectionRCACausesKey:         rejectionRCACauses(request.Contributions),
+			"contribution_count":          len(request.Contributions),
+			"recorded_by":                 actor,
+		}
+		// The next analysis replaces the live record, so the answers are kept
+		// here in full.
+		if len(request.Commitments) > 0 {
+			extra["commitments"] = slices.Clone(request.Commitments)
+		}
 		task.History = append(task.History, models.TaskHistoryEntry{
 			Time:  now,
 			Event: models.TaskEventRejectionRCARecorded,
 			Agent: &actor,
-			Extra: map[string]any{
-				"fingerprint":                 fingerprint,
-				rejectionRCAThresholdKey:      record.Threshold,
-				rejectionRCARejectionCountKey: record.RejectionCount,
-				rejectionRCAGatedAtKey:        record.GatedAt.Format(time.RFC3339),
-				rejectionRCACausesKey:         rejectionRCACauses(request.Contributions),
-				"contribution_count":          len(request.Contributions),
-				"recorded_by":                 actor,
-			},
+			Extra: extra,
 		})
 		return nil
 	}
@@ -136,11 +150,14 @@ func resumeRejectionRCA(projectRoot, taskID string, payload any, agentID string,
 		request.Rationale = strings.TrimSpace(request.Rationale)
 		return request, nil
 	}
-	mutate := func(task *models.Task, actor string, now time.Time) error {
+	mutate := func(_ *models.State, task *models.Task, actor string, now time.Time) error {
 		if err := requireOpenRejectionRCAGate(operation, task, true); err != nil {
 			return err
 		}
 		record := task.RejectionRCA
+		if refusal := record.RecoveryRefusal(request.RecoveryPath); refusal != "" {
+			return &PreconditionError{Reason: fmt.Sprintf("task %s cannot take recovery path %s: %s", task.ID, request.RecoveryPath, refusal)}
+		}
 		restoreMode := models.RejectionRCARestoreMode(request.RecoveryPath)
 		// An assign restore skips the claim path, so the doer's next cycle
 		// consumes no product iteration; the counter reset records the same
@@ -257,7 +274,7 @@ func runRejectionRCAOperation(projectRoot, operation, taskID, agentID string, au
 			return errLifecycleReplay
 		}
 
-		if err := mutate(task, agentID, now); err != nil {
+		if err := mutate(state, task, agentID, now); err != nil {
 			if errors.Is(err, errRejectionRCANoChange) {
 				result.LifecycleOutcome = NewLifecycleNoChangeOutcome(operation, task)
 				result.RejectionRCA = cloneRejectionRCARecord(task.RejectionRCA)
@@ -323,6 +340,60 @@ func requireOpenRejectionRCAGate(operation string, task *models.Task, needRecord
 	return WrapLifecycleError(operation, task, &PreconditionError{Reason: reason}, models.LifecycleStateChanged, LifecycleSafeActionRequery, LifecycleEffectsNone)
 }
 
+// checkCommitmentCorrections requires every reviewed correction to name a task
+// this system reviewed and merged. An authorized replacement names a human
+// decision, which is recorded and not looked up.
+func checkCommitmentCorrections(state *models.State, commitments []models.RejectionRCACommitment) error {
+	for i, commitment := range commitments {
+		correction := commitment.Correction
+		if correction == nil || correction.Kind != models.CorrectionReviewed {
+			continue
+		}
+		if !reviewedCorrectionMerged(state.FindTask(correction.Reference)) {
+			return &PreconditionError{Reason: fmt.Sprintf(
+				"commitment %d: reviewed_correction %q is not a task merged here after an independent review; wait for it to merge, or record an authorized_replacement naming the human decision",
+				i, correction.Reference)}
+		}
+	}
+	return nil
+}
+
+// reviewedCorrectionMerged reports whether task was independently reviewed and
+// its reviewed commit merged by this system. A task reconciled after landing
+// elsewhere can keep an earlier approval, but nobody here reviewed the commit
+// it was reconciled to.
+func reviewedCorrectionMerged(task *models.Task) bool {
+	return independentlyReviewedMerge(task) && !slices.ContainsFunc(task.History, func(entry models.TaskHistoryEntry) bool {
+		reconciled, _ := entry.Extra[historyExtraExternalReconciliation].(bool)
+		return entry.Event == models.TaskEventMerged && reconciled
+	})
+}
+
+// checkCorrectedBase refuses to resume a task on a base that lacks a reviewed
+// correction its commitment_correction disposition relies on. base is the exact
+// commit the task resumes from.
+func checkCorrectedBase(state *models.State, task *models.Task, gitWrapper *git.Git, base string) error {
+	for _, commitment := range task.RejectionRCA.CorrectedCommitments() {
+		if commitment.Correction.Kind != models.CorrectionReviewed {
+			continue
+		}
+		correction := state.FindTask(commitment.Correction.Reference)
+		if correction == nil || correction.MergeCommit == nil {
+			return &PreconditionError{Reason: fmt.Sprintf("correction %s of task %s has no merge commit", commitment.Correction.Reference, task.ID)}
+		}
+		contained, err := gitWrapper.IsAncestor(*correction.MergeCommit, base)
+		if err != nil {
+			return fmt.Errorf("check that %s contains correction %s: %w", shortSHA(base), correction.ID, err)
+		}
+		if !contained {
+			return &PreconditionError{Reason: fmt.Sprintf(
+				"task %s would resume on %s, which lacks correction %s (%s): retry unblock-task with --rebase-on the integration branch",
+				task.ID, shortSHA(base), correction.ID, shortSHA(*correction.MergeCommit))}
+		}
+	}
+	return nil
+}
+
 func highestRejectionIndex(contributions []models.RejectionRCAContribution) int {
 	highest := 0
 	for _, contribution := range contributions {
@@ -355,6 +426,7 @@ func cloneRejectionRCARecord(record *models.RejectionRCARecord) *models.Rejectio
 	}
 	clone := *record
 	clone.Contributions = slices.Clone(record.Contributions)
+	clone.Commitments = slices.Clone(record.Commitments)
 	if record.Disposition != nil {
 		disposition := *record.Disposition
 		clone.Disposition = &disposition

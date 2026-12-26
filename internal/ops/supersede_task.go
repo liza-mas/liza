@@ -315,6 +315,12 @@ func (p *supersedePass) cleanup() []string {
 // the agent cap, requires a stated change, and marks the audit entry so later
 // recoveries in the lineage count it. changed must already be masked.
 func supersedeTaskInState(state *models.State, pb *pipelineBundle, task *models.Task, replacementIDs []string, reason, changed, agentID string, salvage map[string]any, now time.Time) ([]string, error) {
+	// An owner's pending decision holds the task: replacing it, even with
+	// nothing, would drop the question (ADR-0261).
+	if task.RejectionRCA.OwnerDecisionPending() && (task.RejectionRCAGateOpen() || task.RejectionRCA.DispositionRefusal() != "") {
+		return nil, &PreconditionError{Reason: fmt.Sprintf(
+			"task %s waits for the owner of a commitment behind its rejections: record a new analysis with the owner's answer, or resume with human_override, before replacing it", task.ID)}
+	}
 	var blockedRecovery map[string]any
 	if task.Status == models.TaskStatusBlocked && len(replacementIDs) > 0 {
 		if err := checkBlockedRecovery(state, task, changed); err != nil {

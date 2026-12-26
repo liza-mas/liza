@@ -101,7 +101,19 @@ func populateRepositoryIntelligence(data *prompts.RoleContextData, task *models.
 func populatePriorRejection(data *prompts.RoleContextData, task *models.Task) {
 	if task.Iteration >= firstReworkIteration && task.RejectionReason != nil && *task.RejectionReason != "" && *task.RejectionReason != nullRejectionReason {
 		data.PriorRejection = *task.RejectionReason
+		data.CorrectedCommitments = commitmentsCorrectedSince(task)
 	}
+}
+
+// commitmentsCorrectedSince returns the commitments corrected after the task's
+// last rejection. A rejection recorded since the gate closed was made against
+// the corrected versions, so nothing in it is lifted.
+func commitmentsCorrectedSince(task *models.Task) []models.RejectionRCACommitment {
+	corrected := task.RejectionRCA.CorrectedCommitments()
+	if len(corrected) == 0 || task.DurableRejectionCount() > task.RejectionRCA.RejectionCount {
+		return nil
+	}
+	return corrected
 }
 
 // populatePriorAttempt carries the outcome of the previous attempt, which only

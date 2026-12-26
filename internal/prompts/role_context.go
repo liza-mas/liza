@@ -346,6 +346,10 @@ type RoleContextData struct {
 	ReducedReferences        []ReducedReference // empty when the prompt fits with every reference pasted
 	PromptCharacterLimit     int
 
+	// CorrectedCommitments changed since PriorRejection; empty unless the task
+	// resumed with commitment_correction.
+	CorrectedCommitments []models.RejectionRCACommitment
+
 	// Review (populated for reviewer roles)
 	BaseCommit      string // git diff base for reviewer
 	ReviewCommit    string // git diff target for reviewer

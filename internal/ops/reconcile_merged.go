@@ -110,6 +110,10 @@ func reconcileMergedWithOptionalAuthority(projectRoot, taskID, mergeCommit, prUR
 	}, nil
 }
 
+// historyExtraExternalReconciliation marks a merged entry whose commit landed
+// outside this system, so nobody here reviewed that commit.
+const historyExtraExternalReconciliation = "external_reconciliation"
+
 // applyExternalMerge moves an INTEGRATION_FAILED task to MERGED at a commit an
 // operator verified landed outside this system. It runs inside the caller's
 // transaction, takes the state it edits, and opens no lock.
@@ -138,7 +142,7 @@ func applyExternalMerge(state *models.State, task *models.Task, transitions map[
 	})
 
 	extra := map[string]any{
-		"external_reconciliation": true,
+		historyExtraExternalReconciliation: true,
 	}
 	if prURL != "" {
 		extra["pr_url"] = prURL

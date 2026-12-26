@@ -1128,6 +1128,14 @@ func validRejectionRCARequest() models.RejectionRCARequest {
 				Evidence:       []string{"review-2: no real Postgres available"},
 			},
 		},
+		Commitments: []models.RejectionRCACommitment{{
+			Kind:          models.CommitmentRequirement,
+			Statement:     "identities compare by value",
+			OwnerDocument: "specs/identity.md",
+			Findings:      []models.RejectionRCAFinding{{RejectionIndex: 1, Finding: "identity scalar mismatch"}},
+			Answer:        models.CommitmentHolds,
+			Reason:        "shipped behavior depends on it",
+		}},
 	}
 }
 
@@ -1177,14 +1185,14 @@ func TestValidateRejectionRCARequestDiagnostics(t *testing.T) {
 			name:       "zero schema version",
 			mutate:     func(r *models.RejectionRCARequest) { r.SchemaVersion = 0 },
 			field:      "/schema_version",
-			constraint: "must be 1",
+			constraint: "must be 2",
 			valueClass: models.FieldValueClassOutOfRange,
 		},
 		{
 			name:       "unsupported schema version",
-			mutate:     func(r *models.RejectionRCARequest) { r.SchemaVersion = 2 },
+			mutate:     func(r *models.RejectionRCARequest) { r.SchemaVersion = 1 },
 			field:      "/schema_version",
-			constraint: "must be 1",
+			constraint: "must be 2",
 			valueClass: models.FieldValueClassOutOfRange,
 		},
 		{
@@ -1314,10 +1322,110 @@ func TestValidateRejectionRCARequestDiagnostics(t *testing.T) {
 	t.Run("unrecognized cause is structurally valid", func(t *testing.T) {
 		request := validRejectionRCARequest()
 		request.Contributions[0].Categories = []models.RejectionCause{"toolchain_drift"}
+		request.Commitments = nil
 		if diagnostics := ValidateRejectionRCARequest(request); diagnostics != nil {
 			t.Fatalf("ValidateRejectionRCARequest() = %+v, want nil for an extensible cause", diagnostics)
 		}
 	})
+}
+
+func TestValidateRejectionRCACommitments(t *testing.T) {
+	type request = models.RejectionRCARequest
+	long := func(n int) string { return strings.Repeat("z", n) }
+	correction := func(kind models.CommitmentCorrectionKind, reference string) func(*request) {
+		return func(r *request) {
+			r.Commitments[0].Answer = models.CommitmentShouldChange
+			r.Commitments[0].Correction = &models.CommitmentCorrection{Kind: kind, Reference: reference}
+		}
+	}
+	missing, oversized := models.FieldValueClassMissing, models.FieldValueClassOversized
+	enum, conflict, bounds := models.FieldValueClassUnknownEnum, models.FieldValueClassConflict, models.FieldValueClassOutOfRange
+
+	cases := []struct {
+		name, field, constraint, valueClass string
+		mutate                              func(*request)
+	}{
+		{"no commitment", "/commitments", "at least one commitment", missing, func(r *request) { r.Commitments = nil }},
+		{"too many commitments", "/commitments", "at most 8", bounds, func(r *request) {
+			for range 8 {
+				r.Commitments = append(r.Commitments, r.Commitments[0])
+			}
+		}},
+		{"no answer", "/commitments/0/answer", "required", missing, func(r *request) { r.Commitments[0].Answer = "" }},
+		{"unknown answer", "/commitments/0/answer", "known value", enum, func(r *request) { r.Commitments[0].Answer = "probably" }},
+		{"no kind", "/commitments/0/kind", "required", missing, func(r *request) { r.Commitments[0].Kind = "" }},
+		{"unknown kind", "/commitments/0/kind", "known value", enum, func(r *request) { r.Commitments[0].Kind = "habit" }},
+		{"no statement", "/commitments/0/statement", "required", missing, func(r *request) { r.Commitments[0].Statement = " " }},
+		{"oversized statement", "/commitments/0/statement", "512", oversized, func(r *request) { r.Commitments[0].Statement = long(513) }},
+		{"padded product_defect without commitments", "/commitments", "at least one commitment", missing, func(r *request) {
+			r.Contributions[0].Categories = []models.RejectionCause{" product_defect\n"}
+			r.Commitments = nil
+		}},
+		{"no owner document", "/commitments/0/owner_document", "required", missing, func(r *request) { r.Commitments[0].OwnerDocument = "" }},
+		{"oversized owner document", "/commitments/0/owner_document", "256", oversized, func(r *request) { r.Commitments[0].OwnerDocument = long(257) }},
+		{"no reason", "/commitments/0/reason", "required", missing, func(r *request) { r.Commitments[0].Reason = "" }},
+		{"oversized reason", "/commitments/0/reason", "1024", oversized, func(r *request) { r.Commitments[0].Reason = long(1025) }},
+		{"no finding", "/commitments/0/findings", "required", missing, func(r *request) { r.Commitments[0].Findings = nil }},
+		{"too many findings", "/commitments/0/findings", "at most 16", bounds, func(r *request) {
+			for range 16 {
+				r.Commitments[0].Findings = append(r.Commitments[0].Findings, r.Commitments[0].Findings[0])
+			}
+		}},
+		{"blank finding", "/commitments/0/findings/0/finding", "required", missing, func(r *request) { r.Commitments[0].Findings[0].Finding = "" }},
+		{"finding in an unlisted rejection", "/commitments/0/findings/1/rejection_index", "product_defect contribution", conflict, func(r *request) {
+			r.Commitments[0].Findings = append(r.Commitments[0].Findings, models.RejectionRCAFinding{RejectionIndex: 9, Finding: "elsewhere"})
+		}},
+		{"finding in a capability failure", "/commitments/0/findings/1/rejection_index", "product_defect contribution", conflict, func(r *request) {
+			r.Commitments[0].Findings = append(r.Commitments[0].Findings, models.RejectionRCAFinding{RejectionIndex: 2, Finding: "no database"})
+		}},
+		{"unexplained product defect", "/contributions/2", "needs a finding", missing, func(r *request) {
+			r.Contributions = append(r.Contributions, models.RejectionRCAContribution{RejectionIndex: 3, Categories: []models.RejectionCause{models.RejectionCauseProductDefect}})
+		}},
+		{"commitment without a product defect", "/commitments/0/findings/0/rejection_index", "product_defect contribution", conflict, func(r *request) {
+			r.Contributions = r.Contributions[1:]
+		}},
+		{"correction of a commitment that holds", "/commitments/0/correction", "only when the answer is should_change", conflict, func(r *request) {
+			correction(models.CorrectionReviewed, "task-9")(r)
+			r.Commitments[0].Answer = models.CommitmentHolds
+		}},
+		{"correction the owner has not decided", "/commitments/0/correction", "only when the answer is should_change", conflict, func(r *request) {
+			correction(models.CorrectionReplacement, "ruling-1")(r)
+			r.Commitments[0].Answer = models.CommitmentOwnerDecides
+		}},
+		{"unknown correction kind", "/commitments/0/correction/kind", "known value", enum, correction("verbal", "task-9")},
+		{"correction without a reference", "/commitments/0/correction/reference", "required", missing, correction(models.CorrectionReviewed, "")},
+		{"oversized correction reference", "/commitments/0/correction/reference", "256", oversized, correction(models.CorrectionReplacement, long(257))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := validRejectionRCARequest()
+			tc.mutate(&r)
+			assertSingleDiagnostic(t, ValidateRejectionRCARequest(r), tc.field, tc.constraint, tc.valueClass, long(64))
+		})
+	}
+
+	accepted := map[string]func(*request){
+		"should change, not yet corrected": func(r *request) { r.Commitments[0].Answer = models.CommitmentShouldChange },
+		"reviewed correction":              correction(models.CorrectionReviewed, "task-9"),
+		"authorized replacement":           correction(models.CorrectionReplacement, "ruling-1"),
+		"owner decides":                    func(r *request) { r.Commitments[0].Answer = models.CommitmentOwnerDecides },
+		"padded product_defect with its commitment": func(r *request) {
+			r.Contributions[0].Categories = []models.RejectionCause{" product_defect\n"}
+		},
+		"capability and lifecycle failures only": func(r *request) {
+			r.Contributions[0].Categories = []models.RejectionCause{models.RejectionCauseLifecycleRetry}
+			r.Commitments = nil
+		},
+	}
+	for name, mutate := range accepted {
+		t.Run(name, func(t *testing.T) {
+			r := validRejectionRCARequest()
+			mutate(&r)
+			if diagnostics := ValidateRejectionRCARequest(r); diagnostics != nil {
+				t.Fatalf("ValidateRejectionRCARequest() = %+v, want nil", diagnostics)
+			}
+		})
+	}
 }
 
 func TestValidateRejectionRCADispositionRequestDiagnostics(t *testing.T) {
@@ -1356,9 +1464,9 @@ func TestValidateRejectionRCADispositionRequestDiagnostics(t *testing.T) {
 		},
 		{
 			name:       "wrong schema version",
-			mutate:     func(r *models.RejectionRCADispositionRequest) { r.SchemaVersion = 2 },
+			mutate:     func(r *models.RejectionRCADispositionRequest) { r.SchemaVersion = 1 },
 			field:      "/schema_version",
-			constraint: "must be 1",
+			constraint: "must be 2",
 			valueClass: models.FieldValueClassOutOfRange,
 		},
 		{
@@ -1397,6 +1505,7 @@ func TestValidateRejectionRCADispositionRequestDiagnostics(t *testing.T) {
 	t.Run("every recovery path is accepted", func(t *testing.T) {
 		for _, path := range []models.RecoveryPath{
 			models.RecoveryImplementationCorrection,
+			models.RecoveryCommitmentCorrection,
 			models.RecoveryCapabilityReroute,
 			models.RecoveryLifecycleRepair,
 			models.RecoveryRescope,
@@ -1505,6 +1614,7 @@ func TestValidateTaskRejectionRCAState(t *testing.T) {
 		record.RecordedBy = "orchestrator-1"
 		record.Summary = normalized.Summary
 		record.Contributions = normalized.Contributions
+		record.Commitments = normalized.Commitments
 		return record
 	}
 	resumedRecord := func() *models.RejectionRCARecord {
@@ -1518,6 +1628,12 @@ func TestValidateTaskRejectionRCAState(t *testing.T) {
 			Rationale:        "reroute validation",
 			IterationExempt:  true,
 		}
+		return record
+	}
+	closedRecord := func(answer models.CommitmentAnswer, path models.RecoveryPath) *models.RejectionRCARecord {
+		record := resumedRecord()
+		record.Commitments[0].Answer = answer
+		record.Disposition.RecoveryPath, record.Disposition.RestoreMode = path, models.RejectionRCARestoreMode(path)
 		return record
 	}
 	gatedTask := func(mutate func(*models.Task)) func() models.Task {
@@ -1562,6 +1678,21 @@ func TestValidateTaskRejectionRCAState(t *testing.T) {
 				task.RejectionRCA.GatedAt = time.Time{}
 			}),
 			wantErr: "task task-1 rejection_rca requires gated_at",
+		},
+		{
+			name: "schema version no record was ever stored with",
+			task: gatedTask(func(task *models.Task) {
+				task.RejectionRCA.SchemaVersion = 3
+			}),
+			wantErr: "task task-1 rejection_rca schema_version must be 1 or 2",
+		},
+		{
+			name: "recorded product defects without a commitment",
+			task: gatedTask(func(task *models.Task) {
+				task.RejectionRCA = recordedRecord()
+				task.RejectionRCA.Commitments = nil
+			}),
+			wantErr: "task task-1 rejection_rca /commitments violates",
 		},
 		{
 			name: "recorded record whose projected request is invalid",
@@ -1611,6 +1742,20 @@ func TestValidateTaskRejectionRCAState(t *testing.T) {
 			}),
 			wantErr: "task task-1 rejection_rca disposition requires a recorded RCA",
 		},
+		{
+			name: "commitment_correction without the correction",
+			task: gatedTask(func(task *models.Task) {
+				task.RejectionRCA = closedRecord(models.CommitmentShouldChange, models.RecoveryCommitmentCorrection)
+			}),
+			wantErr: "disposition contradicts its recorded analysis: a commitment that should change has no recorded correction",
+		},
+		{
+			name: "implementation_correction while the owner decides",
+			task: gatedTask(func(task *models.Task) {
+				task.RejectionRCA = closedRecord(models.CommitmentOwnerDecides, models.RecoveryImplementationCorrection)
+			}),
+			wantErr: "disposition contradicts its recorded analysis: a commitment waits for its owner's decision",
+		},
 	}
 
 	for _, tc := range invalid {
@@ -1628,6 +1773,29 @@ func TestValidateTaskRejectionRCAState(t *testing.T) {
 		{
 			name: "gated task with a recorded RCA",
 			task: gatedTask(func(task *models.Task) { task.RejectionRCA = recordedRecord() }),
+		},
+		{
+			name: "gated task recorded before commitments",
+			task: gatedTask(func(task *models.Task) {
+				task.RejectionRCA = recordedRecord()
+				task.RejectionRCA.SchemaVersion = models.RejectionRCASchemaVersionWithoutCommitments
+				task.RejectionRCA.Commitments = nil
+			}),
+		},
+		{
+			name: "resumed task recorded before commitments",
+			task: gatedTask(func(task *models.Task) {
+				task.RejectionRCA = resumedRecord()
+				task.RejectionRCA.SchemaVersion = models.RejectionRCASchemaVersionWithoutCommitments
+				task.RejectionRCA.Commitments = nil
+				task.BlockedReason = testhelpers.StringPtr("resumed after capability reroute")
+			}),
+		},
+		{
+			name: "human_override while the owner decides",
+			task: gatedTask(func(task *models.Task) {
+				task.RejectionRCA = closedRecord(models.CommitmentOwnerDecides, models.RecoveryHumanOverride)
+			}),
 		},
 		{
 			name: "resumed task retaining its record",

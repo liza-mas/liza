@@ -1495,6 +1495,12 @@ specs:
     last_verified: "2026-09-20"
     linked_adrs: ["0145"]
     code_paths: [internal/ops/rejection_rca.go, internal/ops/submit_verdict.go, internal/ops/unblock_task.go, internal/models/task.go, internal/models/config.go]
+  specs/architecture/ADR/0261-question-the-commitment-behind-repeated-rejections.md:
+    title: Question the Commitment Behind Repeated Rejections
+    status: active
+    last_verified: "2026-12-26"
+    linked_adrs: ["0145", "0261"]
+    code_paths: [internal/models/task_rejection_rca.go, internal/ops/rejection_rca.go, internal/ops/supersede_task.go, internal/ops/unblock_transaction.go, internal/statevalidate/task_payload_shape.go]
   "specs/functional/1 - Liza.md":
     title: "Liza"
     status: active

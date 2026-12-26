@@ -21,6 +21,7 @@ func TestPersistedVocabularyTypesHaveNoSerializationMethods(t *testing.T) {
 	for _, typ := range []reflect.Type{
 		reflect.TypeFor[TaskEventName](), reflect.TypeFor[AnomalyType](),
 		reflect.TypeFor[RejectionCause](), reflect.TypeFor[RecoveryPath](), reflect.TypeFor[RestoreMode](),
+		reflect.TypeFor[CommitmentKind](), reflect.TypeFor[CommitmentAnswer](), reflect.TypeFor[CommitmentCorrectionKind](),
 		reflect.TypeFor[InheritMode](), reflect.TypeFor[DiscoverySeverity](), reflect.TypeFor[DiscoveryUrgency](),
 	} {
 		if typ.Kind() != reflect.String {
@@ -156,6 +157,7 @@ func TestRejectionVocabularyMatchesValidation(t *testing.T) {
 	}
 	for literal, want := range map[string]pair{
 		"implementation_correction": {RecoveryImplementationCorrection, RestoreModeClaimable},
+		"commitment_correction":     {RecoveryCommitmentCorrection, RestoreModeClaimable},
 		"capability_reroute":        {RecoveryCapabilityReroute, RestoreModeAssign},
 		"lifecycle_repair":          {RecoveryLifecycleRepair, RestoreModeAssign},
 		"rescope":                   {RecoveryRescope, RestoreModeNone},
@@ -163,6 +165,21 @@ func TestRejectionVocabularyMatchesValidation(t *testing.T) {
 	} {
 		if string(want.path) != literal || !IsRecoveryPath(want.path) || RejectionRCARestoreMode(want.path) != want.mode {
 			t.Errorf("recovery path %q: literal %q, restore %q, want %q", want.path, literal, RejectionRCARestoreMode(want.path), want.mode)
+		}
+	}
+	for literal, kind := range map[string]CommitmentKind{"requirement": CommitmentRequirement, "design_choice": CommitmentDesignChoice, "demanded_proof": CommitmentDemandedProof} {
+		if string(kind) != literal || !IsCommitmentKind(kind) {
+			t.Errorf("commitment kind %q: literal %q, known = %v", kind, literal, IsCommitmentKind(kind))
+		}
+	}
+	for literal, answer := range map[string]CommitmentAnswer{"holds": CommitmentHolds, "should_change": CommitmentShouldChange, "owner_decides": CommitmentOwnerDecides} {
+		if string(answer) != literal || !IsCommitmentAnswer(answer) {
+			t.Errorf("commitment answer %q: literal %q, known = %v", answer, literal, IsCommitmentAnswer(answer))
+		}
+	}
+	for literal, kind := range map[string]CommitmentCorrectionKind{"reviewed_correction": CorrectionReviewed, "authorized_replacement": CorrectionReplacement} {
+		if string(kind) != literal || !IsCommitmentCorrectionKind(kind) {
+			t.Errorf("correction kind %q: literal %q, known = %v", kind, literal, IsCommitmentCorrectionKind(kind))
 		}
 	}
 	for literal, mode := range map[string]RestoreMode{"assign": RestoreModeAssign, "claimable": RestoreModeClaimable, "none": RestoreModeNone} {

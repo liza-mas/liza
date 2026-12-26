@@ -56,6 +56,11 @@ func rejectionRCARequestPayload() map[string]any {
 			map[string]any{"rejection_index": float64(1), "categories": []any{models.RejectionCauseProductDefect}, "evidence": []any{"verdict 1: scalar mismatch"}},
 			map[string]any{"rejection_index": float64(2), "categories": []any{models.RejectionCauseCapabilityFailure}, "evidence": []any{"verdict 2: database unavailable"}},
 		},
+		"commitments": []any{map[string]any{
+			"kind": models.CommitmentRequirement, "statement": "scalars compare by value", "owner_document": "specs/identity.md",
+			"findings": []any{map[string]any{"rejection_index": float64(1), "finding": "scalar mismatch"}},
+			"answer":   models.CommitmentHolds, "reason": "callers rely on it",
+		}},
 	}
 }
 

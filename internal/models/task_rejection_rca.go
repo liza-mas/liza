@@ -11,8 +11,13 @@ import (
 )
 
 // RejectionRCASchemaVersion is the only accepted version of both rejection-RCA
-// request payloads and of the stored record.
-const RejectionRCASchemaVersion = 1
+// request payloads, and the version a new gate seeds.
+const RejectionRCASchemaVersion = 2
+
+// RejectionRCASchemaVersionWithoutCommitments is the version records stored
+// before commitments existed carry. Such a record stays valid state, but no
+// request may use it (ADR-0261).
+const RejectionRCASchemaVersionWithoutCommitments = 1
 
 // RejectionCause classifies why a rejection happened. The set is open on read:
 // unrecognized values are stored verbatim and reported under "unknown" by
@@ -37,6 +42,63 @@ func IsKnownRejectionCause(cause RejectionCause) bool {
 	return false
 }
 
+// CommitmentKind says what the work was held to. It is a closed enum, like the
+// other two commitment vocabularies below: each one is answered, not described.
+type CommitmentKind string
+
+// Commitment kinds.
+const (
+	CommitmentRequirement   CommitmentKind = "requirement"
+	CommitmentDesignChoice  CommitmentKind = "design_choice"
+	CommitmentDemandedProof CommitmentKind = "demanded_proof"
+)
+
+// IsCommitmentKind reports whether kind is one this vocabulary names.
+func IsCommitmentKind(kind CommitmentKind) bool {
+	switch kind {
+	case CommitmentRequirement, CommitmentDesignChoice, CommitmentDemandedProof:
+		return true
+	}
+	return false
+}
+
+// CommitmentAnswer says whether a commitment still holds, given what it has
+// cost so far.
+type CommitmentAnswer string
+
+// Commitment answers.
+const (
+	CommitmentHolds        CommitmentAnswer = "holds"
+	CommitmentShouldChange CommitmentAnswer = "should_change"
+	CommitmentOwnerDecides CommitmentAnswer = "owner_decides"
+)
+
+// IsCommitmentAnswer reports whether answer is one this vocabulary names.
+func IsCommitmentAnswer(answer CommitmentAnswer) bool {
+	switch answer {
+	case CommitmentHolds, CommitmentShouldChange, CommitmentOwnerDecides:
+		return true
+	}
+	return false
+}
+
+// CommitmentCorrectionKind says what replaced a commitment that should change.
+type CommitmentCorrectionKind string
+
+// Commitment correction kinds. A reviewed correction references the merged task
+// that corrected the owning document, which the engine checks. An authorized
+// replacement references the human decision, which it records and does not look
+// up.
+const (
+	CorrectionReviewed    CommitmentCorrectionKind = "reviewed_correction"
+	CorrectionReplacement CommitmentCorrectionKind = "authorized_replacement"
+)
+
+// IsCommitmentCorrectionKind reports whether kind is one this vocabulary names.
+func IsCommitmentCorrectionKind(kind CommitmentCorrectionKind) bool {
+	return kind == CorrectionReviewed || kind == CorrectionReplacement
+}
+
 // RecoveryPath names how a gated task is recovered. Unlike causes this is a
 // closed enum: an unrecognized path cannot be mapped to a restore form and is
 // invalid input.
@@ -45,6 +107,7 @@ type RecoveryPath string
 // Recovery vocabulary.
 const (
 	RecoveryImplementationCorrection RecoveryPath = "implementation_correction"
+	RecoveryCommitmentCorrection     RecoveryPath = "commitment_correction"
 	RecoveryCapabilityReroute        RecoveryPath = "capability_reroute"
 	RecoveryLifecycleRepair          RecoveryPath = "lifecycle_repair"
 	RecoveryRescope                  RecoveryPath = "rescope"
@@ -70,6 +133,7 @@ var restoreModeByRecoveryPath = map[RecoveryPath]RestoreMode{
 	RecoveryCapabilityReroute:        RestoreModeAssign,
 	RecoveryLifecycleRepair:          RestoreModeAssign,
 	RecoveryImplementationCorrection: RestoreModeClaimable,
+	RecoveryCommitmentCorrection:     RestoreModeClaimable,
 	RecoveryHumanOverride:            RestoreModeClaimable,
 	RecoveryRescope:                  RestoreModeNone,
 }
@@ -100,6 +164,42 @@ type RejectionRCAContribution struct {
 	Evidence       []string         `yaml:"evidence,omitempty" json:"evidence,omitempty"`
 }
 
+// HasCause reports whether the contribution exhibited cause. It reads a category
+// as normalization will store it, so a request classifies the same before and
+// after.
+func (c RejectionRCAContribution) HasCause(cause RejectionCause) bool {
+	return slices.ContainsFunc(c.Categories, func(category RejectionCause) bool {
+		return collapseRejectionRCAText(string(category)) == string(cause)
+	})
+}
+
+// RejectionRCAFinding names one finding of one rejection. A rejection can hold
+// several unrelated blockers, so its index alone does not say which of them a
+// commitment explains.
+type RejectionRCAFinding struct {
+	RejectionIndex int    `yaml:"rejection_index" json:"rejection_index"`
+	Finding        string `yaml:"finding" json:"finding"`
+}
+
+// CommitmentCorrection records what a commitment that should change was
+// replaced by: a merged correction task's ID or a human decision's reference.
+type CommitmentCorrection struct {
+	Kind      CommitmentCorrectionKind `yaml:"kind" json:"kind"`
+	Reference string                   `yaml:"reference" json:"reference"`
+}
+
+// RejectionRCACommitment is one requirement, design choice or demanded proof
+// behind product-defect rejections, with the answer to whether it still holds.
+type RejectionRCACommitment struct {
+	Kind          CommitmentKind        `yaml:"kind" json:"kind"`
+	Statement     string                `yaml:"statement" json:"statement"`
+	OwnerDocument string                `yaml:"owner_document" json:"owner_document"`
+	Findings      []RejectionRCAFinding `yaml:"findings" json:"findings"`
+	Answer        CommitmentAnswer      `yaml:"answer" json:"answer"`
+	Reason        string                `yaml:"reason" json:"reason"`
+	Correction    *CommitmentCorrection `yaml:"correction,omitempty" json:"correction,omitempty"`
+}
+
 // RejectionRCARequest is the complete set of fields a caller of
 // record-rejection-rca may send. Every other field of the stored record is
 // seeded by the gate or derived inside the operation, so none can be spoofed.
@@ -107,6 +207,7 @@ type RejectionRCARequest struct {
 	SchemaVersion int                        `yaml:"schema_version" json:"schema_version"`
 	Summary       string                     `yaml:"summary" json:"summary"`
 	Contributions []RejectionRCAContribution `yaml:"contributions" json:"contributions"`
+	Commitments   []RejectionRCACommitment   `yaml:"commitments,omitempty" json:"commitments,omitempty"`
 }
 
 // RejectionRCADispositionRequest is the complete set of fields a caller of
@@ -147,6 +248,7 @@ type RejectionRCARecord struct {
 	RecordedBy     string                     `yaml:"recorded_by,omitempty" json:"recorded_by,omitempty"`
 	Summary        string                     `yaml:"summary,omitempty" json:"summary,omitempty"`
 	Contributions  []RejectionRCAContribution `yaml:"contributions,omitempty" json:"contributions,omitempty"`
+	Commitments    []RejectionRCACommitment   `yaml:"commitments,omitempty" json:"commitments,omitempty"`
 	Disposition    *RejectionRCADisposition   `yaml:"disposition,omitempty" json:"disposition,omitempty"`
 }
 
@@ -159,18 +261,105 @@ func (r RejectionRCARecord) Request() RejectionRCARequest {
 		SchemaVersion: r.SchemaVersion,
 		Summary:       r.Summary,
 		Contributions: r.Contributions,
+		Commitments:   r.Commitments,
 	}
+}
+
+// OwnerDecisionPending reports whether the recorded analysis leaves a
+// commitment to its owner.
+func (r *RejectionRCARecord) OwnerDecisionPending() bool {
+	return r != nil && slices.ContainsFunc(r.Commitments, func(c RejectionRCACommitment) bool {
+		return c.Answer == CommitmentOwnerDecides
+	})
+}
+
+// ChangedCommitments returns the commitments the recorded analysis says should
+// change, corrected or not.
+func (r *RejectionRCARecord) ChangedCommitments() []RejectionRCACommitment {
+	if r == nil {
+		return nil
+	}
+	var changed []RejectionRCACommitment
+	for _, commitment := range r.Commitments {
+		if commitment.Answer == CommitmentShouldChange {
+			changed = append(changed, commitment)
+		}
+	}
+	return changed
+}
+
+// RecoveryRefusal says why the recorded analysis does not allow a recovery
+// path, or "" when it does. Human override is always allowed: its rationale is
+// the authorization. Every other path that returns the task to its doer needs
+// every commitment answered for; rescoping only waits for the owner, because
+// superseding the task would drop the question.
+func (r *RejectionRCARecord) RecoveryRefusal(path RecoveryPath) string {
+	if path == RecoveryHumanOverride {
+		return ""
+	}
+	if r.OwnerDecisionPending() {
+		return "a commitment waits for its owner's decision; the task stays on hold until a new analysis records the answer"
+	}
+	if path == RecoveryRescope {
+		return ""
+	}
+	productDefect := slices.ContainsFunc(r.Contributions, func(c RejectionRCAContribution) bool {
+		return c.HasCause(RejectionCauseProductDefect)
+	})
+	if productDefect && len(r.Commitments) == 0 {
+		return "the recorded analysis predates commitments; record a new analysis that names the commitments behind its product defects"
+	}
+	changed := r.ChangedCommitments()
+	if path == RecoveryCommitmentCorrection {
+		if len(changed) == 0 {
+			return "no recorded commitment should change; use the path that matches the recorded causes"
+		}
+		if slices.ContainsFunc(changed, func(c RejectionRCACommitment) bool { return c.Correction == nil }) {
+			return "a commitment that should change has no recorded correction; record a new analysis that names the reviewed correction or the authorized replacement"
+		}
+		return ""
+	}
+	if len(changed) > 0 {
+		return "a commitment should change; correct its owning document, record the correction in a new analysis, then resume with " + string(RecoveryCommitmentCorrection)
+	}
+	return ""
+}
+
+// DispositionRefusal says why the stored disposition contradicts the recorded
+// analysis, or "" when they agree or the gate is open. Resuming never writes
+// such a pair, so one can only come from an edited state. A record that predates
+// commitments was closed under the rules of its time and stays valid.
+func (r *RejectionRCARecord) DispositionRefusal() string {
+	if r == nil || r.Disposition == nil {
+		return ""
+	}
+	path := r.Disposition.RecoveryPath
+	if r.SchemaVersion == RejectionRCASchemaVersionWithoutCommitments && len(r.Commitments) == 0 && path != RecoveryCommitmentCorrection {
+		return ""
+	}
+	return r.RecoveryRefusal(path)
+}
+
+// CorrectedCommitments returns the changed commitments a closed gate resumes
+// against, each with its correction, or nil when the task was recovered another
+// way.
+func (r *RejectionRCARecord) CorrectedCommitments() []RejectionRCACommitment {
+	if r == nil || r.Disposition == nil || r.Disposition.RecoveryPath != RecoveryCommitmentCorrection || r.DispositionRefusal() != "" {
+		return nil
+	}
+	return r.ChangedCommitments()
 }
 
 // NormalizeRejectionRCARequest returns the structurally canonical form of a
 // request: trimmed text with collapsed internal whitespace, category sets
-// sorted and deduplicated, and contributions ordered by rejection index. The
-// input is not modified.
+// sorted and deduplicated, contributions ordered by rejection index, and each
+// commitment's findings ordered the same way. The input is not modified.
 func NormalizeRejectionRCARequest(request RejectionRCARequest) RejectionRCARequest {
 	normalized := RejectionRCARequest{
 		SchemaVersion: request.SchemaVersion,
 		Summary:       collapseRejectionRCAText(request.Summary),
 	}
+	normalized.Commitments = normalizeRejectionRCACommitments(request.Commitments)
 	if len(request.Contributions) == 0 {
 		return normalized
 	}
@@ -188,10 +377,42 @@ func NormalizeRejectionRCARequest(request RejectionRCARequest) RejectionRCAReque
 	return normalized
 }
 
+// normalizeRejectionRCACommitments collapses the text of each commitment and
+// keeps the caller's order, which carries no meaning the engine relies on.
+func normalizeRejectionRCACommitments(commitments []RejectionRCACommitment) []RejectionRCACommitment {
+	var normalized []RejectionRCACommitment
+	for _, commitment := range commitments {
+		entry := RejectionRCACommitment{
+			Kind:          commitment.Kind,
+			Statement:     collapseRejectionRCAText(commitment.Statement),
+			OwnerDocument: collapseRejectionRCAText(commitment.OwnerDocument),
+			Answer:        commitment.Answer,
+			Reason:        collapseRejectionRCAText(commitment.Reason),
+		}
+		for _, finding := range commitment.Findings {
+			entry.Findings = append(entry.Findings, RejectionRCAFinding{
+				RejectionIndex: finding.RejectionIndex,
+				Finding:        collapseRejectionRCAText(finding.Finding),
+			})
+		}
+		slices.SortStableFunc(entry.Findings, func(a, b RejectionRCAFinding) int {
+			return cmp.Compare(a.RejectionIndex, b.RejectionIndex)
+		})
+		if commitment.Correction != nil {
+			entry.Correction = &CommitmentCorrection{
+				Kind:      commitment.Correction.Kind,
+				Reference: collapseRejectionRCAText(commitment.Correction.Reference),
+			}
+		}
+		normalized = append(normalized, entry)
+	}
+	return normalized
+}
+
 // RejectionRCAFingerprint is the structural identity of a caller request: a
-// sha256 over the normalized schema version, summary and contributions and
-// nothing else. No seeded field, timestamp or disposition enters it, so a
-// resubmitted request file reproduces the stored digest exactly.
+// sha256 over the normalized schema version, summary, contributions and
+// commitments and nothing else. No seeded field, timestamp or disposition
+// enters it, so a resubmitted request file reproduces the stored digest exactly.
 func RejectionRCAFingerprint(request RejectionRCARequest) string {
 	// Fixed scalars and strings only; no unmarshalable payloads.
 	data, _ := json.Marshal(NormalizeRejectionRCARequest(request))

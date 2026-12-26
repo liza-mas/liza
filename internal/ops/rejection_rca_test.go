@@ -71,6 +71,7 @@ func recordedRejectionRCA(request models.RejectionRCARequest, recordedBy string,
 		normalized := models.NormalizeRejectionRCARequest(request)
 		task.RejectionRCA.Summary = normalized.Summary
 		task.RejectionRCA.Contributions = normalized.Contributions
+		task.RejectionRCA.Commitments = normalized.Commitments
 		task.RejectionRCA.Fingerprint = models.RejectionRCAFingerprint(request)
 		task.RejectionRCA.RecordedBy = recordedBy
 		task.RejectionRCA.RecordedAt = &at
@@ -109,6 +110,15 @@ func mixedCauseRequest() models.RejectionRCARequest {
 			{RejectionIndex: 3, Categories: []models.RejectionCause{models.RejectionCauseLifecycleRetry}, Evidence: []string{"submit-review STALE_CALLER after reclaim"}},
 			{RejectionIndex: 4, Categories: []models.RejectionCause{models.RejectionCauseProductDefect}, Evidence: []string{"verdict 4: missing migration"}},
 		},
+		Commitments: []models.RejectionRCACommitment{{
+			Kind: models.CommitmentRequirement, Statement: "the store keeps one identity per row", OwnerDocument: "specs/store.md",
+			Findings: []models.RejectionRCAFinding{
+				{RejectionIndex: 1, Finding: "identity scalar mismatch"},
+				{RejectionIndex: 2, Finding: "concurrency defect"},
+				{RejectionIndex: 4, Finding: "missing migration"},
+			},
+			Answer: models.CommitmentHolds, Reason: "three real defects, all against shipped behavior",
+		}},
 	}
 }
 
@@ -262,7 +272,10 @@ func TestRecordRejectionRCA(t *testing.T) {
 				{RejectionIndex: 1, Categories: []models.RejectionCause{"flaky_ci", models.RejectionCauseProductDefect}},
 				{RejectionIndex: 2, Categories: []models.RejectionCause{"flaky_ci"}},
 			},
+			Commitments: mixedCauseRequest().Commitments,
 		}
+
+		request.Commitments[0].Findings = request.Commitments[0].Findings[:1]
 
 		if _, err := RecordRejectionRCA(fixture.projectRoot, "task-1", payloadObject(t, request), rejectionRCATestActor, RejectionRCAOptions{}); err != nil {
 			t.Fatalf("RecordRejectionRCA() error: %v", err)
@@ -286,6 +299,7 @@ func TestRecordRejectionRCA(t *testing.T) {
 		fixture := newRejectionRCAFixture(t, nil)
 		request := mixedCauseRequest()
 		request.Contributions = append(request.Contributions, models.RejectionRCAContribution{RejectionIndex: 5, Categories: []models.RejectionCause{models.RejectionCauseProductDefect}})
+		request.Commitments[0].Findings = append(request.Commitments[0].Findings, models.RejectionRCAFinding{RejectionIndex: 5, Finding: "never happened"})
 		before := fixture.stateBytes(t)
 
 		_, err := RecordRejectionRCA(fixture.projectRoot, "task-1", payloadObject(t, request), rejectionRCATestActor, RejectionRCAOptions{})
@@ -353,11 +367,20 @@ func TestRecordRejectionRCAIdempotent(t *testing.T) {
 	  "contributions": [
 	    {"evidence": ["verdict 4:   missing migration"], "categories": ["product_defect"], "rejection_index": 4},
 	    {"categories": ["lifecycle_retry"], "rejection_index": 3, "evidence": ["  submit-review STALE_CALLER after reclaim "]},
-	    {"rejection_index": 2, "categories": ["product_defect", "capability_failure"], "evidence": ["verdict 2: reviewer could not start Postgres", "verdict 2: concurrency defect"]},
+	    {"rejection_index": 2, "categories": [" product_defect", "capability_failure "], "evidence": ["verdict 2: reviewer could not start Postgres", "verdict 2: concurrency defect"]},
 	    {"rejection_index": 1, "categories": ["product_defect"], "evidence": ["verdict 1: identity scalar mismatch"]}
 	  ],
+	  "commitments": [{
+	    "reason": "three real defects,  all against shipped behavior", "answer": "holds", "owner_document": " specs/store.md",
+	    "findings": [
+	      {"finding": "missing  migration", "rejection_index": 4},
+	      {"finding": "identity scalar mismatch", "rejection_index": 1},
+	      {"rejection_index": 2, "finding": "concurrency defect "}
+	    ],
+	    "statement": "the store keeps one identity  per row", "kind": "requirement"
+	  }],
 	  "summary": "  Two product defects, one reviewer unable to run Postgres,   one stale-ownership retry. ",
-	  "schema_version": 1
+	  "schema_version": 2
 	}`)
 	for name, payload := range map[string]map[string]any{"identical": payloadObject(t, request), "equivalent": equivalent} {
 		result, err := RecordRejectionRCA(fixture.projectRoot, "task-1", payload, rejectionRCATestActor, RejectionRCAOptions{})
@@ -381,6 +404,7 @@ func TestRecordRejectionRCAIdempotent(t *testing.T) {
 	different := mixedCauseRequest()
 	different.Summary = "Revised: the fourth rejection was a lifecycle retry, not a defect."
 	different.Contributions[3].Categories = []models.RejectionCause{models.RejectionCauseLifecycleRetry}
+	different.Commitments[0].Findings = different.Commitments[0].Findings[:2]
 	result, err := RecordRejectionRCA(fixture.projectRoot, "task-1", payloadObject(t, different), rejectionRCATestActor, RejectionRCAOptions{})
 	if err != nil {
 		t.Fatalf("different RecordRejectionRCA() error: %v", err)
@@ -489,7 +513,7 @@ func TestResumeRejectionRCADispositions(t *testing.T) {
 		if outcome.Outcome != models.LifecycleInvalidInput || outcome.SafeAction != "correct_input" {
 			t.Fatalf("outcome = %s/%s, want INVALID_INPUT/correct_input", outcome.Outcome, outcome.SafeAction)
 		}
-		want := []models.FieldDiagnostic{{SchemaVersion: 1, Field: "/rationale", Constraint: "a non-empty value is required",
+		want := []models.FieldDiagnostic{{SchemaVersion: models.RejectionRCASchemaVersion, Field: "/rationale", Constraint: "a non-empty value is required",
 			ValueClass: models.FieldValueClassMissing, SafeAction: models.FieldDiagnosticCorrectInput}}
 		if !reflect.DeepEqual(outcome.Diagnostics, want) || outcome.Effects != "none" {
 			t.Fatalf("outcome = %+v, want rationale diagnostic with no effects", outcome)
@@ -555,27 +579,29 @@ func TestRejectionRCAInvalidPayload(t *testing.T) {
 	}{
 		{name: "record: not an object", operation: payloadschema.RecordRejectionRCAOperation, payload: []any{"summary"}, field: "/"},
 		{name: "record: wrong schema version", operation: payloadschema.RecordRejectionRCAOperation,
-			payload: payloadObject(t, models.RejectionRCARequest{SchemaVersion: 2, Summary: "s", Contributions: mixedCauseRequest().Contributions}), field: "/schema_version"},
+			payload: payloadObject(t, models.RejectionRCARequest{SchemaVersion: 1, Summary: "s", Contributions: mixedCauseRequest().Contributions}), field: "/schema_version"},
 		{name: "record: empty summary", operation: payloadschema.RecordRejectionRCAOperation,
-			payload: payloadObject(t, models.RejectionRCARequest{SchemaVersion: 1, Contributions: mixedCauseRequest().Contributions}), field: "/summary"},
+			payload: payloadObject(t, models.RejectionRCARequest{SchemaVersion: 2, Contributions: mixedCauseRequest().Contributions}), field: "/summary"},
 		{name: "record: no contributions", operation: payloadschema.RecordRejectionRCAOperation,
-			payload: payloadObject(t, models.RejectionRCARequest{SchemaVersion: 1, Summary: "s"}), field: "/contributions"},
+			payload: payloadObject(t, models.RejectionRCARequest{SchemaVersion: 2, Summary: "s"}), field: "/contributions"},
+		{name: "record: product defect without a commitment", operation: payloadschema.RecordRejectionRCAOperation,
+			payload: payloadObject(t, commitmentRequest()), field: "/commitments"},
 		{name: "record: seeded key supplied", operation: payloadschema.RecordRejectionRCAOperation,
-			payload: payloadFromJSON(t, `{"schema_version":1,"summary":"s","threshold":9,"contributions":[{"rejection_index":1,"categories":["product_defect"]}]}`), field: "/threshold"},
+			payload: payloadFromJSON(t, `{"schema_version":2,"summary":"s","threshold":9,"contributions":[{"rejection_index":1,"categories":["product_defect"]}]}`), field: "/threshold"},
 		{name: "record: mistyped contribution index", operation: payloadschema.RecordRejectionRCAOperation,
-			payload: payloadFromJSON(t, `{"schema_version":1,"summary":"s","contributions":[{"rejection_index":"one","categories":["product_defect"]}]}`), field: "/contributions/0/rejection_index"},
+			payload: payloadFromJSON(t, `{"schema_version":2,"summary":"s","contributions":[{"rejection_index":"one","categories":["product_defect"]}]}`), field: "/contributions/0/rejection_index"},
 		{name: "resume: unknown recovery path", operation: payloadschema.ResumeRejectionRCAOperation,
 			payload: dispositionPayload("retry_harder", ""), field: "/recovery_path"},
 		{name: "resume: oversized rationale", operation: payloadschema.ResumeRejectionRCAOperation,
 			payload: dispositionPayload(models.RecoveryRescope, oversized), field: "/rationale"},
 		{name: "resume: missing override rationale", operation: payloadschema.ResumeRejectionRCAOperation,
-			payload: payloadFromJSON(t, `{"schema_version":1,"recovery_path":"human_override"}`), field: "/rationale"},
+			payload: payloadFromJSON(t, `{"schema_version":2,"recovery_path":"human_override"}`), field: "/rationale"},
 		{name: "resume: empty override rationale", operation: payloadschema.ResumeRejectionRCAOperation,
-			payload: payloadFromJSON(t, `{"schema_version":1,"recovery_path":"human_override","rationale":""}`), field: "/rationale"},
+			payload: payloadFromJSON(t, `{"schema_version":2,"recovery_path":"human_override","rationale":""}`), field: "/rationale"},
 		{name: "resume: whitespace override rationale", operation: payloadschema.ResumeRejectionRCAOperation,
-			payload: payloadFromJSON(t, `{"schema_version":1,"recovery_path":"human_override","rationale":"   "}`), field: "/rationale"},
+			payload: payloadFromJSON(t, `{"schema_version":2,"recovery_path":"human_override","rationale":"   "}`), field: "/rationale"},
 		{name: "resume: derived key supplied", operation: payloadschema.ResumeRejectionRCAOperation,
-			payload: payloadFromJSON(t, `{"schema_version":1,"recovery_path":"rescope","restore_mode":"claimable"}`), field: "/restore_mode"},
+			payload: payloadFromJSON(t, `{"schema_version":2,"recovery_path":"rescope","restore_mode":"claimable"}`), field: "/restore_mode"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -593,8 +619,8 @@ func TestRejectionRCAInvalidPayload(t *testing.T) {
 			if preflightErr != nil {
 				t.Fatal(preflightErr)
 			}
-			if version != 1 {
-				t.Fatalf("schema version = %d, want 1", version)
+			if version != 2 {
+				t.Fatalf("schema version = %d, want 2", version)
 			}
 
 			var err error
@@ -625,8 +651,8 @@ func TestRejectionRCAInvalidPayload(t *testing.T) {
 			}
 			found := false
 			for _, diagnostic := range outcome.Diagnostics {
-				if diagnostic.SchemaVersion != 1 {
-					t.Errorf("diagnostic schema version = %d, want 1", diagnostic.SchemaVersion)
+				if diagnostic.SchemaVersion != 2 {
+					t.Errorf("diagnostic schema version = %d, want 2", diagnostic.SchemaVersion)
 				}
 				if diagnostic.Field == tc.field {
 					found = true

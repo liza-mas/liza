@@ -1,10 +1,14 @@
 exit 0
 --- stdout
 Record the recovery disposition that closes a task's rejection-RCA gate.
-The --disposition-file content is exactly the request object: schema_version,
-recovery_path (implementation_correction, capability_reroute, lifecycle_repair,
-rescope, human_override) and rationale, required for human_override. The restore
-mode, actor, lifecycle version and decision time are derived, not sent.
+The --disposition-file content is exactly the request object: schema_version (2),
+recovery_path (implementation_correction, commitment_correction,
+capability_reroute, lifecycle_repair, rescope, human_override) and rationale,
+required for human_override. The restore mode, actor, lifecycle version and
+decision time are derived, not sent.
+The recorded commitments decide which path is accepted. While one waits for its
+owner, only human_override is. While one should change, the task is rescoped, or
+resumed with commitment_correction once every correction is recorded.
 The task stays BLOCKED: unblock-task then restores it in the form the derived
 restore mode allows. Requires a recorded RCA and a registered orchestrator with
 the resume-rejection-rca capability.

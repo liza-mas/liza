@@ -7,6 +7,7 @@ import (
 
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/errors"
+	"github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/identity"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
@@ -32,6 +33,7 @@ type unblockCall struct {
 	bb                  *db.Blackboard
 	now                 time.Time
 	request             LifecycleRequest
+	preflight           *models.State
 
 	rebaseResult *UnblockTaskRebaseResult
 	prepared     bool
@@ -126,8 +128,33 @@ func (c *unblockCall) openRequest() (*models.State, error) {
 // preserved worktree; the final restore revalidates the Git state it left.
 func (c *unblockCall) rebase() error {
 	var err error
-	c.rebaseResult, err = maybeRebaseTaskBeforeUnblock(c.bb, c.lp.ProjectRoot(), c.taskID, c.agentID, c.opts, c.authority, c.request, c.prepare)
+	c.rebaseResult, err = maybeRebaseTaskBeforeUnblock(c.bb, c.lp.ProjectRoot(), c.taskID, c.agentID, c.opts, c.authority, c.request, c.checkCorrectedBase, c.prepare)
 	return err
+}
+
+// checkCorrectedBase refuses a base commit that lacks a reviewed correction the
+// task resumes against. It reads the preflight snapshot: a merged correction and
+// a closed gate's disposition do not change while the task is BLOCKED.
+func (c *unblockCall) checkCorrectedBase(base string) error {
+	return checkCorrectedBase(c.preflight, c.preflight.FindTask(c.taskID), git.New(c.projectRoot), base)
+}
+
+// checkResumeBase applies checkCorrectedBase to a resume without a rebase: the
+// preserved worktree's HEAD, or the commit a fresh claim would start from.
+func (c *unblockCall) checkResumeBase() error {
+	task := c.preflight.FindTask(c.taskID)
+	if len(task.RejectionRCA.CorrectedCommitments()) == 0 {
+		return nil
+	}
+	gitWrapper := git.New(c.projectRoot)
+	base, err := gitWrapper.GetCommitSHA(taskWorktreeBaseRef(task, c.preflight.Config.IntegrationBranch))
+	if task.Worktree != nil {
+		base, err = gitWrapper.GetWorktreeHEAD(c.taskID)
+	}
+	if err != nil {
+		return &PreconditionError{Reason: fmt.Sprintf("cannot read the commit task %s would resume on: %v", c.taskID, err)}
+	}
+	return c.checkCorrectedBase(base)
 }
 
 func (c *unblockCall) prepare() error {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"reflect"
 	"slices"
@@ -33,6 +34,9 @@ const (
 var (
 	rejectionRCARequestKeys      = jsonKeys(reflect.TypeFor[models.RejectionRCARequest]())
 	rejectionRCAContributionKeys = jsonKeys(reflect.TypeFor[models.RejectionRCAContribution]())
+	rejectionRCACommitmentKeys   = jsonKeys(reflect.TypeFor[models.RejectionRCACommitment]())
+	rejectionRCAFindingKeys      = jsonKeys(reflect.TypeFor[models.RejectionRCAFinding]())
+	rejectionRCACorrectionKeys   = jsonKeys(reflect.TypeFor[models.CommitmentCorrection]())
 	rejectionRCADispositionKeys  = jsonKeys(reflect.TypeFor[models.RejectionRCADispositionRequest]())
 )
 
@@ -84,15 +88,20 @@ func validateResumeRejectionRCA(payload any) []models.FieldDiagnostic {
 
 // decodeRejectionRCARequest decodes the request in two stages, because the
 // JSON decoder names a mistyped member of a list element without its index:
-// the scalar members first, then each contribution on its own so the
-// diagnostic path keeps the element index.
+// the scalar members first, then each contribution, commitment and finding on
+// its own so the diagnostic path keeps the element index.
 func decodeRejectionRCARequest(object map[string]any) (models.RejectionRCARequest, []models.FieldDiagnostic) {
 	diagnostics := rejectionRCAUnknownKeys("", object, rejectionRCARequestKeys)
-	if entries, isList := object["contributions"].([]any); isList {
-		for i, entry := range entries {
-			if member, isObject := entry.(map[string]any); isObject {
-				diagnostics = append(diagnostics, rejectionRCAUnknownKeys(fmt.Sprintf("/contributions/%d", i), member, rejectionRCAContributionKeys)...)
-			}
+	for prefix, member := range rejectionRCAMembers("/contributions", object["contributions"]) {
+		diagnostics = append(diagnostics, rejectionRCAUnknownKeys(prefix, member, rejectionRCAContributionKeys)...)
+	}
+	for prefix, member := range rejectionRCAMembers("/commitments", object["commitments"]) {
+		diagnostics = append(diagnostics, rejectionRCAUnknownKeys(prefix, member, rejectionRCACommitmentKeys)...)
+		if correction, isObject := member["correction"].(map[string]any); isObject {
+			diagnostics = append(diagnostics, rejectionRCAUnknownKeys(prefix+"/correction", correction, rejectionRCACorrectionKeys)...)
+		}
+		for prefix, finding := range rejectionRCAMembers(prefix+"/findings", member["findings"]) {
+			diagnostics = append(diagnostics, rejectionRCAUnknownKeys(prefix, finding, rejectionRCAFindingKeys)...)
 		}
 	}
 
@@ -100,6 +109,7 @@ func decodeRejectionRCARequest(object map[string]any) (models.RejectionRCAReques
 		SchemaVersion int               `json:"schema_version"`
 		Summary       string            `json:"summary"`
 		Contributions []json.RawMessage `json:"contributions"`
+		Commitments   []json.RawMessage `json:"commitments"`
 	}
 	if rejected := decodeRejectionRCAValue("", object, &envelope); rejected != nil {
 		return models.RejectionRCARequest{}, append(diagnostics, *rejected)
@@ -114,10 +124,54 @@ func decodeRejectionRCARequest(object map[string]any) (models.RejectionRCAReques
 		}
 		request.Contributions = append(request.Contributions, contribution)
 	}
+	for i, raw := range envelope.Commitments {
+		commitment, rejected := decodeRejectionRCACommitment(fmt.Sprintf("/commitments/%d", i), raw)
+		diagnostics = append(diagnostics, rejected...)
+		request.Commitments = append(request.Commitments, commitment)
+	}
 	if diagnostics != nil {
 		return models.RejectionRCARequest{}, diagnostics
 	}
 	return request, nil
+}
+
+// decodeRejectionRCACommitment decodes one commitment. Its findings are tried
+// one by one first, for the same reason as the request's own lists.
+func decodeRejectionRCACommitment(prefix string, raw json.RawMessage) (models.RejectionRCACommitment, []models.FieldDiagnostic) {
+	var envelope struct {
+		Findings []json.RawMessage `json:"findings"`
+	}
+	if rejected := decodeRejectionRCAValue(prefix, raw, &envelope); rejected != nil {
+		return models.RejectionRCACommitment{}, []models.FieldDiagnostic{*rejected}
+	}
+	var diagnostics []models.FieldDiagnostic
+	for i, raw := range envelope.Findings {
+		var finding models.RejectionRCAFinding
+		if rejected := decodeRejectionRCAValue(fmt.Sprintf("%s/findings/%d", prefix, i), raw, &finding); rejected != nil {
+			diagnostics = append(diagnostics, *rejected)
+		}
+	}
+	if diagnostics != nil {
+		return models.RejectionRCACommitment{}, diagnostics
+	}
+	var commitment models.RejectionRCACommitment
+	if rejected := decodeRejectionRCAValue(prefix, raw, &commitment); rejected != nil {
+		return models.RejectionRCACommitment{}, []models.FieldDiagnostic{*rejected}
+	}
+	return commitment, nil
+}
+
+// rejectionRCAMembers yields the object members of a JSON list with their
+// indexed path, in order. Members of another type are left to the decoder.
+func rejectionRCAMembers(prefix string, list any) iter.Seq2[string, map[string]any] {
+	return func(yield func(string, map[string]any) bool) {
+		entries, _ := list.([]any)
+		for i, entry := range entries {
+			if member, isObject := entry.(map[string]any); isObject && !yield(fmt.Sprintf("%s/%d", prefix, i), member) {
+				return
+			}
+		}
+	}
 }
 
 // rejectionRCAObject returns the canonical object, or the one diagnostic that
