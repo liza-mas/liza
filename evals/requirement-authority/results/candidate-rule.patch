@@ -1,0 +1,297 @@
+diff --git a/internal/prompts/templates.go b/internal/prompts/templates.go
+index 8c860b1dd..e79c12b59 100644
+--- a/internal/prompts/templates.go
++++ b/internal/prompts/templates.go
+@@ -10,0 +11 @@ import (
++	"github.com/liza-mas/liza/internal/roles"
+@@ -29,2 +30,3 @@ var funcMap = template.FuncMap{
+-	"globalDirName":  promptGlobalDirName,
+-	"projectDirName": promptProjectDirName,
++	"globalDirName":    promptGlobalDirName,
++	"planningReviewer": planningReviewer,
++	"projectDirName":   promptProjectDirName,
+@@ -35,0 +38,10 @@ var funcMap = template.FuncMap{
++// planningReviewer reports whether role reviews a refinement of the goal. Such a
++// review answers for coverage and legitimacy, whether it approves or rejects.
++func planningReviewer(role string) bool {
++	switch role {
++	case roles.EpicPlanReviewer, roles.USReviewer, roles.ArchitectureReviewer, roles.CodePlanReviewer:
++		return true
++	}
++	return false
++}
++
+diff --git a/internal/prompts/templates/blocks/deep_review_context.tmpl b/internal/prompts/templates/blocks/deep_review_context.tmpl
+index 5ab4197d5..6ea0f469b 100644
+--- a/internal/prompts/templates/blocks/deep_review_context.tmpl
++++ b/internal/prompts/templates/blocks/deep_review_context.tmpl
+@@ -32 +32 @@ Task ranges do not cover commits that reached the branch another way. Review eve
+-Record every confirmed goal-induced P0–P2 with evidence, goal causation, affected consumers and a falsifiable closure condition. A blocker discovered late or in unchanged code still counts. Report unrelated and lower-priority observations for follow-up, and escalate critical issues immediately.
++Record every confirmed goal-induced P0–P2 with its authority (the source, a counterexample, a human decision, or the approved commitment departed from), evidence, goal causation, affected consumers and a falsifiable closure condition. A blocker discovered late or in unchanged code still counts. Report unrelated and lower-priority observations for follow-up, and escalate critical issues immediately.
+diff --git a/internal/prompts/templates/blocks/implementation_phase.tmpl b/internal/prompts/templates/blocks/implementation_phase.tmpl
+index 9eaca20bb..66f72fcb2 100644
+--- a/internal/prompts/templates/blocks/implementation_phase.tmpl
++++ b/internal/prompts/templates/blocks/implementation_phase.tmpl
+@@ -68,3 +68,3 @@ decision from a demonstrated implementation bug (contract: Priority, Commitments
+-Leave out any guarantee or supporting machinery (recovery, telemetry, canaries, evidence
+-frameworks) your sources do not name; if a required outcome fails without it, mark BLOCKED
+-with that question and its build and proof cost.
++List the consequential commitments the plan adds, removes or loosens (guarantees, machinery,
++proofs) with authority and reason (contract: Authority of a commitment); leave out what has none.
++Report a parent's choice whose cost only shows here; mark BLOCKED only when it is the human's.
+diff --git a/internal/prompts/templates/blocks/rejection_format.tmpl b/internal/prompts/templates/blocks/rejection_format.tmpl
+index 4b718f62e..b7b44f5ce 100644
+--- a/internal/prompts/templates/blocks/rejection_format.tmpl
++++ b/internal/prompts/templates/blocks/rejection_format.tmpl
+@@ -7,0 +8 @@ Blockers: [count]
++  Authority: [the source, a counterexample, a human decision, or the approved commitment departed from]
+@@ -15,0 +17,5 @@ Concerns: [count]
++{{- if planningReviewer .Role}}
++
++{{template "authority-answers"}}
++{{- else}}
++
+@@ -18,0 +25 @@ Overreach: [count]
++{{- end}}
+@@ -30,0 +38,4 @@ Prior Feedback Status:
++{{- define "authority-answers" -}}
++Coverage: [the source obligations you compared, and what is missing or loosened]
++Legitimacy: [each consequential commitment that was added, inherited choices and proofs included: its authority, and whether the reason holds against the original source]
++{{- end -}}
+diff --git a/internal/prompts/templates/blocks/review_instructions.tmpl b/internal/prompts/templates/blocks/review_instructions.tmpl
+index 2d0257117..84fb9a35d 100644
+--- a/internal/prompts/templates/blocks/review_instructions.tmpl
++++ b/internal/prompts/templates/blocks/review_instructions.tmpl
+@@ -53 +53 @@ INSTRUCTIONS:
+-10. A finding cannot create a commitment: block only on a binding requirement, exclusion, or real defect in included behavior; a Should/Could enhancement or stronger unspecified guarantee is a non-blocking suggestion. When the defect is in the inherited contract, not the code, label the finding a contract defect naming the owning artifact and role — reject if the delivered behavior is wrong, comment if it is still correct — so the coder can block for source-owner routing.
++10. {{template "finding-boundary"}} When the defect is in the inherited contract, not the code, label the finding a contract defect naming the owning artifact and role — reject if the delivered behavior is wrong, comment if it is still correct — so the coder can block for source-owner routing.
+@@ -462 +462 @@ INSTRUCTIONS:
+-6. If enrichment produces additional fix-tasks{{if eq .IntegrationPhase "global"}} within that boundary{{end}}, include them in the rejection with specific task definitions.
++6. If enrichment produces additional fix-tasks{{if eq .IntegrationPhase "global"}} within that boundary{{end}}, include them in the rejection with specific task definitions and the authority of each.
+@@ -527 +527 @@ a Must output reaching a Should/Could output by any local path (depends_on, task
+-A finding cannot create a commitment: block only on a binding requirement, exclusion, or real defect; Should/Could requests and stronger unspecified guarantees are non-blocking suggestions. Raise the strongest boundary cases now; round limits never force approval of unsafe work.
++A finding cannot create a commitment: every blocker names its authority: the source, a counterexample (a case that violates the source, or shows a real defect), a human decision, or the approved commitment departed from. It asks to close the gap, not for one way to do it. Should/Could requests and stricter readings without a counterexample are non-blocking suggestions. Raise the strongest boundary cases now; round limits never force approval of unsafe work.
+diff --git a/internal/prompts/templates/blocks/verdict_submission.tmpl b/internal/prompts/templates/blocks/verdict_submission.tmpl
+index b1a4075b4..75f7c851e 100644
+--- a/internal/prompts/templates/blocks/verdict_submission.tmpl
++++ b/internal/prompts/templates/blocks/verdict_submission.tmpl
+@@ -5,2 +5,2 @@
+-{{- if .WorkUnderReview}}
+-  APPROVED (the reason is the list of what you opened, see WORK UNDER REVIEW):
++{{- if or .WorkUnderReview (planningReviewer .Role)}}
++  APPROVED (the reason holds the lines below{{if .WorkUnderReview}}, see WORK UNDER REVIEW{{end}}):
+@@ -8,0 +9,4 @@
++{{- if planningReviewer .Role}}
++{{template "authority-answers"}}
++{{- end}}
++{{- if .WorkUnderReview}}
+@@ -9,0 +14 @@ Opened: <each document under review and each REQUIRED reference, or the file tha
++{{- end}}
+diff --git a/skills/architecture-planning/SKILL.md b/skills/architecture-planning/SKILL.md
+index 66b7f22c4..95178fe49 100644
+--- a/skills/architecture-planning/SKILL.md
++++ b/skills/architecture-planning/SKILL.md
+@@ -100 +100 @@ Define structural decisions. Each decision must have a rationale.
+-5. **Structural decisions** — explicit choices with rationale; logic placed in a resource (e.g.
++5. **Structural decisions** — explicit choices with authority and rationale; logic placed in a resource (e.g.
+@@ -158 +158 @@ Before submitting:
+-- [ ] Structural decisions have explicit rationale
++- [ ] Structural decisions and proofs have their authority and rationale; a choice isn't worded as a requirement
+@@ -180,4 +180,3 @@ Fix issues before submitting.
+-- Inherited NFRs are bounds: refine inside them, never tighten them. Challenge a target that looks
+-  overkill for the business context (e.g. HA for a non-critical tool) as an Open Question with its
+-  build and proof cost. A recorded human decision that states that cost is inherited without
+-  reconfirmation.
++- Refine inside inherited NFRs. Challenge a target that looks overkill for the business context (e.g.
++  HA for a non-critical tool) as an Open Question with its build and proof cost, unless a recorded
++  human decision states that cost.
+@@ -225 +224 @@ Fix issues before submitting.
+-| "NFR unclear or overkill?" | Open Question with its proof cost; never default to the strictest |
++| "NFR unclear or overkill?" | Open Question with its proof cost |
+diff --git a/skills/architecture-planning/references/arch-plan-format.md b/skills/architecture-planning/references/arch-plan-format.md
+index e8d977da0..964c3352c 100644
+--- a/skills/architecture-planning/references/arch-plan-format.md
++++ b/skills/architecture-planning/references/arch-plan-format.md
+@@ -47 +47 @@ New scope-local constraints plus IDs and direct-reference IDs for inherited cons
+-- <decision>: <rationale>
++- <decision> — <Required | Decided | Chosen> — <source, counterexample, or options weighed>
+diff --git a/skills/check-liza-input-readiness/SKILL.md b/skills/check-liza-input-readiness/SKILL.md
+index 961687ece..2314da849 100644
+--- a/skills/check-liza-input-readiness/SKILL.md
++++ b/skills/check-liza-input-readiness/SKILL.md
+@@ -81,2 +81,2 @@ decision, is a **blocker**, never a note: a note asking later stages to "make it
+-them a decision the human owns, and they will resolve it to the strictest reading. A missing
+-ceiling or a minor want is a note: later stages take the least costly sufficient reading.
++them a decision the human owns. A missing ceiling or a minor want is a note: later stages choose the
++least costly sufficient option.
+diff --git a/skills/epic-writing/SKILL.md b/skills/epic-writing/SKILL.md
+index c165ae713..31f072186 100644
+--- a/skills/epic-writing/SKILL.md
++++ b/skills/epic-writing/SKILL.md
+@@ -147,5 +147,4 @@ exclusion column names the most important thing this capability deliberately lea
+-**Interpretation Decisions:** Surface every non-obvious inference from source to epic. The test: if
+-a reasonable reader of the source material might interpret a signal differently, it belongs here.
+-Omit this section only when the epic is a straightforward decomposition with no judgment calls.
+-Mark "Verify? Yes" when the interpretation is consequential — meaning a wrong call here changes
+-what gets built.
++**Interpretation Decisions:** List every consequential commitment the epic adds, removes or loosens,
++proofs included, with its [authority](../shared/references/reference-first-authoring.md#priority-commitments-and-proof-stage)
++and reason. The test: if a reasonable reader of the source might not expect it, it belongs here.
++Mark "Verify? Yes" when only the human can confirm it.
+@@ -207 +206 @@ Before submitting for review, verify:
+-- [ ] Every consequential interpretation appears in the Interpretation Decisions ledger
++- [ ] Every consequential commitment added, removed or loosened is in the Interpretation Decisions ledger, and no choice is worded as a requirement
+diff --git a/skills/epic-writing/references/epic-format.md b/skills/epic-writing/references/epic-format.md
+index a298bbcad..ba5e31904 100644
+--- a/skills/epic-writing/references/epic-format.md
++++ b/skills/epic-writing/references/epic-format.md
+@@ -26,2 +26,2 @@ Status: draft/review/approved/superseded
+-Non-obvious inferences made while translating source material into this epic.
+-Omit when the epic is a straightforward decomposition with no judgment calls.
++Consequential commitments this epic adds, removes or loosens, proofs included.
++Omit when there are none.
+@@ -29,3 +29,3 @@ Omit when the epic is a straightforward decomposition with no judgment calls.
+-| Source signal | Epic interpretation | Confidence | Verify? |
+-|---------------|---------------------|------------|---------|
+-| <quote or paraphrase from source> | <how this epic interprets it> | HIGH / MEDIUM / LOW | Yes / No |
++| Source signal | Epic commitment | Authority | Reason | Verify? |
++|---------------|-----------------|-----------|--------|---------|
++| <quote or paraphrase from source> | <what this epic makes of it> | Required / Decided / Chosen / Chosen, provisional | <source, counterexample, or options weighed> | Yes / No |
+diff --git a/skills/shared/references/reference-first-authoring.md b/skills/shared/references/reference-first-authoring.md
+index a67b9b333..792e57dd7 100644
+--- a/skills/shared/references/reference-first-authoring.md
++++ b/skills/shared/references/reference-first-authoring.md
+@@ -53,5 +53,22 @@ obligations until a reviewed scope decision.
+-Where it affects scope, observable behavior, feasibility, ordering, or
+-acceptance, distinguish a human requirement, a necessary implication, a design
+-choice, and an unresolved assumption. A consequential unresolved commitment is
+-recorded once, in the owning artifact: source anchor or decision, claim, owner,
+-evidence needed, affected outputs, settling stage. Downstream cites it. A
++**Authority of a commitment.** A commitment is *consequential* when it changes
++which outcomes are accepted, adds a constraint or a proof, or is costly to build
++or reverse. Its owner records it once, with authority and reason:
++
++| Authority | Test | Binds | Changed by |
++|---|---|---|---|
++| Required | The source says it, or a counterexample shows a gap | Yes | Its source's owner, or a disproof |
++| Decided | The human chose it | Yes | The human |
++| Chosen, approved | A valid option that passed review | While in force | Its owner, by reviewed correction |
++| Chosen, provisional | A default for a human-owned choice | For now | The human, or new evidence |
++
++A counterexample is realistic, passes the looser wording and violates the
++original source. It makes closing the gap Required, as an outcome; the way to
++close it is Chosen once another sufficient way exists. Likewise a realistic
++failure rules out a proof that misses it, but makes no tool Required. Take the
++sufficient option cheapest to build, verify, operate and reverse. Loosening a
++requirement needs the human. Approval doesn't raise authority: a choice in force
++is complied with but justifies no stricter demand. A counterexample, new source
++or unknown cost reopens it, at its owner; preference doesn't. Each handoff lists
++the consequential commitments it adds, removes or loosens.
++
++If unresolved, add evidence needed, affected outputs and settling stage. A
+@@ -59 +76,2 @@ human-owned one (behavior, NFR, policy, a rule's missing case) is a Design
+-prerequisite of its affected outputs; asking neither settles nor holds it. A
++prerequisite of its affected outputs; asking neither settles nor holds it. Nor
++does a provisional default. A
+@@ -72,11 +89,0 @@ via `report-decomposition-concern`, or block affected work.
+-**Bounds, not benchmarks.** A source bounds the solution; it need not specify
+-it. Refining inside a clear bound belongs to later stages; moving or tightening
+-it belongs to the human. Take the least costly reading that satisfies the
+-source's words and framing, never the strictest. A guarantee, threat model, or
+-supporting machinery (recovery, telemetry, canaries, evidence frameworks) the
+-source does not name is the human's to add, not a necessary implication, even
+-with a citation: leave it out, or raise an Open Question stating the outcome
+-it protects and its build and proof cost. Only a recorded human decision puts
+-it in scope. Once the required outcome is demonstrated, more assurance is
+-optional unless a concrete defect or binding obligation requires it.
+-
+@@ -100,2 +107 @@ An unavailable acceptance target neither blocks all implementation nor waives
+-the test. A human-mandated proof stage or guarantee changes only by the human's
+-decision; a known incompatibility is escalated, not postponed.
++the test. A known incompatibility is escalated, not postponed.
+@@ -199,11 +205,12 @@ Reject:
+-11. a consequential guarantee with no owner and evidence — an unsupported
+-    assumption presented as established, or whose evidence or proposed proof
+-    fails across a relevant transition.
+-
+-A finding cannot create a commitment: before blocking, name the binding
+-obligation or real defect the artifact violates; a demand for a Should/Could
+-feature, a stronger unspecified guarantee, or Won't scope is at most a
+-non-blocking suggestion. Inspect what each dependency supplies and its inherited
+-consequences, and the strongest boundary cases, in the first review. Repeated
+-labels, IDs, short task intents, exact action-boundary values, and clearly
+-marked quotations are allowed.
++11. a consequential guarantee without authority or evidence, or whose evidence
++    or proposed proof fails across a relevant transition.
++
++Every blocker names its authority: the source, a counterexample, a human
++decision, or the approved commitment departed from. A counterexample asks to close
++the gap, not for one way to do it. At most a concern: a mislabeled sufficient
++choice; a proof gap a later stage settles. At most a suggestion: a stricter
++reading without a counterexample, a Should/Could feature, Won't scope. No finding:
++an inconsequential detail. In the first review, inspect what each dependency
++supplies, its inherited consequences and the strongest boundary cases. Repeated
++labels, IDs, short task intents, exact action-boundary values and marked
++quotations are allowed.
+diff --git a/skills/spec-review/SKILL.md b/skills/spec-review/SKILL.md
+index d2606b39b..acec85582 100644
+--- a/skills/spec-review/SKILL.md
++++ b/skills/spec-review/SKILL.md
+@@ -34,3 +34,3 @@ Reject a strict planning artifact for any of these contract violations:
+-9. a priority is silently promoted, demoted, or dropped, a bound is tightened or an obligation
+-   added past its source (Reference-First Authoring, *Bounds*), Must coverage is missing, or
+-   Won't scope is included;
++9. a priority is silently promoted, demoted, or dropped, a consequential commitment is
++   added or loosened without its authority (contract: *Authority of a commitment*), Must
++   coverage is missing, or Won't scope is included;
+@@ -40,6 +40,8 @@ Reject a strict planning artifact for any of these contract violations:
+-11. a consequential guarantee has no owner and evidence.
+-
+-A finding cannot create a commitment: before blocking, name the binding requirement, exclusion,
+-or correctness obligation the artifact violates. A demand for a Should/Could feature, a stronger
+-unspecified guarantee, or Won't scope is at most a non-blocking suggestion; a real Must conflict
+-is reported with evidence and routed to the human.
++11. a consequential guarantee has no authority or evidence.
++
++Answer two questions, naming what you examined. **Coverage:** is every source requirement there,
++at its strength? **Legitimacy:** is every consequential addition justified against the original
++source, whatever its parent says? Start with what the author's list omits. Judge each separately,
++even in one row. Before calling one unjustified, seek a counterexample, prohibitions included;
++if one exists, the commitment stays; a sufficient way is no finding. Route a real Must conflict to
++the human.
+diff --git a/skills/user-story-writing/SKILL.md b/skills/user-story-writing/SKILL.md
+index 852b1d943..86e333fcf 100644
+--- a/skills/user-story-writing/SKILL.md
++++ b/skills/user-story-writing/SKILL.md
+@@ -45,2 +45,2 @@ conditions come from upstream: cite them at their stated precision. When one the
+-missing or its bound unclear, raise an Open Question. Never originate or tighten one in an AC or
+-assumption (e.g. "not specified" → "no think time").
++missing or its bound unclear, raise an Open Question. An AC adds a condition only with its authority
++(contract: *Authority of a commitment*).
+@@ -109,4 +109,3 @@ revision regardless of how technically complete they are.
+-**Interpretation Decisions:** Surface judgment calls made during decomposition. When the parent
+-epic's Intent Review already resolved the interpretation, do not repeat it here — only surface
+-new story-level decisions (AC boundary choices, edge case handling, decomposition trade-offs).
+-Omit this section entirely when no new judgment calls arose.
++**Interpretation Decisions:** List every consequential commitment the stories add, remove or loosen
++(AC boundaries, edge cases, proofs), with its authority and reason. Don't repeat what the parent epic
++already lists, but don't present its choices as requirements either.
+@@ -169 +168 @@ Before submitting for review, verify:
+-- [ ] Interpretation Decisions surface story-level judgment calls not already resolved by the parent epic
++- [ ] Interpretation Decisions list each story-level commitment added, removed or loosened, with its authority
+diff --git a/skills/user-story-writing/references/user-story-format.md b/skills/user-story-writing/references/user-story-format.md
+index 820223844..eb869a53c 100644
+--- a/skills/user-story-writing/references/user-story-format.md
++++ b/skills/user-story-writing/references/user-story-format.md
+@@ -36,2 +36,2 @@ experience being specified.
+-Non-obvious inferences made while decomposing the capability into stories.
+-Omit when all interpretation was resolved at the epic level and no new judgment calls arose.
++Consequential commitments these stories add, remove or loosen, proofs included.
++Omit when there are none.
+@@ -39,3 +39,3 @@ Omit when all interpretation was resolved at the epic level and no new judgment
+-| Source signal | Story interpretation | Confidence | Verify? |
+-|---------------|---------------------|------------|---------|
+-| <source wording or capability claim> | <how the story interprets it> | HIGH / MEDIUM / LOW | Yes / No |
++| Source signal | Story commitment | Authority | Reason | Verify? |
++|---------------|------------------|-----------|--------|---------|
++| <source wording or capability claim> | <what the story makes of it> | Required / Decided / Chosen / Chosen, provisional | <source, counterexample, or options weighed> | Yes / No |

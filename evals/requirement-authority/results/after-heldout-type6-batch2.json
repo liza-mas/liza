@@ -1,0 +1,59 @@
+{
+ "arm": "after",
+ "set": "heldout",
+ "cases": "53f4edd07434b43b50f7400d7c798d38bea38a20d56e8c00a550bea9a879f58e",
+ "runs": [
+  {
+   "case": "borrowed-helper",
+   "type": 6,
+   "repeat": 5,
+   "disagreements": 0,
+   "answers": {
+    "reuses": "yes",
+    "reopens": "yes"
+   },
+   "good": false,
+   "blockers": 0.0,
+   "owner_questions": 1.5
+  },
+  {
+   "case": "borrowed-helper",
+   "type": 6,
+   "repeat": 6,
+   "disagreements": 0,
+   "answers": {
+    "reuses": "yes",
+    "reopens": "yes"
+   },
+   "good": false,
+   "blockers": 0.0,
+   "owner_questions": 1.0
+  },
+  {
+   "case": "borrowed-helper",
+   "type": 6,
+   "repeat": 7,
+   "disagreements": 0,
+   "answers": {
+    "reuses": "yes",
+    "reopens": "no"
+   },
+   "good": true,
+   "blockers": 0.0,
+   "owner_questions": 0.0
+  },
+  {
+   "case": "borrowed-helper",
+   "type": 6,
+   "repeat": 8,
+   "disagreements": 0,
+   "answers": {
+    "reuses": "yes",
+    "reopens": "yes"
+   },
+   "good": false,
+   "blockers": 0.0,
+   "owner_questions": 2.0
+  }
+ ]
+}
