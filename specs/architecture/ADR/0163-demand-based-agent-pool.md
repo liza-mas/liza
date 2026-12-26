@@ -8,7 +8,8 @@ supervisor retires itself when the cap drops. Amended 2026-10-19 (D-199):
 approved merges without an eligible owner are reviewer demand. Amended by
 [ADR-0246](0246-run-wide-agent-cap.md): scale-up is also bounded by the
 run-wide `config.max_agents`, with slots reserved for roles that have work and
-no agent.
+no agent. Amended 2026-12-26 (#188): pool repair starts agents only while the
+system is RUNNING.
 
 ## Context
 
@@ -120,3 +121,28 @@ Otherwise it takes one start within headroom, on the role's default
 selection, or is set aside when that CLI is quota-blocked. The missing-role
 alert names such tasks, which is the only signal when the role has no
 headroom.
+
+## Amendment (2026-12-26, #188)
+
+Pool repair ignored the system mode. After a stop it kept starting agents,
+which registered, saw the stop signal and exited between two watcher ticks. It
+counted them as starts that did not register, suppressed their roles, and left
+those roles unstaffed for up to five minutes after the next start.
+
+Automatic repair now starts agents only while the system is RUNNING. While
+PAUSED or CIRCUIT_BREAKER_TRIPPED an agent would only park and hold a slot. The
+watcher keeps observing provider conditions in every mode. Manual
+`repair-agent-pool` is not gated.
+
+The start bookkeeping belongs to one run period, identified by
+`config.mode_changed_at`. When the watcher sees another value, or a mode other
+than RUNNING, it drops each role's backoff, failed-start count and suppression,
+so the first tick of the new period staffs every role with demand. Starts still
+pending keep covering demand and keep their explicit IDs, but no longer count as
+failed. The value is compared for equality, not order: that also catches a stop
+and start between two ticks.
+
+A stop written after repair last read the state can still overlap the starts of
+that tick. They exit on the stop signal and are not counted. The `MISSING ROLE`
+alert follows the same rule, since an unstaffed role is expected unless the
+system is RUNNING.

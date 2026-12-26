@@ -314,6 +314,8 @@ func isReviewerActiveStatus(task *models.Task, pr models.PipelineResolver) bool 
 // blocked by unmet deps won't trigger an alert even if the needed role is
 // missing — the alert fires later when deps resolve. This is conservative
 // (fewer false positives) at the cost of delayed detection.
+//
+// A stopped or paused run raises nothing: its roles are unstaffed on purpose.
 func checkMissingRoles(state *models.State, pr models.PipelineResolver, roleModels rolemodels.File, cache map[string]time.Time) []Alert {
 	if pr == nil {
 		return nil
@@ -323,7 +325,12 @@ func checkMissingRoles(state *models.State, pr models.PipelineResolver, roleMode
 	var raised []Alert
 	now := time.Now().UTC()
 
-	missingRoles := FindMissingRolesWithClaimableWork(state, pr, roleModels)
+	// Only a RUNNING system is meant to be staffed; the loop below then ends
+	// the episodes, so a role still missing afterwards is announced again.
+	var missingRoles []MissingRoleWork
+	if state.Config.Mode.IsRunning() {
+		missingRoles = FindMissingRolesWithClaimableWork(state, pr, roleModels)
+	}
 	missingRoleSet := make(map[string]bool, len(missingRoles))
 	for _, roleWork := range missingRoles {
 		role := roleWork.Role

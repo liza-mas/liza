@@ -42,9 +42,16 @@ const (
 
 // registeredProcessKeyFormat keys a registered agent process by role and PID.
 const registeredProcessKeyFormat = "%s:%d"
+
+// autoRepairAgentPoolPendingTimeoutPrefix marks a pending start that no longer
+// counts as failed: its timeout already counted, or its run period ended.
 const autoRepairAgentPoolPendingTimeoutPrefix = "auto-repair-agent-pool-pending-timeout:"
 const autoRepairAgentPoolUnservablePrefix = "auto-repair-agent-pool-unservable:"
 const autoRepairAgentPoolProviderBlockedPrefix = "auto-repair-agent-pool-provider-blocked:"
+
+// autoRepairRunPeriodKey holds the config.mode_changed_at of the run period
+// the start episodes belong to; absent while the state records none.
+const autoRepairRunPeriodKey = "auto-repair-run-period"
 const autoRepairAgentPoolEnvWarningKey = "auto-repair-agent-pool-env-warning"
 
 // autoRepairModelsErrorKey holds the last models.yaml error alerted, so an
@@ -157,9 +164,12 @@ func loadAutoRepairRoleModels(state *models.State, pr models.PipelineResolver, c
 // planAutoRepairStarts decides which roles are due a start: it settles the
 // processes this watcher started, finds the demand they leave, reports the work
 // no usable provider can start, unservable reviewer work and suppressed roles,
-// and drops roles inside their backoff or past the start cap.
+// and drops roles inside their backoff or past the start cap. No role is due
+// unless the system is RUNNING: an agent started then would exit on the stop
+// signal, or park at the role gate holding a slot.
 func planAutoRepairStarts(state *models.State, pr models.PipelineResolver, roleModels rolemodels.File, config WatchConfig, now time.Time, outcome *AutoRepairAgentPoolOutcome) autoRepairPlan {
 	plan := autoRepairPlan{}
+	endEarlierRunPeriod(state, config.StateCache, now)
 	plan.pending, plan.pendingIDs = resolveAutoRepairPendingSpawns(state, config.StateCache, now)
 	capacity, providerBlocked := autoRepairDemand(state, pr, roleModels, plan.pendingIDs, config, now)
 	// Reservations come from demand before pending starts and the run budget
@@ -175,6 +185,9 @@ func planAutoRepairStarts(state *models.State, pr models.PipelineResolver, roleM
 		if !slices.Contains(outcome.BlockedRoles, work.Role) {
 			outcome.BlockedRoles = append(outcome.BlockedRoles, work.Role)
 		}
+	}
+	if !state.Config.Mode.IsRunning() {
+		return plan
 	}
 	// Backoff and failed-start bookkeeping lives while a role has demand or
 	// started processes pending; pending ones may already cover the demand.
@@ -290,6 +303,33 @@ func clearAutoRepairAgentPoolCache(cache map[string]time.Time, missingSet map[st
 	}
 }
 
+// endEarlierRunPeriod ends the start episodes when the system is not RUNNING or
+// its mode changed since the last tick, so the first tick of a new period
+// staffs every role with demand. The starts still pending keep their capacity
+// and IDs but are no longer counted as failed: a stop makes a healthy agent
+// exit. mode_changed_at is compared as an identity, which also catches a stop
+// and start between two ticks and does not depend on clock order.
+func endEarlierRunPeriod(state *models.State, cache map[string]time.Time, now time.Time) {
+	previous, recorded := cache[autoRepairRunPeriodKey]
+	changedAt := state.Config.ModeChangedAt
+	samePeriod := !recorded
+	if changedAt != nil {
+		samePeriod = recorded && previous.Equal(*changedAt)
+		cache[autoRepairRunPeriodKey] = *changedAt
+	} else {
+		delete(cache, autoRepairRunPeriodKey)
+	}
+	if samePeriod && state.Config.Mode.IsRunning() {
+		return
+	}
+	clearAutoRepairAgentPoolCache(cache, nil)
+	for _, key := range slices.Collect(maps.Keys(cache)) {
+		if entry, ok := strings.CutPrefix(key, autoRepairAgentPoolPendingPrefix); ok {
+			cache[autoRepairAgentPoolPendingTimeoutPrefix+entry] = now
+		}
+	}
+}
+
 // recordAutoRepairFailedStart counts one started agent process that did not
 // register. The count is consecutive: a registration resets it.
 func recordAutoRepairFailedStart(cache map[string]time.Time, role string, now time.Time) {
@@ -317,7 +357,8 @@ var autoRepairPendingProcessStatus = func(pid int, role string) procscan.AgentPr
 // start. A live or unobservable process stays pending, since no evidence says
 // it stopped consuming capacity; past AutoRepairAgentPoolPendingTimeout it
 // also counts once as a failed start, which can trigger suppression but never
-// frees its capacity. Each pending process is listed as the models.yaml list
+// frees its capacity. A start of an earlier run period is not counted
+// (endEarlierRunPeriod). Each pending process is listed as the models.yaml list
 // item it was started with. It also returns the explicit IDs pending
 // processes will register, which new starts must not reuse.
 func resolveAutoRepairPendingSpawns(state *models.State, cache map[string]time.Time, now time.Time) (map[string][]int, map[string]bool) {
@@ -334,8 +375,8 @@ func resolveAutoRepairPendingSpawns(state *models.State, cache map[string]time.T
 		if !ok {
 			continue
 		}
-		timeoutKey := autoRepairAgentPoolPendingTimeoutPrefix + entry
-		_, timeoutCounted := cache[timeoutKey]
+		settledKey := autoRepairAgentPoolPendingTimeoutPrefix + entry
+		_, settled := cache[settledKey]
 		parts := strings.Split(entry, autoRepairPendingEntrySeparator)
 		pid, item := 0, 0
 		if len(parts) == autoRepairPendingEntryFields {
@@ -344,19 +385,19 @@ func resolveAutoRepairPendingSpawns(state *models.State, cache map[string]time.T
 		}
 		if pid <= 0 || parts[pendingEntryRole] == "" {
 			delete(cache, key)
-			delete(cache, timeoutKey)
+			delete(cache, settledKey)
 			continue
 		}
 		role, agentID := parts[pendingEntryRole], parts[pendingEntryAgentID]
 		switch {
 		case registered[fmt.Sprintf(registeredProcessKeyFormat, role, pid)]:
 			delete(cache, key)
-			delete(cache, timeoutKey)
+			delete(cache, settledKey)
 			delete(cache, autoRepairAgentPoolStartCountPrefix+role)
 		case autoRepairPendingProcessStatus(pid, role).IsDeadOrMismatched():
 			delete(cache, key)
-			delete(cache, timeoutKey)
-			if !timeoutCounted {
+			delete(cache, settledKey)
+			if !settled {
 				recordAutoRepairFailedStart(cache, role, now)
 			}
 		default:
@@ -364,8 +405,8 @@ func resolveAutoRepairPendingSpawns(state *models.State, cache map[string]time.T
 			if agentID != "" {
 				pendingIDs[agentID] = true
 			}
-			if !timeoutCounted && now.Sub(cache[key]) >= AutoRepairAgentPoolPendingTimeout {
-				cache[timeoutKey] = now
+			if !settled && now.Sub(cache[key]) >= AutoRepairAgentPoolPendingTimeout {
+				cache[settledKey] = now
 				recordAutoRepairFailedStart(cache, role, now)
 			}
 		}

@@ -24,10 +24,11 @@ func executeAutoRepairStarts(config WatchConfig, plan autoRepairPlan, outcome *A
 	outcome.AttemptedRoles = append(outcome.AttemptedRoles, plan.roles...)
 
 	result, err := RepairAgentPool(RepairAgentPoolOptions{
-		ProjectRoot:     config.ProjectRoot,
-		Roles:           plan.roles,
-		PendingSpawns:   plan.pending,
-		PendingAgentIDs: plan.pendingIDs,
+		ProjectRoot:      config.ProjectRoot,
+		Roles:            plan.roles,
+		PendingSpawns:    plan.pending,
+		PendingAgentIDs:  plan.pendingIDs,
+		OnlyWhileRunning: true,
 	})
 	now := time.Now().UTC()
 	recordAutoRepairStarts(config, plan.roles, result, now, outcome)

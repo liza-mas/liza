@@ -29,6 +29,12 @@ func (sm SystemMode) HaltsWork() bool {
 	return sm == SystemModePaused || sm == SystemModeCircuitBreakerTripped
 }
 
+// IsRunning reports whether the run is meant to be staffed and progressing. An
+// unset mode is RUNNING, as for every reader of older state files.
+func (sm SystemMode) IsRunning() bool {
+	return sm == "" || sm == SystemModeRunning
+}
+
 // systemModeTransition defines allowed source modes and rejection messages for a target mode.
 type systemModeTransition struct {
 	AllowedFrom []SystemMode

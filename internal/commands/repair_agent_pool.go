@@ -30,6 +30,10 @@ type RepairAgentPoolOptions struct {
 	// PendingAgentIDs are explicit IDs those processes will register; new
 	// starts must not reuse them.
 	PendingAgentIDs map[string]bool
+	// OnlyWhileRunning starts nothing unless the system is RUNNING in the
+	// state repair reads, which can be newer than the caller's snapshot. A
+	// stop written after that read can still overlap the starts.
+	OnlyWhileRunning bool
 }
 
 type MissingRoleWork struct {
@@ -291,6 +295,9 @@ func RepairAgentPool(opts RepairAgentPoolOptions) (*RepairAgentPoolResult, error
 	in, err := loadRepairInputs(opts)
 	if err != nil {
 		return nil, err
+	}
+	if opts.OnlyWhileRunning && !in.state.Config.Mode.IsRunning() {
+		return &RepairAgentPoolResult{}, nil
 	}
 	result := assessRepairDemand(opts, in)
 
