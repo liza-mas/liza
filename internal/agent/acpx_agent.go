@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/liza-mas/liza/internal/agentlaunch"
 	"github.com/liza-mas/liza/internal/providers"
@@ -59,6 +58,7 @@ func (a *ACPXAgent) Run(ctx context.Context, req LLMAgentRunRequest) (LLMAgentRu
 	promptProcess, warm, err := a.launchPrompt(ctx, req, plan, sessionName)
 	turn.warm = warm
 	if err != nil {
+		stopSessionCommands(req)
 		errText, maskedErr := a.boundedProviderFailure(err, req.BackendName)
 		emitLLMAgentFailed(ctx, req.EventSink, turn.base, errText)
 		return turn.result(1, errText, LLMAgentUsage{}), maskedErr
@@ -173,9 +173,12 @@ func interactiveExecutableForACPX(plan agentlaunch.LaunchPlan) string {
 }
 
 type acpxPromptProcess struct {
-	cmd             *exec.Cmd
-	stdout          io.ReadCloser
-	stderr          io.ReadCloser
+	cmd            *exec.Cmd
+	stdout, stderr *io.PipeReader
+	// endOutput ends both streams once the command was waited for.
+	endOutput func()
+	// settle returns once the commands the session left behind were dealt with.
+	settle          func()
 	stdoutLog       *streamingOutputFile
 	stderrLog       *streamingOutputFile
 	stdoutLogWriter io.Writer
@@ -191,19 +194,20 @@ func (a *ACPXAgent) startACPXPrompt(ctx context.Context, req LLMAgentRunRequest,
 	subprocess.ConfigureCancellation(cmd)
 	cmd.Stdin = strings.NewReader(req.Prompt)
 
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, fmt.Errorf("open acpx stdout: %w", err)
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, fmt.Errorf("open acpx stderr: %w", err)
-	}
+	// Writers, not StdoutPipe: exec then copies the output itself and bounds
+	// that copy by WaitDelay after exit too, not only after cancellation.
+	stdout, stdoutWriter := io.Pipe()
+	stderr, stderrWriter := io.Pipe()
+	cmd.Stdout, cmd.Stderr = stdoutWriter, stderrWriter
 
 	process := &acpxPromptProcess{
 		cmd:    cmd,
 		stdout: stdout,
 		stderr: stderr,
+		endOutput: func() {
+			_ = stdoutWriter.Close()
+			_ = stderrWriter.Close()
+		},
 		eventBase: LLMAgentEvent{
 			BackendName: req.BackendName,
 			AgentID:     req.AgentID,
@@ -217,7 +221,8 @@ func (a *ACPXAgent) startACPXPrompt(ctx context.Context, req LLMAgentRunRequest,
 		process.stderrLogWriter = process.stderrLog
 	}
 
-	if err := subprocess.Start(cmd); err != nil {
+	process.settle, err = startSessionProvider(req, func() (int, error) { return startedPID(cmd, subprocess.Start(cmd)) })
+	if err != nil {
 		closeAgentOutputLogs(process.stdoutLog, process.stderrLog, req.AgentID)
 		return nil, err
 	}
@@ -228,30 +233,13 @@ func (a *ACPXAgent) waitACPXPrompt(ctx context.Context, req LLMAgentRunRequest, 
 	defer closeAgentOutputLogs(process.stdoutLog, process.stderrLog, req.AgentID)
 	progress := executionProgressCallback(ctx)
 
-	// These readers drain before cmd.Wait, so WaitDelay alone cannot release
-	// them when a descendant escapes the owned group and retains a pipe.
-	// Cancellation allows the same grace period, then closes only our readers.
-	stopClosing := make(chan struct{})
-	closingDone := make(chan struct{})
+	// Wait runs beside the readers: only it sees the provider exit and, past
+	// WaitDelay, gives up on a pipe another process still holds.
+	waited := make(chan error, 1)
 	go func() {
-		defer close(closingDone)
-		select {
-		case <-stopClosing:
-			return
-		case <-ctx.Done():
-		}
-		timer := time.NewTimer(process.cmd.WaitDelay)
-		defer timer.Stop()
-		select {
-		case <-stopClosing:
-		case <-timer.C:
-			_ = process.stdout.Close()
-			_ = process.stderr.Close()
-		}
-	}()
-	defer func() {
-		close(stopClosing)
-		<-closingDone
+		err := process.cmd.Wait()
+		process.endOutput()
+		waited <- err
 	}()
 
 	var stderrRaw strings.Builder
@@ -260,15 +248,22 @@ func (a *ACPXAgent) waitACPXPrompt(ctx context.Context, req LLMAgentRunRequest, 
 	stdoutErrCh := make(chan error, 1)
 	stderrErrCh := make(chan error, 1)
 	go func() {
-		stdoutErrCh <- a.scanACPXPromptStdout(ctx, process.stdout, process.stdoutLogWriter, &output, &usage, req.EventSink, process.eventBase, progress)
+		err := a.scanACPXPromptStdout(ctx, process.stdout, process.stdoutLogWriter, &output, &usage, req.EventSink, process.eventBase, progress)
+		// A reader that stops early must not leave the provider blocked on a
+		// full pipe.
+		_ = process.stdout.CloseWithError(err)
+		stdoutErrCh <- err
 	}()
 	go func() {
-		stderrErrCh <- copyACPXPromptStderr(process.stderr, process.stderrLogWriter, &stderrRaw, progress)
+		err := copyACPXPromptStderr(process.stderr, process.stderrLogWriter, &stderrRaw, progress)
+		_ = process.stderr.CloseWithError(err)
+		stderrErrCh <- err
 	}()
 
 	stdoutErr := <-stdoutErrCh
 	stderrErr := <-stderrErrCh
-	waitErr := process.cmd.Wait()
+	waitErr := <-waited
+	process.settle()
 	failureEvidence := stderrRaw.String()
 	if stdoutErr != nil {
 		return output, usage, failureEvidence, stdoutErr

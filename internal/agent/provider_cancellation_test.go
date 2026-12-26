@@ -347,7 +347,9 @@ func providerCancellationWrapper() {
 func providerCancellationChild() {
 	root := os.Getenv("PROVIDER_CANCEL_ROOT")
 	// Ignoring SIGPIPE is deliberate: an escaped worker can keep doing work even
-	// after the adapter closes its pipes. Only group members must be terminated.
+	// after the adapter closes its pipes. This one is the harness's own
+	// executable, which session end spares (TestProviderSessionEnd covers the
+	// commands it stops), so only group members must be terminated here.
 	signal.Ignore(syscall.SIGPIPE)
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()

@@ -1443,6 +1443,33 @@ introduction of a common provider-independent initialization/read gate. At that
 point design the list transport, read-event coverage and reviewed-document trust
 boundary together.
 
+## Session commands are contained by procfs evidence
+
+**What:** When a headless provider ends, the engine stops the commands its
+session left in the project (ADR-0262, issue #226). These remain:
+
+- No memory limit applies while a session runs: one command can still exhaust
+  the host.
+- On macOS and Windows nothing is stopped after a normal exit.
+- On ACPX, commands under a live queue owner are spared, and no later sweep is
+  guaranteed.
+- A command that lost both the session's environment and its parent, or whose
+  supervisor was killed with SIGKILL, is only reported, and only once its
+  worktree is removed.
+- That report stops if a worktree is created again under the same task ID while
+  the process still runs.
+- A shell that starts an engine command between the second scan and the signal
+  is killed with it.
+
+**Why deferred:** A memory limit needs a project-specific value and a cgroup,
+which containers often cannot delegate. The other gaps need a wrapper process
+around every provider launch.
+
+**Payback trigger:** a host exhausted by a command of a live session: add the
+limit. A `PROCESS IN REMOVED WORKTREE` alert traced to an agent's command, or an
+orphan reported on macOS, Windows or ACPX: add the wrapper (ADR-0262,
+alternatives).
+
 ## Local admission is agent compliance
 
 **What:** `admit -- <command>` puts a local run of a limited command in the

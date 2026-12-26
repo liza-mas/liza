@@ -24,6 +24,7 @@ func TestWatchCategoryMatchSetsKeepTheirSpellings(t *testing.T) {
 		{alerts.CategoryInvalidState, "INVALID STATE", true, true},
 		{alerts.CategoryDeadAgentProcess, "DEAD AGENT PROCESS", true, true},
 		{alerts.CategoryRegisteredAgentProcess, "REGISTERED AGENT PROCESS", true, true},
+		{alerts.CategoryRemovedWorktreeProcess, "PROCESS IN REMOVED WORKTREE", true, true},
 		{alerts.CategoryInvalidAgentOwnership, "INVALID AGENT OWNERSHIP", true, true},
 		{alerts.CategoryLeaseExpired, "LEASE EXPIRED", false, true},
 		{alerts.CategoryReviewLeaseExpired, "REVIEW LEASE EXPIRED", false, true},

@@ -30,6 +30,7 @@ const (
 	CategoryPipelineConfig         Category = "PIPELINE CONFIG"
 	CategoryProviderBlockLifted    Category = "PROVIDER BLOCK LIFTED"
 	CategoryRegisteredAgentProcess Category = "REGISTERED AGENT PROCESS"
+	CategoryRemovedWorktreeProcess Category = "PROCESS IN REMOVED WORKTREE"
 	CategoryReviewLeaseExpired     Category = "REVIEW LEASE EXPIRED"
 	CategoryReviewLoop             Category = "REVIEW LOOP"
 	CategoryRunCap                 Category = "RUN CAP"

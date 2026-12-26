@@ -411,6 +411,14 @@ Either way: claim the task, fix in worktree, resubmit for review. The resolution
 - The integration branch is checked out: your files predate the merge there, so committing them as they are undoes it. Run `git diff HEAD -- <path>` (or compare with `git show HEAD:<path>` for a file in the way), bring the merged changes into your version, then commit.
 - The task became `INTEGRATION_FAILED` and its detail says the tests ran against uncommitted changes: commit or move those changes first, then check whether the failure still occurs before changing the task.
 
+### PROCESS IN REMOVED WORKTREE alert
+
+**Error:** `⚠️ PROCESS IN REMOVED WORKTREE: process 48213 (pytest) still runs in the removed worktree of task-7, and nothing will stop it. See its age, memory and command with: ps -o pid,ppid,etime,rss,args -p 48213. Stop it if it is a leftover`
+
+**Cause:** On Linux, §BRAND_NAME_TITLE§ stops the commands a session left running when its provider ends. This one escaped that, typically because its supervisor was killed, or because the command cleared its environment and lost its parent. It may also be your own shell or editor, opened in that worktree. The alert only reports: a working directory does not tell who started a process.
+
+**Fix:** Run the `ps` command from the alert. If it is a leftover validation command, stop it with `kill <pid>`, then `kill -9 <pid>` if it stays. The alert is written once per process.
+
 ### INVALID STATE alert
 
 **Error:** `🚨 INVALID STATE: Agent coder-1 has status WORKING but lease expired`

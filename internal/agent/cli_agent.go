@@ -58,7 +58,11 @@ func (d *CLIAgent) Run(ctx context.Context, req LLMAgentRunRequest) (LLMAgentRun
 	streams := d.attachRunStreams(ctx, cmd, req, eventBase)
 	defer closeAgentOutputLogs(streams.stdoutLog, streams.stderrLog, req.AgentID)
 
-	if err := req.LaunchGate.launch(ctx, func() error { return subprocess.Start(cmd) }); err != nil {
+	var settle func()
+	if err := req.LaunchGate.launch(ctx, func() (err error) {
+		settle, err = startSessionProvider(req, func() (int, error) { return startedPID(cmd, subprocess.Start(cmd)) })
+		return err
+	}); err != nil {
 		close(streams.ready)
 		return failCLIRun(ctx, req, eventBase, err)
 	}
@@ -67,7 +71,17 @@ func (d *CLIAgent) Run(ctx context.Context, req LLMAgentRunRequest) (LLMAgentRun
 	started.Payload = map[string]any{llmAgentPayloadMode: llmAgentModeRun}
 	emitLLMAgentEvent(ctx, req.EventSink, started)
 	close(streams.ready)
-	return d.completeRun(ctx, req, eventBase, streams, cmd.Wait())
+	waitErr := cmd.Wait()
+	settle()
+	return d.completeRun(ctx, req, eventBase, streams, waitErr)
+}
+
+// startedPID pairs the PID of a started command with its start error.
+func startedPID(cmd *exec.Cmd, err error) (int, error) {
+	if err != nil {
+		return 0, err
+	}
+	return cmd.Process.Pid, nil
 }
 
 // interactiveLaunchRequest is the launch-plan request of one interactive session.

@@ -175,7 +175,7 @@ func isStuckAlertCategory(category string) bool {
 	case alerts.CategoryAwaitingHuman, alerts.CategoryBlocked, alerts.CategoryHypothesisExhaustion, alerts.CategoryIntegrationFailed,
 		alerts.CategoryInvalidState, alerts.CategoryDeadAgentProcess, alerts.CategoryRegisteredAgentProcess:
 		return true
-	case alerts.CategoryInvalidAgentOwnership:
+	case alerts.CategoryInvalidAgentOwnership, alerts.CategoryRemovedWorktreeProcess:
 		return true
 	default:
 		return false

@@ -34,6 +34,7 @@ func TestCategoryConstantsKeepTheirLogSpelling(t *testing.T) {
 		{CategoryPipelineConfig, "PIPELINE CONFIG"},
 		{CategoryProviderBlockLifted, "PROVIDER BLOCK LIFTED"},
 		{CategoryRegisteredAgentProcess, "REGISTERED AGENT PROCESS"},
+		{CategoryRemovedWorktreeProcess, "PROCESS IN REMOVED WORKTREE"},
 		{CategoryReviewLeaseExpired, "REVIEW LEASE EXPIRED"},
 		{CategoryReviewLoop, "REVIEW LOOP"},
 		{CategoryRunCap, "RUN CAP"},

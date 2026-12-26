@@ -63,6 +63,7 @@ func RunChecksWithStateSnapshot(state *models.State, config WatchConfig) AlertSn
 		func() []Alert { return checkExpiredLeases(state) },
 		func() []Alert { return checkRegisteredAgentsWithoutLiveProcess(state) },
 		func() []Alert { return checkRunningTasksWithoutLiveProcess(state, pr) },
+		func() []Alert { return checkProcessesInRemovedWorktrees(config.ProjectRoot) },
 		func() []Alert { return checkAwaitingHuman(state) },
 		func() []Alert { return checkBlockedTasks(state, config.StateCache) },
 		func() []Alert { return checkOrphanedRejected(state, pr) },
