@@ -101,9 +101,9 @@ func QuotaProviderBlock(projectRoot string) ProviderBlock {
 }
 
 // ProviderBlockedRoleWork is claimable work that pool repair does not start an
-// agent for because the CLI the start would run is quota-blocked. Repair has
-// no fallback provider (ADR-0167), so the role has no usable provider until
-// then.
+// agent for because the CLI the start would run is blocked: its quota is
+// exhausted, or its sessions crash alike (#185). Repair has no fallback
+// provider (ADR-0167), so the role has no usable provider until then.
 type ProviderBlockedRoleWork struct {
 	Role string `json:"role"`
 	CLI  string `json:"cli"`
@@ -114,6 +114,17 @@ type ProviderBlockedRoleWork struct {
 	TaskIDs []string  `json:"task_ids"`
 	// Reason explains demand that does not come from claimable tasks.
 	Reason string `json:"reason,omitempty"`
+	// Observed is what a shared-crash block observed; empty for a quota block.
+	Observed string `json:"observed,omitempty"`
+}
+
+// withObservedCrashes adds to blocked work what its provider's shared-crash
+// block observed.
+func withObservedCrashes(projectRoot string, blocked []ProviderBlockedRoleWork) []ProviderBlockedRoleWork {
+	for i := range blocked {
+		blocked[i].Observed, _ = providersignal.SharedCrashBlock(projectRoot, blocked[i].CLI)
+	}
+	return blocked
 }
 
 // describe returns what is waiting and the remedy, for alerts and output.
@@ -134,6 +145,12 @@ func (w ProviderBlockedRoleWork) describe() (summary, hint string) {
 	}
 	hint = fmt.Sprintf("auto repair starts agents after that; to staff earlier, %s, or delete %s once %s has capacity again",
 		remedy, providersignal.QuotaSignalFile(w.CLI), w.CLI)
+	if w.Observed != "" {
+		summary = fmt.Sprintf("%s: %s and no usable provider: %s is held until %s after shared crashes: %s",
+			w.Role, demand, startedWith(w.CLI, w.Item), until, w.Observed)
+		hint = fmt.Sprintf("auto repair starts agents after that, once a probe session is answered; to staff earlier, %s, or delete %s once the failure is fixed",
+			remedy, providersignal.QuotaSignalFile(w.CLI))
+	}
 	return summary, hint
 }
 
@@ -167,7 +184,7 @@ type RepairAgentPoolResult struct {
 	DryRun     bool                 `json:"dry_run"`
 	Missing    []MissingRoleWork    `json:"missing"`
 	Unservable []UnservableRoleWork `json:"unservable,omitempty"`
-	// ProviderBlocked is work not started because its CLI is quota-blocked.
+	// ProviderBlocked is work not started because its CLI is blocked.
 	ProviderBlocked []ProviderBlockedRoleWork `json:"provider_blocked,omitempty"`
 	Degraded        []DegradedAgentCapacity   `json:"degraded,omitempty"`
 	Spawned         []SpawnedAgent            `json:"spawned,omitempty"`
@@ -283,7 +300,7 @@ func assessRepairDemand(opts RepairAgentPoolOptions, in repairInputs) *RepairAge
 		Missing:    missing,
 		RunBudget:  runBudget,
 		Unservable: filterUnservableRoleWork(capacity.Unservable, opts.Roles),
-		ProviderBlocked: slices.DeleteFunc(providerBlocked, func(work ProviderBlockedRoleWork) bool {
+		ProviderBlocked: slices.DeleteFunc(withObservedCrashes(opts.ProjectRoot, providerBlocked), func(work ProviderBlockedRoleWork) bool {
 			return len(opts.Roles) > 0 && !slices.Contains(opts.Roles, work.Role)
 		}),
 		Degraded:   findCurrentDegradedAgentCapacity(in.state),

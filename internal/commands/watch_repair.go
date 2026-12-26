@@ -440,6 +440,10 @@ func autoRepairProviderBlockedAlerts(blocked []ProviderBlockedRoleWork, conditio
 		}
 		// State the deadline observed with the event the alert is keyed to.
 		work.Until = conditions.until[provider]
+		work.Observed = ""
+		if condition.SharedCrashes {
+			work.Observed = condition.Message
+		}
 		episode := fmt.Sprintf("%s#%d@%s@%s@%s", work.Role, work.Item, work.CLI, condition.Condition, condition.Event)
 		key := autoRepairAgentPoolProviderBlockedPrefix + episode
 		if _, seen := cache[key]; seen {
@@ -449,7 +453,7 @@ func autoRepairProviderBlockedAlerts(blocked []ProviderBlockedRoleWork, conditio
 		summary, hint := work.describe()
 		message := summary + "; " + hint + "; blocked since " + condition.Started.UTC().Format(time.RFC3339)
 		if condition.Events > 1 {
-			message += fmt.Sprintf(" (%d quota events observed)", condition.Events)
+			message += fmt.Sprintf(" (%d %s events observed)", condition.Events, condition.eventName())
 		}
 		out = append(out, Alert{
 			Timestamp: now,

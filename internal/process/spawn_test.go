@@ -361,6 +361,35 @@ func TestSpawnAgent_QuotaSignalBlocksSpawnAndAlerts(t *testing.T) {
 	}
 }
 
+// #185: a provider whose sessions crash alike is refused like an exhausted one,
+// and the refusal says what was observed instead of naming a quota.
+func TestSpawnAgent_SharedCrashBlockRefusesSpawnAndSaysWhy(t *testing.T) {
+	projectRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(projectRoot, paths.ProjectDirName()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, agent := range []string{"coder-1", "coder-2", "coder-1"} {
+		if _, err := providersignal.RecordSessionCrash(projectRoot, "codex", providersignal.SessionCrash{AgentID: agent, TaskID: "task-of-" + agent, ExitCode: 1, Diagnostic: "denied for margaretdoe", EndedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cmd, err := SpawnAgent(projectRoot, "coder", "codex")
+
+	if err == nil || cmd != nil {
+		t.Fatalf("SpawnAgent = %v, %v; want a refusal", cmd, err)
+	}
+	alerts, readErr := os.ReadFile(paths.New(projectRoot).AlertsLogPath())
+	if readErr != nil || !strings.Contains(string(alerts), "PROVIDER SHARED CRASHES SPAWN BLOCKED") {
+		t.Fatalf("alerts = %s, %v; want the refused spawn", alerts, readErr)
+	}
+	for name, text := range map[string]string{"error": err.Error(), "alerts": string(alerts)} {
+		if !strings.Contains(text, "3 sessions of coder-1, coder-2") || strings.Contains(text, "margaretdoe") || strings.Contains(strings.ToLower(text), "quota exhausted") {
+			t.Errorf("%s = %s\nwant the observation, without provider text or a quota", name, text)
+		}
+	}
+}
+
 func TestSpawnAgent_ExpiredQuotaSignalNoLongerBlocksSpawn(t *testing.T) {
 	// GIVEN a quota signal whose recorded expiry has passed, and a
 	// provider-unavailable signal that stops the spawn at the next gate

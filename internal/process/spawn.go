@@ -151,7 +151,9 @@ func spawnAgent(projectRoot, role, cli string, passCLI bool, extraArgs ...string
 	}
 	if quota.Admission == providersignal.QuotaRefused {
 		err := fmt.Errorf("provider quota exhausted for %s; refusing to spawn %s", cli, role)
-		if quota.AttemptHolder != "" {
+		if observed, shared := providersignal.SharedCrashBlock(projectRoot, cli); shared {
+			err = fmt.Errorf("provider %s is held after shared crashes; refusing to spawn %s: %s", cli, role, observed)
+		} else if quota.AttemptHolder != "" {
 			err = fmt.Errorf("provider quota recovery in progress for %s (%s); refusing to spawn %s", cli, quota.AttemptHolder, role)
 		}
 		if alertErr := providersignal.LogQuotaSpawnBlockedAlert(projectRoot, cli, role); alertErr != nil {

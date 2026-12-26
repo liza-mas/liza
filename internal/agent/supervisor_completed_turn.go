@@ -24,7 +24,8 @@ const (
 // output on the turn.
 func (lt *supervisorLifetime) executeTurn(turn *supervisorTurn) (loopFlow, error) {
 	config := lt.config
-	exitCode, output, abnormalEnd, err := executeSession(lt.supervisorCtx, config, turn.prompt, nil, turn.effectiveTask, turn.stateBefore.Config)
+	launch := &sessionLaunch{}
+	exitCode, output, abnormalEnd, err := executeLaunch(lt.supervisorCtx, config, turn.prompt, nil, turn.effectiveTask, turn.stateBefore.Config, launch)
 	if errors.Is(err, ops.ErrDeepReviewBudget) {
 		if _, pauseErr := ops.Pause(config.ProjectRoot, err.Error(), config.AgentID); pauseErr != nil {
 			return flowExit, errors.Join(err, pauseErr)
@@ -32,8 +33,8 @@ func (lt *supervisorLifetime) executeTurn(turn *supervisorTurn) (loopFlow, error
 		return lt.releaseUnstarted(turn, true, false)
 	}
 	if errors.Is(err, errLaunchQuotaBlocked) {
-		// The next loop-top quota check stops the supervisor while the block
-		// or another agent's recovery probe holds.
+		// The next loop-top check stops the supervisor, or makes it wait, while
+		// the block or another agent's recovery probe holds.
 		GetLogger().Info("Provider start refused by quota lifecycle, releasing turn", "agent_id", config.AgentID, "task_id", turn.effectiveTask, "reason", err)
 		return lt.releaseUnstarted(turn, false, true)
 	}
@@ -56,7 +57,7 @@ func (lt *supervisorLifetime) executeTurn(turn *supervisorTurn) (loopFlow, error
 	if lt.supervisorCtx.Err() != nil {
 		lt.switchToCleanupBlackboard()
 	}
-	turn.exitCode, turn.output, turn.abnormalEnd = exitCode, output, abnormalEnd
+	turn.exitCode, turn.output, turn.abnormalEnd, turn.sharedCrash = exitCode, output, abnormalEnd, launch.sharedCrash
 	return flowProceed, nil
 }
 
@@ -68,7 +69,7 @@ func (lt *supervisorLifetime) releaseUnstarted(turn *supervisorTurn, halted, con
 		return flowExit, releaseErr
 	}
 	trackers := &lt.trackers
-	trackers.spin.reset(turn.effectiveTask)
+	trackers.spin.refund(spinKey(turn.effectiveTask))
 	trackers.crash.reset(turn.effectiveTask)
 	trackers.exit42.reset(turn.taskID)
 	trackers.runtimeFailure.reset(turn.effectiveTask)
@@ -240,7 +241,8 @@ func (lt *supervisorLifetime) pace(delay time.Duration) (loopFlow, error) {
 // recoverFromCrash handles a non-zero, non-42 exit: a provider-scoped failure
 // stops the supervisor, anything else backs off and, past the per-task crash
 // threshold without progress, blocks the task. An end already charged to the
-// task has its own limit and is only paced here.
+// task has its own limit and is only paced here, as is a crash shared by the
+// provider's fleet, which also gives back the spinning charge of its launch.
 func (lt *supervisorLifetime) recoverFromCrash(turn *supervisorTurn, charged bool) (loopFlow, error) {
 	config := lt.config
 	trackers := &lt.trackers
@@ -253,6 +255,16 @@ func (lt *supervisorLifetime) recoverFromCrash(turn *supervisorTurn, charged boo
 	}
 	trackers.consecutiveCrashes++
 	delay := crashRestartDelay(trackers.consecutiveCrashes)
+
+	if turn.sharedCrash {
+		trackers.spin.refund(spinKey(turn.effectiveTask))
+		GetLogger().Error("Agent crashed as other agents of its provider did, not charged to its task",
+			"exit_code", turn.exitCode,
+			"task_id", turn.effectiveTask,
+			"provider", config.CLIName,
+			"delay_seconds", int(delay/time.Second))
+		return lt.pace(delay)
+	}
 
 	// Track crash restarts per task.
 	if turn.effectiveTask != "" && !charged && lt.crashLoopBlocked(turn) {

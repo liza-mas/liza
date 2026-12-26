@@ -277,6 +277,26 @@ func (t *spinningTracker) reset(taskID string) {
 	delete(t.byTask, taskID)
 }
 
+// refund gives back the one execution charged before a launch that did not
+// happen, or that failed with its provider's whole fleet. Earlier executions
+// without progress stay counted.
+func (t *spinningTracker) refund(key string) {
+	if prev := t.byTask[key]; prev.Count > 0 {
+		prev.Count--
+		t.byTask[key] = prev
+	}
+}
+
+// orchestratorSpinKey is the spinning budget of turns that have no task.
+const orchestratorSpinKey = "orchestrator"
+
+func spinKey(taskID string) string {
+	if taskID == "" {
+		return orchestratorSpinKey
+	}
+	return taskID
+}
+
 // blockSpinningTask records an execution of taskID and blocks the task once it
 // has run more than the spinning threshold without progress. It reports
 // whether the task was blocked.
@@ -320,7 +340,7 @@ func blockSpinningTask(bb *db.Blackboard, config SupervisorConfig, pr models.Pip
 // state signature: sprint status, sprint number and task count.
 func stopSpinningOrchestrator(config SupervisorConfig, stateBefore *models.State, spinTracker *spinningTracker) bool {
 	sig := orchestratorProgressSignature(stateBefore)
-	spinCount := spinTracker.Track("orchestrator", sig)
+	spinCount := spinTracker.Track(orchestratorSpinKey, sig)
 	spinThreshold := effectiveSpinningRestartThreshold(stateBefore.Config)
 	if spinCount <= spinThreshold {
 		return false

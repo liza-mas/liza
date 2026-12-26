@@ -19,6 +19,8 @@ repos:
         exclude: ^internal/oracle/(?:[^/]+/)+testdata/golden/state/.*\.ya?ml$
       - id: check-toml
       - id: check-json
+        # Oracle state goldens hold a before and an after document, not one JSON value.
+        exclude: ^internal/oracle/(?:[^/]+/)+testdata/golden/state/.*\.json$
       - id: debug-statements
       - id: end-of-file-fixer
         stages: [pre-commit]

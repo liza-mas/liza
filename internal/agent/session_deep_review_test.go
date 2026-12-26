@@ -10,6 +10,8 @@ import (
 
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/ops"
+	"github.com/liza-mas/liza/internal/paths"
+	"github.com/liza-mas/liza/internal/providersignal"
 	"github.com/liza-mas/liza/internal/testhelpers"
 	"github.com/liza-mas/liza/internal/usage"
 )
@@ -105,5 +107,58 @@ func TestDeepReviewRefusesInteractiveExecution(t *testing.T) {
 	if _, _, err := executeAgent(context.Background(), config, "", nil, "integration-deep-1", models.Config{}); err == nil ||
 		!strings.Contains(err.Error(), "supervised execution deadline") {
 		t.Fatalf("interactive Deep Review returned %v", err)
+	}
+}
+
+// A start refused after the recovery probe was granted ran no session: the
+// probe goes back at once, while this process lives, and no peer's is taken.
+func TestStartRefusedAfterAdmissionGivesItsProbeBack(t *testing.T) {
+	f := newFleet(t)
+	const taskID, agentID = "integration-deep-1", "deep-review-reviewer-1"
+	config := deepReviewFixture(t, f, taskID, agentID)
+	f.blockThenExpire(t)
+
+	launch := &sessionLaunch{}
+	_, _, _, err := executeLaunch(t.Context(), config, "prompt", nil, taskID, f.state(t).Config, launch)
+	if !errors.Is(err, errLaunchContended) || !errors.Is(launch.launchErr, ops.ErrDeepReviewTurnPending) || launch.startAttempted {
+		t.Fatalf("fixture: launch = %v (gate %v, started %v), want a pending Deep Review turn", err, launch.launchErr, launch.startAttempted)
+	}
+
+	f.admit(t, "coder-9", providersignal.QuotaProbe)
+	if _, _, _, err := executeLaunch(t.Context(), config, "prompt", nil, taskID, f.state(t).Config, &sessionLaunch{}); !errors.Is(err, errLaunchQuotaBlocked) {
+		t.Fatalf("start while a peer probes = %v, want a refusal", err)
+	}
+	f.admit(t, "coder-8", providersignal.QuotaRefused)
+	if alerts, _ := os.ReadFile(paths.New(f.root).AlertsLogPath()); strings.Contains(string(alerts), "INCONCLUSIVE") {
+		t.Errorf("a start that never happened was alerted as a probe:\n%s", alerts)
+	}
+}
+
+// deepReviewFixture gives agentID a claimed Deep Review of taskID while another
+// registered agent's turn is still settling.
+func deepReviewFixture(t *testing.T, f *fleet, taskID, agentID string) SupervisorConfig {
+	t.Helper()
+	const role = "deep-review-reviewer"
+	now := time.Now().UTC()
+	source, report := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	state := f.state(t)
+	owner := testhelpers.RegisteredTestAgent(role)
+	owner.Status, owner.CurrentTask = models.AgentStatusReviewing, testhelpers.StringPtr(taskID)
+	peer := testhelpers.RegisteredTestAgent("deep-review-analyst")
+	state.Agents[agentID], state.Agents["deep-review-analyst-1"] = owner, peer
+	task := testhelpers.BuildTaskByStatus(taskID, models.TaskStatusReviewing, now)
+	task.RolePair, task.Status = "deep-review-pair", "REVIEWING_DEEP_REVIEW"
+	task.BaseCommit, task.ReviewCommit = &source, &report
+	task.ReviewingBy = &agentID
+	task.IntegrationAnalysis = &models.IntegrationAnalysisMetadata{Key: "deep:1", Phase: models.IntegrationAnalysisPhaseDeep, Generation: 1, SourceCommit: source}
+	state.Tasks = []models.Task{task}
+	state.Config.DeepReview = &models.DeepReviewConfig{Enabled: true}
+	state.Goal.Integration = &models.IntegrationLifecycle{DeepUsage: &models.DeepReviewUsage{Pending: &models.DeepReviewTurn{
+		ID: "peer-turn", TaskID: taskID, AgentID: "deep-review-analyst-1", AgentGeneration: peer.Generation, Started: now, Deadline: now.Add(time.Hour),
+	}}}
+	testhelpers.WriteInitialState(t, f.statePath, state)
+	return SupervisorConfig{
+		AgentID: agentID, Role: role, ProjectRoot: f.root, StatePath: f.statePath, CLIName: fleetCLI, LLMAgent: f.provider, ExecutionTimeout: time.Hour,
+		Authority: models.AgentAuthority{ID: agentID, Generation: owner.Generation},
 	}
 }

@@ -66,6 +66,8 @@ type loopTrackers struct {
 	// oversizeAlerted: the current run of prompts too large to launch, with no
 	// task to block, has raised its alert.
 	oversizeAlerted bool
+	// sharedCrashWait: the current wait on a shared-crash block was logged.
+	sharedCrashWait bool
 }
 
 func newLoopTrackers() loopTrackers {

@@ -28,12 +28,19 @@ const alertLevel = string(alerts.AlertLevelCritical)
 
 // Alert categories this package writes, spelled as they appear in alerts.log.
 const (
-	alertCategoryQuotaExhausted          = "PROVIDER QUOTA EXHAUSTED"
-	alertCategoryQuotaSpawnBlocked       = "PROVIDER QUOTA SPAWN BLOCKED"
-	alertCategoryQuotaRecovered          = "PROVIDER QUOTA RECOVERED"
-	alertCategoryQuotaProbeSuperseded    = "PROVIDER QUOTA PROBE SUPERSEDED"
-	alertCategoryQuotaProbeInconclusive  = "PROVIDER QUOTA PROBE INCONCLUSIVE"
-	alertCategoryUnavailable             = "PROVIDER UNAVAILABLE"
+	alertCategoryQuotaExhausted         = "PROVIDER QUOTA EXHAUSTED"
+	alertCategoryQuotaSpawnBlocked      = "PROVIDER QUOTA SPAWN BLOCKED"
+	alertCategoryQuotaRecovered         = "PROVIDER QUOTA RECOVERED"
+	alertCategoryQuotaProbeSuperseded   = "PROVIDER QUOTA PROBE SUPERSEDED"
+	alertCategoryQuotaProbeInconclusive = "PROVIDER QUOTA PROBE INCONCLUSIVE"
+	alertCategoryUnavailable            = "PROVIDER UNAVAILABLE"
+
+	alertCategorySharedCrashes                  = "PROVIDER SHARED CRASHES"
+	alertCategorySharedCrashesLifted            = "PROVIDER SHARED CRASHES LIFTED"
+	alertCategorySharedCrashesSpawnBlocked      = "PROVIDER SHARED CRASHES SPAWN BLOCKED"
+	alertCategorySharedCrashesProbeSuperseded   = "PROVIDER SHARED CRASHES PROBE SUPERSEDED"
+	alertCategorySharedCrashesProbeInconclusive = "PROVIDER SHARED CRASHES PROBE INCONCLUSIVE"
+
 	alertCategoryUnavailableSpawnBlocked = "PROVIDER UNAVAILABLE SPAWN BLOCKED"
 )
 

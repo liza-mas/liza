@@ -163,46 +163,34 @@ func quotaSignalExpiry(resetsAt, detected time.Time) time.Time {
 	return resetsAt.Add(quotaResetGrace)
 }
 
-// readQuotaSignalExpiry returns when the signal file at path stops blocking.
+// readQuotaSignalFile returns when the signal file at path stops blocking, and
+// the bytes that was read from, so a caller needing both reads one version.
 // Older binaries wrote no expires field; a partially written file may have
 // none either. Both fall back to detected, then to the file's mtime, plus the
 // bounded fallback. ok is false when the file does not exist; any other read
-// failure reports a block that has not expired (fail closed).
-func readQuotaSignalExpiry(path string, now time.Time) (expires time.Time, ok bool) {
-	expires, ok, _ = readQuotaSignalState(path, now)
-	return expires, ok
-}
-
-// readQuotaSignalState is readQuotaSignalExpiry that also reports whether the file
-// could be read: a fail-closed expiry is re-derived from now on every read, so
-// it names no stable reset.
-func readQuotaSignalState(path string, now time.Time) (expires time.Time, ok, readable bool) {
+// failure reports a block that has not expired (fail closed) and is not
+// readable: its expiry is re-derived from now on every read, so it names no
+// stable reset.
+func readQuotaSignalFile(path string, now time.Time) (data []byte, expires time.Time, ok, readable bool) {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
-		return time.Time{}, false, false
+		return nil, time.Time{}, false, false
 	}
 	if err != nil {
-		return now.Add(quotaFallbackBlock), true, false
+		return nil, now.Add(quotaFallbackBlock), true, false
 	}
 	defer f.Close()
 	data, readErr := io.ReadAll(f)
 	info, statErr := f.Stat()
 	if readErr != nil || statErr != nil {
-		return now.Add(quotaFallbackBlock), true, false
+		return nil, now.Add(quotaFallbackBlock), true, false
 	}
-	fields := map[string]string{}
-	for _, line := range strings.Split(string(data), "\n") {
-		if key, value, found := strings.Cut(line, recordSeparator); found {
-			if _, seen := fields[key]; !seen {
-				fields[key] = strings.TrimSpace(value)
-			}
-		}
-	}
+	fields := parseRecord(string(data))
 	if expires, err := time.Parse(time.RFC3339, fields[recordKeyExpires]); err == nil {
-		return expires, true, true
+		return data, expires, true, true
 	}
 	if detected, err := time.Parse(time.RFC3339, fields[recordKeyDetected]); err == nil {
-		return quotaSignalExpiry(time.Time{}, detected), true, true
+		return data, quotaSignalExpiry(time.Time{}, detected), true, true
 	}
-	return quotaSignalExpiry(time.Time{}, info.ModTime()), true, true
+	return data, quotaSignalExpiry(time.Time{}, info.ModTime()), true, true
 }

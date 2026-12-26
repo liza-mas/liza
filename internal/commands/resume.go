@@ -68,6 +68,10 @@ func ResumeAtCheckpointCommand(projectRoot, changedBy string, expected *ops.Chec
 	// Clear provider-unavailable signals so restarted agents aren't blocked.
 	report := providersignal.ReportQuotaSignals(projectRoot)
 	for _, held := range report.Held {
+		if held.Observed != "" {
+			fmt.Printf("  %s\n", held.Describe())
+			continue
+		}
 		fmt.Printf("  Kept quota signal for provider: %s until %s; delete %s to lift it earlier\n", held.Provider, held.Until.UTC().Format(time.RFC3339), held.File)
 	}
 	for _, recovering := range report.Recovering {

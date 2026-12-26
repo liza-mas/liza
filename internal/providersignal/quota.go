@@ -128,16 +128,24 @@ func writeQuotaSignal(projectRoot, provider, message string, resetsAt, detected 
 // expiry, or another agent's recovery probe is running. A spawn reservation
 // does not stop it: the reserved agent must reach its first start.
 func CheckQuotaSignal(projectRoot, provider string) bool {
+	blocked, _ := CheckProviderBlock(projectRoot, provider)
+	return blocked
+}
+
+// CheckProviderBlock is CheckQuotaSignal that also reports, from the same read,
+// whether shared crashes raised the block (#185): an agent waits that one out
+// instead of ending.
+func CheckProviderBlock(projectRoot, provider string) (blocked, sharedCrashes bool) {
 	now := time.Now()
-	expires, ok, readable := readQuotaSignalState(QuotaSignalPath(projectRoot, provider), now)
-	if !ok {
-		return false
+	signal := readQuotaSignalSnapshot(projectRoot, provider, now)
+	if !signal.exists {
+		return false, false
 	}
-	if !readable || now.Before(expires) {
-		return true
+	if signal.blocking {
+		return true, signal.sharedCrashes()
 	}
 	_, probing := liveQuotaProbe(projectRoot, provider, now)
-	return probing
+	return probing, signal.sharedCrashes()
 }
 
 // QuotaBlockedUntil reports whether starting a new agent on the provider is
@@ -147,7 +155,7 @@ func CheckQuotaSignal(projectRoot, provider string) bool {
 // or a running probe, which lasts as long as its turn.
 func QuotaBlockedUntil(projectRoot, provider string) (time.Time, bool) {
 	now := time.Now()
-	expires, ok, readable := readQuotaSignalState(QuotaSignalPath(projectRoot, provider), now)
+	_, expires, ok, readable := readQuotaSignalFile(QuotaSignalPath(projectRoot, provider), now)
 	if !ok {
 		return time.Time{}, false
 	}
@@ -169,6 +177,14 @@ type HeldQuotaSignal struct {
 	Until    time.Time
 	// File is the signal file relative to the project root.
 	File string
+	// Observed is what a shared-crash block observed; empty for a quota block.
+	Observed string
+}
+
+// Describe states a held shared-crash block, as resume prints it.
+func (h HeldQuotaSignal) Describe() string {
+	return fmt.Sprintf("Provider %s is held until %s after shared crashes: %s; then one session probes it (delete %s to lift it now)",
+		h.Provider, h.Until.UTC().Format(time.RFC3339), h.Observed, h.File)
 }
 
 // RecoveringQuotaSignal is an expired quota signal awaiting its recovery
@@ -181,6 +197,8 @@ type RecoveringQuotaSignal struct {
 	// Attempt names the coordinated reservation or probe; empty when the next
 	// provider start will take it.
 	Attempt string
+	// Observed is what a shared-crash block observed; empty for a quota block.
+	Observed string
 }
 
 // Describe states the signal's recovery state and the manual override, as
@@ -189,6 +207,10 @@ func (r RecoveringQuotaSignal) Describe() string {
 	state := "recovery pending: the next provider start probes it"
 	if r.Attempt != "" {
 		state = "recovery in progress: " + r.Attempt
+	}
+	if r.Observed != "" {
+		return fmt.Sprintf("Hold of provider %s after shared crashes ended at %s; %s (delete %s to lift it now): %s",
+			r.Provider, r.Expired.UTC().Format(time.RFC3339), state, r.File, r.Observed)
 	}
 	return fmt.Sprintf("Quota signal for provider: %s expired at %s; %s (delete %s to lift it now)",
 		r.Provider, r.Expired.UTC().Format(time.RFC3339), state, r.File)
@@ -212,15 +234,19 @@ func ReportQuotaSignals(projectRoot string) QuotaSignalReport {
 	now := time.Now()
 	for _, path := range matches {
 		provider := ProviderFromSignalFile(path)
-		expires, ok := readQuotaSignalExpiry(path, now)
-		if !ok {
+		signal := readQuotaSignalSnapshot(projectRoot, provider, now)
+		if !signal.exists {
 			continue // removed since the glob
 		}
-		if now.Before(expires) {
-			report.Held = append(report.Held, HeldQuotaSignal{Provider: provider, Until: expires, File: QuotaSignalFile(provider)})
+		observed := ""
+		if signal.sharedCrashes() {
+			observed = signal.fields[recordKeyMessage]
+		}
+		if signal.blocking {
+			report.Held = append(report.Held, HeldQuotaSignal{Provider: provider, Until: signal.expires, File: QuotaSignalFile(provider), Observed: observed})
 			continue
 		}
-		recovering := RecoveringQuotaSignal{Provider: provider, Expired: expires, File: QuotaSignalFile(provider)}
+		recovering := RecoveringQuotaSignal{Provider: provider, Expired: signal.expires, File: QuotaSignalFile(provider), Observed: observed}
 		if lease, live := readLiveQuotaLease(projectRoot, provider, now); live {
 			recovering.Attempt = attemptHolderText(lease)
 		}
@@ -308,19 +334,23 @@ func RaiseQuotaExhaustionBy(projectRoot string, qe *QuotaExhaustion, raiserID st
 // already coordinated.
 func LogQuotaSpawnBlockedAlert(projectRoot, provider, role string) error {
 	now := time.Now()
-	path := QuotaSignalPath(projectRoot, provider)
+	signal := readQuotaSignalSnapshot(projectRoot, provider, now)
 	until := "its expiry"
-	expires, ok := readQuotaSignalExpiry(path, now)
-	if ok {
-		until = expires.UTC().Format(time.RFC3339)
+	if signal.exists {
+		until = signal.expires.UTC().Format(time.RFC3339)
 	}
 	message := fmt.Sprintf("%s: refused to spawn %s while quota signal is set until %s; it lifts automatically then, or delete %s to lift it earlier", provider, role, until, QuotaSignalFile(provider))
-	if ok && !now.Before(expires) {
+	recovery := "quota recovery"
+	if signal.sharedCrashes() {
+		recovery = "recovery"
+		message = fmt.Sprintf("%s: refused to spawn %s while its shared-crash block holds until %s; the next start then probes it, or delete %s to lift it earlier; observed: %s", provider, role, until, QuotaSignalFile(provider), signal.fields[recordKeyMessage])
+	}
+	if signal.exists && !signal.blocking {
 		if lease, live := readLiveQuotaLease(projectRoot, provider, now); live {
-			message = fmt.Sprintf("%s: refused to spawn %s while the quota recovery %s is in progress; spawns resume when it proves recovery, or delete %s and %s to lift the block now", provider, role, attemptHolderText(lease), QuotaSignalFile(provider), QuotaProbeFile(provider))
+			message = fmt.Sprintf("%s: refused to spawn %s while the %s %s is in progress; spawns resume when it proves recovery, or delete %s and %s to lift the block now", provider, role, recovery, attemptHolderText(lease), QuotaSignalFile(provider), QuotaProbeFile(provider))
 		}
 	}
-	return LogAlert(projectRoot, alertLevel, alertCategoryQuotaSpawnBlocked, message)
+	return LogAlert(projectRoot, alertLevel, signal.category(alertCategoryQuotaSpawnBlocked, alertCategorySharedCrashesSpawnBlocked), message)
 }
 
 // ClearQuotaSignal is the deliberate manual unblock: it removes the

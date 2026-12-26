@@ -32,6 +32,7 @@ type supervisorTurn struct {
 	exitCode      int
 	output        string
 	abnormalEnd   string // why a session that exited 0 did not finish, if it did not
+	sharedCrash   bool   // the session failed as its provider's whole fleet does
 	released      ops.ReleasedTaskClaim
 }
 
@@ -95,9 +96,17 @@ func (lt *supervisorLifetime) admitIteration() (loopFlow, error) {
 	if handleProviderUnavailableSignal(lt.config, providerKeysOfSnapshot(lt.supervisorCtx, lt.bb)) {
 		return flowExit, nil
 	}
+	// No session of this agent runs here: a probe it still holds is abandoned.
+	releaseAbandonedProbe(lt.config)
 	if handleQuotaSignal(lt.config) {
 		return flowExit, nil
 	}
+	// What still blocks is shared crashes, or a quota raised since: that one
+	// ends the supervisor on the next pass.
+	if providersignal.CheckQuotaSignal(lt.config.ProjectRoot, lt.config.CLIName) {
+		return lt.waitOutSharedCrashes()
+	}
+	lt.trackers.sharedCrashWait = false
 
 	// Wait while PAUSE/CHECKPOINT
 	if stop, err := lt.awaitGate(); stop {
@@ -116,6 +125,17 @@ func (lt *supervisorLifetime) admitIteration() (loopFlow, error) {
 		return flowContinue, nil
 	}
 	return flowProceed, nil
+}
+
+// waitOutSharedCrashes keeps a supervisor registered, holding no claim, while
+// shared crashes block its provider. Their cause is unknown, so it does not end
+// as for an exhausted quota: a run without pool repair would then never resume.
+func (lt *supervisorLifetime) waitOutSharedCrashes() (loopFlow, error) {
+	if !lt.trackers.sharedCrashWait {
+		lt.trackers.sharedCrashWait = true
+		GetLogger().Info("Provider blocked after shared crashes, waiting", "provider", lt.config.CLIName, "agent_id", lt.config.AgentID)
+	}
+	return lt.pace(lt.pollInterval)
 }
 
 func (lt *supervisorLifetime) awaitGate() (bool, error) {
@@ -162,6 +182,11 @@ func (lt *supervisorLifetime) awaitWork() (loopFlow, error) {
 	if checkAbort(lt.config.ProjectRoot) {
 		GetLogger().Info("ABORT signal received, system shutting down")
 		return flowExit, nil
+	}
+	// The provider can be blocked during the wait too; the loop top decides
+	// what a blocked supervisor does, before anything is claimed.
+	if providersignal.CheckQuotaSignal(lt.config.ProjectRoot, lt.config.CLIName) {
+		return flowContinue, nil
 	}
 	return flowProceed, nil
 }

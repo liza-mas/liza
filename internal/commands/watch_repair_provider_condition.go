@@ -60,11 +60,26 @@ type providerCondition struct {
 	Event         string    `json:"event"`
 	EventDetected time.Time `json:"event_detected"`
 	Message       string    `json:"message,omitempty"`
+	// SharedCrashes: shared crashes raised the latest event, not a quota (#185).
+	SharedCrashes bool `json:"shared_crashes,omitempty"`
 	// Events counts the quota events observed during the condition. A watcher
 	// can miss intermediate rewrites, so it is a lower bound.
 	Events int `json:"events"`
 	// Held lists the work starts were refused for, as role[#item]@cli.
 	Held []string `json:"held"`
+}
+
+// observe makes event the condition's latest one.
+func (c *providerCondition) observe(event providersignal.QuotaEvent) {
+	c.Event, c.EventDetected, c.Message, c.SharedCrashes = event.Generation, event.Detected, event.Message, event.SharedCrashes
+}
+
+// eventName is how messages call the condition's events.
+func (c providerCondition) eventName() string {
+	if c.SharedCrashes {
+		return "block"
+	}
+	return "quota"
 }
 
 // providerConditions is what one tick's reconciliation decided.
@@ -197,10 +212,10 @@ func reconcileProviderCondition(projectRoot, provider, path string, held []strin
 		if !event.Detected.IsZero() {
 			next.Started = event.Detected
 		}
-		next.Event, next.EventDetected, next.Message = event.Generation, event.Detected, event.Message
+		next.observe(event)
 		changed = true
 	case record.Event != event.Generation:
-		next.Event, next.EventDetected, next.Message = event.Generation, event.Detected, event.Message
+		next.observe(event)
 		next.Events++
 		changed = true
 	}
@@ -247,8 +262,8 @@ func readProviderCondition(path string) (providerCondition, bool, error) {
 // try to start agents on the provider again, which does not prove it has
 // capacity (a recovery probe can still fail and open a new condition).
 func providerBlockLiftedAlert(record providerCondition, now time.Time) Alert {
-	message := fmt.Sprintf("%s: no longer blocks auto repair starts (observed %s); auto repair may start agents on it again, which does not prove the provider has capacity; blocked since %s (%s), %d quota event(s) observed, held %s",
-		record.Provider, now.Format(time.RFC3339), record.Started.UTC().Format(time.RFC3339), now.Sub(record.Started).Truncate(time.Second), record.Events, strings.Join(record.Held, ", "))
+	message := fmt.Sprintf("%s: no longer blocks auto repair starts (observed %s); auto repair may start agents on it again, which does not prove the provider has capacity; blocked since %s (%s), %d %s event(s) observed, held %s",
+		record.Provider, now.Format(time.RFC3339), record.Started.UTC().Format(time.RFC3339), now.Sub(record.Started).Truncate(time.Second), record.Events, record.eventName(), strings.Join(record.Held, ", "))
 	if record.Message != "" {
 		message += "; latest: " + record.Message
 	}

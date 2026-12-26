@@ -578,6 +578,7 @@ The delay is configurable via `config.coder_poll_interval` (default 30s) — lon
 |----------|-------|-----------|
 | Exit 42 (graceful abort) | 2s | Brief pause before restart |
 | Crash (any exit code except 0, 42) | 5s, doubling per consecutive crash on the supervisor (across tasks), capped at 5 min; any exit 0 or 42 resets it | A failure no classifier recognises (an unknown provider limit) fails every task alike; each restart pays a full claim cycle |
+| Crash shared by the provider's fleet (three alike, by two agents on two work items) | As a crash, then until the provider's block ends: 5 min, doubling per failed probe up to 30 min | Nothing is claimed or started on the provider, one session probes it per hold, and no task is charged ([ADR-0263](ADR/0263-block-a-provider-whose-sessions-crash-alike.md)) |
 | Exit 0 without finishing (Claude `terminal_reason` other than `completed`) | As a crash, after a block as well | The CLI exits 0 when a hook stops the session; restarting at once repeats the stop |
 | Exit 0 with DRAFT tasks | `coder_poll_interval` (30s) | Wait for Orchestrator to finalize, then re-check |
 

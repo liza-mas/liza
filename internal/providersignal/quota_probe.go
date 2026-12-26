@@ -84,6 +84,9 @@ const (
 	QuotaProbeRecovered QuotaProbeOutcome = iota
 	// QuotaProbeInconclusive: the turn ended without showing either way.
 	QuotaProbeInconclusive
+	// QuotaProbeAbandoned: no provider session is running for the probe. The
+	// lease is freed without an alert, since nothing was probed.
+	QuotaProbeAbandoned
 )
 
 // QuotaProbePath returns the recovery lease path for a provider.
@@ -244,21 +247,43 @@ type quotaSignalSnapshot struct {
 	expires    time.Time
 	detected   string
 	generation string
+	fields     map[string]string
+}
+
+// sharedCrashes reports whether shared crashes raised this block (#185). A
+// record that cannot be read counts as a quota block.
+func (s quotaSignalSnapshot) sharedCrashes() bool {
+	return s.fields[recordKeyCause] == causeSharedCrashes
+}
+
+// name is how messages call the block.
+func (s quotaSignalSnapshot) name() string {
+	if s.sharedCrashes() {
+		return "shared-crash block"
+	}
+	return "quota block"
+}
+
+// category picks an alert category by the block's cause.
+func (s quotaSignalSnapshot) category(quota, sharedCrashes string) string {
+	if s.sharedCrashes() {
+		return sharedCrashes
+	}
+	return quota
 }
 
 func readQuotaSignalSnapshot(projectRoot, provider string, now time.Time) quotaSignalSnapshot {
 	path := QuotaSignalPath(projectRoot, provider)
-	expires, exists, readable := readQuotaSignalState(path, now)
+	data, expires, exists, readable := readQuotaSignalFile(path, now)
 	if !exists {
 		return quotaSignalSnapshot{}
 	}
 	snapshot := quotaSignalSnapshot{exists: true, expires: expires, blocking: !readable || now.Before(expires)}
-	if data, err := os.ReadFile(path); err == nil {
+	if readable {
 		sum := sha256.Sum256(data)
 		snapshot.generation = hex.EncodeToString(sum[:])
-		snapshot.detected = parseRecord(string(data))[recordKeyDetected]
-	} else {
-		snapshot.blocking = true
+		snapshot.fields = parseRecord(string(data))
+		snapshot.detected = snapshot.fields[recordKeyDetected]
 	}
 	return snapshot
 }
@@ -273,8 +298,8 @@ func (s quotaSignalSnapshot) detectedText() string {
 // AdmitQuotaStart decides whether agentID may start a provider session on
 // provider now. The launch gate calls it last, right before the start, so an
 // admission is a start. An expired signal admits exactly one probe; the
-// caller settles it with ResolveQuotaProbe or, on renewed exhaustion,
-// RaiseQuotaExhaustion.
+// caller settles it with ResolveQuotaProbe, also when the start is refused
+// after all, or, on renewed exhaustion, with RaiseQuotaExhaustion.
 func AdmitQuotaStart(projectRoot, provider, agentID string) (QuotaAdmissionResult, error) {
 	if result, decided := quotaAdmissionWithoutLock(projectRoot, provider); decided {
 		return result, nil
@@ -391,32 +416,29 @@ func ReleaseQuotaReservation(projectRoot, provider, role string, pids ...int) er
 // A provider answer clears the signal only if it is still the one the probe
 // was admitted on: a newer exhaustion raised meanwhile keeps blocking.
 func ResolveQuotaProbe(projectRoot, provider, agentID string, outcome QuotaProbeOutcome) error {
-	if _, err := os.Stat(QuotaProbePath(projectRoot, provider)); os.IsNotExist(err) {
+	// Only agentID makes itself the holder, so another's lease needs no lock.
+	if _, held, err := heldQuotaProbe(projectRoot, provider, agentID); err == nil && !held {
 		return nil
 	}
 	return withQuotaLifecycleLock(projectRoot, provider, func() error {
-		data, err := os.ReadFile(QuotaProbePath(projectRoot, provider))
-		if os.IsNotExist(err) {
-			return nil
-		}
-		if err != nil {
+		lease, held, err := heldQuotaProbe(projectRoot, provider, agentID)
+		if err != nil || !held {
 			return err
 		}
-		lease, parsed := parseQuotaLease(data)
-		if !parsed || !lease.holds(agentID) {
-			return nil
+		if outcome == QuotaProbeAbandoned {
+			return removeQuotaLease(projectRoot, provider)
 		}
 		name := canonicalQuotaProvider(provider)
 		signal := readQuotaSignalSnapshot(projectRoot, provider, time.Now())
 		if outcome == QuotaProbeInconclusive {
 			return errors.Join(removeQuotaLease(projectRoot, provider),
-				LogAlert(projectRoot, alertLevel, alertCategoryQuotaProbeInconclusive,
+				LogAlert(projectRoot, alertLevel, signal.category(alertCategoryQuotaProbeInconclusive, alertCategorySharedCrashesProbeInconclusive),
 					fmt.Sprintf("%s: %s's recovery probe ended without a provider answer; the next provider start probes again", name, agentID)))
 		}
 		if signal.exists && signal.generation != lease.Generation {
 			return errors.Join(removeQuotaLease(projectRoot, provider),
-				LogAlert(projectRoot, alertLevel, alertCategoryQuotaProbeSuperseded,
-					fmt.Sprintf("%s: %s's recovery probe got a provider answer, but a newer quota block detected at %s still holds", name, agentID, signal.detectedText())))
+				LogAlert(projectRoot, alertLevel, signal.category(alertCategoryQuotaProbeSuperseded, alertCategorySharedCrashesProbeSuperseded),
+					fmt.Sprintf("%s: %s's recovery probe got a provider answer, but a newer %s detected at %s still holds", name, agentID, signal.name(), signal.detectedText())))
 		}
 		if signal.exists {
 			if err := os.Remove(QuotaSignalPath(projectRoot, provider)); err != nil && !os.IsNotExist(err) {
@@ -424,9 +446,22 @@ func ResolveQuotaProbe(projectRoot, provider, agentID string, outcome QuotaProbe
 			}
 		}
 		return errors.Join(removeQuotaLease(projectRoot, provider),
-			LogAlert(projectRoot, alertLevel, alertCategoryQuotaRecovered,
-				fmt.Sprintf("%s: provider answered %s's recovery probe; the quota block detected at %s is lifted and spawns are allowed", name, agentID, signal.detectedText())))
+			LogAlert(projectRoot, alertLevel, signal.category(alertCategoryQuotaRecovered, alertCategorySharedCrashesLifted),
+				fmt.Sprintf("%s: provider answered %s's recovery probe; the %s detected at %s is lifted and spawns are allowed", name, agentID, signal.name(), signal.detectedText())))
 	})
+}
+
+// heldQuotaProbe returns the probe agentID holds from this process, if any.
+func heldQuotaProbe(projectRoot, provider, agentID string) (lease quotaLease, held bool, err error) {
+	data, err := os.ReadFile(QuotaProbePath(projectRoot, provider))
+	if os.IsNotExist(err) {
+		return quotaLease{}, false, nil
+	}
+	if err != nil {
+		return quotaLease{}, false, err
+	}
+	lease, parsed := parseQuotaLease(data)
+	return lease, parsed && lease.holds(agentID), nil
 }
 
 func attemptHolderText(lease quotaLease) string {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/filelock"
@@ -26,6 +27,13 @@ type sessionLaunch struct {
 	// abnormalEnd is the backend's AbnormalEnd when nothing else ended the
 	// session: a watchdog, deadline or ownership outcome outranks it.
 	abnormalEnd string
+	// endedAt is when the backend returned, before any lock was waited for.
+	endedAt time.Time
+	// crash is set when the provider session failed by itself.
+	crash *providersignal.SessionCrash
+	// sharedCrash is decided once, when the session is settled: the failure is
+	// the provider's fleet's (#185), so it spends none of the task's budgets.
+	sharedCrash bool
 	deepTurnID  string
 }
 
@@ -105,11 +113,16 @@ func executeAgent(ctx context.Context, config SupervisorConfig, prompt string, a
 // executeSession executes the CLI with timeout. abnormalEnd is set, with a
 // non-zero exit code, when the provider exited 0 without finishing the session.
 func executeSession(ctx context.Context, config SupervisorConfig, prompt string, additionalDirs []string, taskID string, runtimeConfig models.Config) (exitCode int, output, abnormalEnd string, runErr error) {
+	return executeLaunch(ctx, config, prompt, additionalDirs, taskID, runtimeConfig, &sessionLaunch{})
+}
+
+// executeLaunch is executeSession for a caller that reads what the settled
+// session left on launch.
+func executeLaunch(ctx context.Context, config SupervisorConfig, prompt string, additionalDirs []string, taskID string, runtimeConfig models.Config, launch *sessionLaunch) (exitCode int, output, abnormalEnd string, runErr error) {
 	if config.Interactive && isDeepReviewRole(config.Role) {
 		return 0, "", "", fmt.Errorf("deep review requires a supervised execution deadline")
 	}
 	defer config.sessionActivity.stop()
-	launch := &sessionLaunch{}
 	defer func() {
 		// If the backend did not supply a terminal usage event, retain the
 		// missing usage in authoritative state. A prior settlement is a no-op.
@@ -118,7 +131,11 @@ func executeSession(ctx context.Context, config SupervisorConfig, prompt string,
 		}
 		runErr = launch.settle(runErr)
 		if launch.startAttempted {
+			settleSharedCrash(config, launch, output)
 			settleQuotaProbe(config, launch.providerAnswered, output)
+		} else {
+			// The gate can refuse a start after it was admitted as the probe.
+			releaseAbandonedProbe(config)
 		}
 	}()
 
@@ -230,8 +247,20 @@ func (s *agentSession) runInteractive(ctx context.Context, additionalDirs []stri
 	if s.launch.halted {
 		return 0, "", errLaunchHalted
 	}
-	s.launch.providerAnswered = err == nil && answeredExitCode(exitCode)
+	s.launch.endedAt = time.Now()
+	s.observe(sessionRun{result: LLMAgentRunResult{ExitCode: exitCode}, err: err, execCtx: ctx})
 	return exitCode, "", err
+}
+
+// observe records what the backend's own result says about the provider.
+func (s *agentSession) observe(run sessionRun) {
+	s.launch.providerAnswered = run.providerAnswered()
+	if run.crashed() {
+		s.launch.crash = &providersignal.SessionCrash{
+			AgentID: s.config.AgentID, TaskID: s.taskID, ExitCode: run.result.ExitCode,
+			Diagnostic: run.lastDiagnostic(), EndedAt: s.launch.endedAt,
+		}
+	}
 }
 
 // sessionRun is a finished backend run and what the watchdogs concluded.
@@ -291,12 +320,13 @@ func (s *agentSession) runWatched(ctx context.Context, prompt string, additional
 		Environment:    s.environment.Environment,
 		SessionScope:   s.validation.SessionScope(),
 	})
+	s.launch.endedAt = time.Now()
 	run := sessionRun{result: result, err: runErr, execCtx: execCtx, progress: stopWatchdog()}
 	if s.launch.halted {
 		return 0, "", errLaunchHalted
 	}
 	run.reviewLost = stopReviewWatchdog()
-	s.launch.providerAnswered = run.providerAnswered()
+	s.observe(run)
 	return s.classify(run)
 }
 
@@ -306,10 +336,29 @@ func (s *agentSession) runWatched(ctx context.Context, prompt string, additional
 // classify's policy codes are not answers: a session the progress watchdog
 // killed is classified 0 to settle its task, not because the provider spoke.
 func (r sessionRun) providerAnswered() bool {
-	if r.err != nil || r.reviewLost || r.progress.Blocked || executionTimedOut(r.execCtx) || context.Cause(r.execCtx) != nil {
-		return false
+	return r.err == nil && !r.stoppedByUs() && answeredExitCode(r.result.ExitCode)
+}
+
+// stoppedByUs reports whether a watchdog, deadline, cancellation or ownership
+// loss ended the session, whatever its exit code says.
+func (r sessionRun) stoppedByUs() bool {
+	return r.reviewLost || r.progress.Blocked || executionTimedOut(r.execCtx) || context.Cause(r.execCtx) != nil
+}
+
+// crashed reports whether the provider session failed by itself. A session that
+// exited 0 without finishing is not a crash here: its provider answered, and
+// the end is charged to its task (#257).
+func (r sessionRun) crashed() bool {
+	return !r.stoppedByUs() && r.result.AbnormalEnd == "" && !answeredExitCode(r.result.ExitCode)
+}
+
+// lastDiagnostic is what the session printed last about its failure. A backend
+// that withholds unclassified output reports it in its masked error.
+func (r sessionRun) lastDiagnostic() string {
+	if line := providersignal.LastDiagnostic(r.result.Output); line != "" || r.err == nil {
+		return line
 	}
-	return answeredExitCode(r.result.ExitCode)
+	return providersignal.LastDiagnostic(r.err.Error())
 }
 
 // answeredExitCode reports whether a provider exit code is a finished turn.
@@ -383,6 +432,34 @@ func (s *agentSession) classifyStalled(run sessionRun) (int, string, error) {
 		"task_id", taskID,
 		"reason", run.progress.Reason)
 	return 0, run.result.Output, nil
+}
+
+// settleSharedCrash tells the provider's crash evidence how this start ended
+// (#185). A failure some classifier recognises keeps its own path. It runs
+// before settleQuotaProbe: a probe that failed as the block's sessions did
+// renews the block and is then settled.
+func settleSharedCrash(config SupervisorConfig, launch *sessionLaunch, output string) {
+	var err error
+	switch {
+	case launch.providerAnswered:
+		err = providersignal.RecordSessionAnswer(config.ProjectRoot, config.CLIName, config.AgentID, launch.endedAt)
+	case launch.crash != nil && !providerEndedSession(output, config.CLIName) && detectPromptRefusal(config.CLIName, output) == "":
+		launch.sharedCrash, err = providersignal.RecordSessionCrash(config.ProjectRoot, config.CLIName, *launch.crash)
+	}
+	if err != nil {
+		GetLogger().Warn("Failed to record how the provider session ended", "error", err, "agent_id", config.AgentID, "provider", config.CLIName)
+	}
+}
+
+// releaseAbandonedProbe frees the recovery probe this agent holds while no
+// provider session runs for it: its start was refused after the admission, or
+// an earlier cleanup failed. The lease lasts as long as this process, so the
+// agent would otherwise wait for itself, and its peers for it. Another agent's
+// probe is not touched.
+func releaseAbandonedProbe(config SupervisorConfig) {
+	if err := providersignal.ResolveQuotaProbe(config.ProjectRoot, config.CLIName, config.AgentID, providersignal.QuotaProbeAbandoned); err != nil {
+		GetLogger().Warn("Failed to release an abandoned recovery probe, retrying at the next supervisor pass", "error", err, "agent_id", config.AgentID, "provider", config.CLIName)
+	}
 }
 
 // settleQuotaProbe settles the recovery probe this start held, if any (#114).

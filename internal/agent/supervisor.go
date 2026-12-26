@@ -143,8 +143,11 @@ func providerKeysOfSnapshot(ctx context.Context, bb *db.Blackboard) func() provi
 	}
 }
 
+// handleQuotaSignal reports whether an exhausted quota ends this supervisor. A
+// block raised by shared crashes does not: the supervisor waits it out.
 func handleQuotaSignal(config SupervisorConfig) bool {
-	if !providersignal.CheckQuotaSignal(config.ProjectRoot, config.CLIName) {
+	blocked, sharedCrashes := providersignal.CheckProviderBlock(config.ProjectRoot, config.CLIName)
+	if !blocked || sharedCrashes {
 		return false
 	}
 

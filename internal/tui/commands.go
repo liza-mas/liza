@@ -296,6 +296,10 @@ func resumeSystemCmd(projectRoot string) tea.Cmd {
 			msg = fmt.Sprintf("HALT response acknowledged; system remains STOPPED; run %q before restarting agents", brand.Command("start"))
 		}
 		for _, held := range report.Held {
+			if held.Observed != "" {
+				msg += " (" + held.Describe() + ")"
+				continue
+			}
 			msg += fmt.Sprintf(" (quota still blocked: %s until %s; delete %s to lift it earlier)", held.Provider, held.Until.UTC().Format(time.RFC3339), held.File)
 		}
 		for _, recovering := range report.Recovering {

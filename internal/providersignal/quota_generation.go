@@ -28,8 +28,11 @@ type QuotaEvent struct {
 	// Detected is when the exhaustion was detected (the file's mtime when the
 	// record names none); zero when the file cannot be read.
 	Detected time.Time
-	// Message is the provider's quota message, when recorded.
+	// Message is the provider's quota message, when recorded, or what a
+	// shared-crash block observed.
 	Message string
+	// SharedCrashes: shared crashes raised the event, not a quota (#185).
+	SharedCrashes bool
 }
 
 // QuotaSignalEvent reports the quota event behind provider's signal file. ok is
@@ -60,5 +63,7 @@ func QuotaSignalEvent(projectRoot, provider string) (QuotaEvent, bool) {
 		Generation: hex.EncodeToString(digest[:quotaGenerationBytes]),
 		Detected:   detected.UTC(),
 		Message:    fields[recordKeyMessage],
+
+		SharedCrashes: fields[recordKeyCause] == causeSharedCrashes,
 	}, true
 }

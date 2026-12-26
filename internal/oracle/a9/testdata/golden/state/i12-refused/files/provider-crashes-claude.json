@@ -1,0 +1,14 @@
+# before
+
+# after
+{
+  "provider": "claude",
+  "crashes": [
+    {
+      "agent": "orchestrator-1",
+      "exit_code": 1,
+      "failure": "a75243a1497b",
+      "at": "<T1:fZ>"
+    }
+  ]
+}

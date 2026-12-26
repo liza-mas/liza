@@ -251,7 +251,7 @@ New code joins the permanent group owning its responsibility, never a new number
 | Terminal UI | `internal/tui`; read-only queries of the runtime need an allowlist rationale |
 | Supervisor loop, claim timing, provider session handling | `internal/agent`; it decides when to ask, `ops` decides and records |
 | Provider launch resolution, tool registry, canonical provider keys | `internal/agentlaunch` |
-| Provider stop signals (quota, unavailable), their matching and reset | `internal/providersignal` |
+| Provider stop signals (quota, shared crashes, unavailable), their matching and reset | `internal/providersignal` |
 | Child-process management | `internal/process` |
 | Prompt text, templates, builders | `internal/prompts`, fed resolved data; the runtime-side assembly of those inputs stays in the prompt files of `internal/agent` (group A8) |
 | An adapter to an external tool or platform facility | An infrastructure package of group A2 |

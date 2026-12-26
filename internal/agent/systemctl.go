@@ -21,8 +21,9 @@ var errLaunchContended = errors.New("provider start delayed: lock contention")
 // errLaunchQuotaBlocked reports a provider start the quota lifecycle refused:
 // the provider's block has not expired, or another agent's recovery probe is
 // running (#114). No provider ran; the claim is released without charging any
-// budget and the loop-top quota check then stops the supervisor.
-var errLaunchQuotaBlocked = errors.New("provider start refused: provider quota blocked")
+// budget and the loop-top check then stops the supervisor, or makes it wait
+// when shared crashes raised the block (#185).
+var errLaunchQuotaBlocked = errors.New("provider start refused: provider blocked")
 
 func newProviderLaunchGate(config SupervisorConfig) LLMAgentLaunchGate {
 	return newTaskProviderLaunchGate(config, "", nil)
@@ -79,6 +80,9 @@ func admitQuotaStart(config SupervisorConfig) error {
 	}
 	if admission.AttemptHolder != "" {
 		return fmt.Errorf("%w: recovery %s is running for %s", errLaunchQuotaBlocked, admission.AttemptHolder, config.CLIName)
+	}
+	if observed, shared := providersignal.SharedCrashBlock(config.ProjectRoot, config.CLIName); shared {
+		return fmt.Errorf("%w: %s is held after shared crashes: %s", errLaunchQuotaBlocked, config.CLIName, observed)
 	}
 	return fmt.Errorf("%w: %s is quota-exhausted", errLaunchQuotaBlocked, config.CLIName)
 }
