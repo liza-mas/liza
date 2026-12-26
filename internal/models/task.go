@@ -65,6 +65,18 @@ type DoerClaimRefusal struct {
 	LastAt      time.Time `yaml:"last_at" json:"last_at"`
 }
 
+// AbnormalEnd counts a task's sessions that exited 0 without finishing, for the
+// same reason, since one last finished, so that every agent working the task
+// shares one count (ADR-0053). Another reason or boundary starts a new count; an
+// ordinary crash neither counts nor resets.
+type AbnormalEnd struct {
+	Reason   string    `yaml:"reason" json:"reason"`     // the provider's terminal reason
+	Boundary string    `yaml:"boundary" json:"boundary"` // status, attempt, review commit and cycles
+	Count    int       `yaml:"count" json:"count"`
+	FirstAt  time.Time `yaml:"first_at" json:"first_at"`
+	LastAt   time.Time `yaml:"last_at" json:"last_at"`
+}
+
 // Task represents a single task in the Liza system
 type Task struct {
 	ID                      string                   `yaml:"id"`
@@ -79,6 +91,7 @@ type Task struct {
 	Iteration               int                      `yaml:"iteration,omitempty"`
 	Continuation            bool                     `yaml:"continuation,omitempty"` // next claim resumes the current iteration; set by unblock-task
 	ClaimRefusal            *DoerClaimRefusal        `yaml:"claim_refusal,omitempty" json:"claim_refusal,omitempty"`
+	AbnormalEnd             *AbnormalEnd             `yaml:"abnormal_end,omitempty" json:"abnormal_end,omitempty"`
 	Output                  []OutputEntry            `yaml:"output,omitempty"`
 	Decomposition           *DecompositionManifest   `yaml:"decomposition,omitempty" json:"decomposition,omitempty"`
 	ParentTask              *string                  `yaml:"parent_task,omitempty"`

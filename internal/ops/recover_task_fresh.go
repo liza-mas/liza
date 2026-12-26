@@ -77,6 +77,7 @@ func recoverTaskFreshReset(bb *db.Blackboard, gitWrapper *git.Git, taskID, reaso
 			task.BlockedQuestions = nil
 		}
 		task.RepairRequest = nil
+		task.AbnormalEnd = nil
 		task.Worktree = &artifact.WorktreeRel
 		task.BaseCommit = &baseCommit
 		task.IntegrationFix = false

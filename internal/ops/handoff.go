@@ -190,6 +190,7 @@ func handoffTransaction(state *models.State, run handoffRun, observed **models.T
 func handoffRecord(state *models.State, task *models.Task, run handoffRun) {
 	input, agentID, now := run.input, run.agentID, run.now
 	task.HandoffPending = true
+	task.AbnormalEnd = nil // A handoff is progress, however its session ends.
 	note := fmt.Sprintf("summary: %s | next_action: %s", input.Summary, input.NextAction)
 	task.History = append(task.History, models.TaskHistoryEntry{
 		Time:  now,

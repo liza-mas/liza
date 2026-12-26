@@ -24,7 +24,7 @@ const (
 // output on the turn.
 func (lt *supervisorLifetime) executeTurn(turn *supervisorTurn) (loopFlow, error) {
 	config := lt.config
-	exitCode, output, err := executeAgent(lt.supervisorCtx, config, turn.prompt, nil, turn.effectiveTask, turn.stateBefore.Config)
+	exitCode, output, abnormalEnd, err := executeSession(lt.supervisorCtx, config, turn.prompt, nil, turn.effectiveTask, turn.stateBefore.Config)
 	if errors.Is(err, ops.ErrDeepReviewBudget) {
 		if _, pauseErr := ops.Pause(config.ProjectRoot, err.Error(), config.AgentID); pauseErr != nil {
 			return flowExit, errors.Join(err, pauseErr)
@@ -56,7 +56,7 @@ func (lt *supervisorLifetime) executeTurn(turn *supervisorTurn) (loopFlow, error
 	if lt.supervisorCtx.Err() != nil {
 		lt.switchToCleanupBlackboard()
 	}
-	turn.exitCode, turn.output = exitCode, output
+	turn.exitCode, turn.output, turn.abnormalEnd = exitCode, output, abnormalEnd
 	return flowProceed, nil
 }
 
@@ -80,13 +80,16 @@ func (lt *supervisorLifetime) releaseUnstarted(turn *supervisorTurn, halted, con
 }
 
 // completeTurn applies the completed-turn policy: an observed runtime failure
-// retries; otherwise a refused prompt blocks its task and quota WIP is
-// committed, both before the release, the release is witnessed, the provider
-// audit runs and, unless the prompt was refused, the exit code selects the
-// restart policy.
+// retries; otherwise a refused prompt blocks its task, an abnormal end is
+// charged to it and quota WIP is committed, all before the release, the release
+// is witnessed, the provider audit runs and, unless the prompt was refused, the
+// exit code selects the restart policy.
 func (lt *supervisorLifetime) completeTurn(turn *supervisorTurn) (loopFlow, error) {
 	config := lt.config
 	trackers := &lt.trackers
+	if answeredExitCode(turn.exitCode) {
+		lt.clearAbnormalEnd(turn)
+	}
 	if turn.exitCode == 0 && turn.effectiveTask != "" {
 		if failure := detectObservedRuntimeFailure(turn.output); failure != nil {
 			handleObservedRuntimeFailureRetry(lt.bb, config, turn.effectiveTask, turn.stateBefore.Config, *failure, trackers.runtimeFailure, trackers.spin)
@@ -101,6 +104,7 @@ func (lt *supervisorLifetime) completeTurn(turn *supervisorTurn) (loopFlow, erro
 	}
 
 	refused := lt.blockRefusedPrompt(turn)
+	charged := !refused && lt.chargeAbnormalEnd(turn)
 	commitQuotaTerminationWIP(lt.supervisorCtx, config, turn.exitCode, turn.effectiveTask, turn.output)
 	// Reset runtime status after CLI exits, but preserve explicit command-driven
 	// states such as WAITING and HANDOFF. The loop blocks below act after
@@ -130,7 +134,7 @@ func (lt *supervisorLifetime) completeTurn(turn *supervisorTurn) (loopFlow, erro
 	case exitCodeGracefulAbort:
 		return lt.restartAfterGracefulAbort(turn)
 	default:
-		return lt.recoverFromCrash(turn)
+		return lt.recoverFromCrash(turn, charged)
 	}
 }
 
@@ -235,8 +239,9 @@ func (lt *supervisorLifetime) pace(delay time.Duration) (loopFlow, error) {
 
 // recoverFromCrash handles a non-zero, non-42 exit: a provider-scoped failure
 // stops the supervisor, anything else backs off and, past the per-task crash
-// threshold without progress, blocks the task.
-func (lt *supervisorLifetime) recoverFromCrash(turn *supervisorTurn) (loopFlow, error) {
+// threshold without progress, blocks the task. An end already charged to the
+// task has its own limit and is only paced here.
+func (lt *supervisorLifetime) recoverFromCrash(turn *supervisorTurn, charged bool) (loopFlow, error) {
 	config := lt.config
 	trackers := &lt.trackers
 	trackers.exit42.reset(turn.taskID)
@@ -250,7 +255,7 @@ func (lt *supervisorLifetime) recoverFromCrash(turn *supervisorTurn) (loopFlow, 
 	delay := crashRestartDelay(trackers.consecutiveCrashes)
 
 	// Track crash restarts per task.
-	if turn.effectiveTask != "" && lt.crashLoopBlocked(turn) {
+	if turn.effectiveTask != "" && !charged && lt.crashLoopBlocked(turn) {
 		// Blocking the task does not clear a failure shared by
 		// every task; pace the next claim as any other crash.
 		return lt.pace(delay)

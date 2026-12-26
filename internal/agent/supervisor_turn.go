@@ -31,6 +31,7 @@ type supervisorTurn struct {
 	prompt        string
 	exitCode      int
 	output        string
+	abnormalEnd   string // why a session that exited 0 did not finish, if it did not
 	released      ops.ReleasedTaskClaim
 }
 

@@ -1055,6 +1055,11 @@ Exit 42 with `handoff_pending: true` on the task means context exhaustion — th
 **Diagnosis**: Check agent output logs in `.liza/agent-outputs/` and the bootstrap prompt in `.liza/agent-prompts/` (what the agent was told to do).
 **Fix**: After 5 restarts without progress, supervisor auto-blocks the task. Check `blocked_reason`. May need `liza recover-task` then manual investigation.
 
+### Task blocked by repeated abnormal session ends
+**Symptom**: A task goes to `BLOCKED` with a `blocked_reason` starting `abnormal_end_repeated:`, and `.liza/alerts.log` shows `ABNORMAL SESSION END LOOP`. The supervisor logs show `Agent session ended abnormally with exit code 0`.
+**Diagnosis**: Three sessions, by any agents, exited 0 but their Claude CLI reported the same `terminal_reason` other than `completed`, with no finished session or progress between them. Ordinary crashes may lie in between; they are not counted. `blocked_reason` names it: `hook_stopped` means a hook returned `continue: false`, from this project's or the user's Claude settings, or because the tool-result boundary failed. The last tool call before the final `result` line in `.liza/agent-outputs/` is usually what set it off. `abnormal_end` on the task shows the `count` and `first_at`, also before the block.
+**Fix**: Repair what stopped the sessions, then run `liza unblock-task <task-id> --reason "<what was repaired>"`. The supervisor tries to save a doer's uncommitted work as a WIP commit on the task branch; if it could not, the supervisor logs say so and the work is still in the task's worktree.
+
 ### Claim refused by validation preflight
 **Symptom**: `.liza/alerts.log` contains `VALIDATION PREFLIGHT FAILED`, or a stall alert says `validation preflight failed for <task> (<agent>: <code>)`; the task stays claimable but is not claimed.
 **Diagnosis**: The agent's launch environment lacks something the task declares in `validation_prerequisites` (`executable_missing`, `environment_missing`, `probe_failed`), or its CLI does not assert `validation_execution: local` (`execution_policy_required`). `liza repair-agent-pool --dry-run --json` lists the observation per agent.

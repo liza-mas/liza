@@ -98,6 +98,9 @@ type LLMAgentRunResult struct {
 	WarmUsage bool
 	// SessionID is the active session for this run.
 	SessionID string
+	// AbnormalEnd is why a provider process that exited 0 says its session did
+	// not finish. Such a run is reported with a non-zero ExitCode.
+	AbnormalEnd string
 }
 
 // LLMAgentUsage tracks provider token consumption for a single run.
@@ -282,6 +285,16 @@ func emitLLMAgentFailed(ctx context.Context, sink LLMAgentEventSink, base LLMAge
 	event.Kind = LLMAgentEventCompleted
 	event.Message = message
 	event.Payload = map[string]any{llmAgentPayloadError: message}
+	emitLLMAgentEvent(ctx, sink, event)
+}
+
+// emitLLMAgentAbnormalEnd publishes the completed event of a run whose provider
+// exited 0 without finishing its session: the run is reported as a failed one.
+func emitLLMAgentAbnormalEnd(ctx context.Context, sink LLMAgentEventSink, base LLMAgentEvent, reason string) {
+	event := base
+	event.Kind = LLMAgentEventCompleted
+	event.Message = "terminal_reason=" + reason
+	event.Payload = map[string]any{llmAgentPayloadExitCode: 1, llmAgentPayloadError: event.Message}
 	emitLLMAgentEvent(ctx, sink, event)
 }
 

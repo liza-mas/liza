@@ -48,6 +48,16 @@ func (d *CLIAgent) completeRun(ctx context.Context, req LLMAgentRunRequest, base
 		emitLLMAgentQuotaExhausted(ctx, req.EventSink, base, qe.Message)
 		return cliRunResult(req, 1, output, usage), nil
 	}
+	// Exit 0 is not proof that the session finished, either.
+	if reason := cliAbnormalEnd(req.BackendName, streams.stdout.String()); reason != "" {
+		if d.masker != nil && d.masker.MaskText(reason) != reason {
+			reason = abnormalEndUnrecognized
+		}
+		emitLLMAgentAbnormalEnd(ctx, req.EventSink, base, reason)
+		result := cliRunResult(req, 1, output, usage)
+		result.AbnormalEnd = reason
+		return result, nil
+	}
 	emitLLMAgentExited(ctx, req.EventSink, base, 0)
 	return cliRunResult(req, 0, output, usage), nil
 }

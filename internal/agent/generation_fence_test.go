@@ -358,14 +358,15 @@ func TestSupervisorOwnedMutationGenerationFence(t *testing.T) {
 	// record after an advisory snapshot check (ADR-0177), so it is held to that
 	// shape instead of the locked fence.
 	fences := map[string][]string{
-		"heartbeat.go":             {"CheckAgentAuthoritySnapshot", "db.WriteLivenessRecord"},
-		"supervisor.go":            {}, // still barred from direct .Modify(
-		"supervisor_restart.go":    {"ops.PersistExit42Restart"},
-		"claiming.go":              {"ops.FinalizeCleanTerminalTask"},
-		"strategy_orchestrator.go": {"ops.ClearResumedTransitionCheckpoint", "ops.ConsumeRenderedHumanNotes", "ops.RecordUndecidedPlans"},
-		"provider_audit.go":        {"ops.RecordProviderAuditDegraded"},
-		"worktree_check.go":        {"ops.RecordWorktreeRecovered", "ops.ForceBlockReviewerTask"},
-		"strategy_reviewer.go":     {"ops.RecordPendingMergeStall"},
+		"heartbeat.go":               {"CheckAgentAuthoritySnapshot", "db.WriteLivenessRecord"},
+		"supervisor.go":              {}, // still barred from direct .Modify(
+		"supervisor_restart.go":      {"ops.PersistExit42Restart"},
+		"supervisor_abnormal_end.go": {"ops.RecordAbnormalEnd", "ops.ClearAbnormalEnd"},
+		"claiming.go":                {"ops.FinalizeCleanTerminalTask"},
+		"strategy_orchestrator.go":   {"ops.ClearResumedTransitionCheckpoint", "ops.ConsumeRenderedHumanNotes", "ops.RecordUndecidedPlans"},
+		"provider_audit.go":          {"ops.RecordProviderAuditDegraded"},
+		"worktree_check.go":          {"ops.RecordWorktreeRecovered", "ops.ForceBlockReviewerTask"},
+		"strategy_reviewer.go":       {"ops.RecordPendingMergeStall"},
 	}
 	for name, required := range fences {
 		data, err := os.ReadFile(filepath.Join(filepath.Dir(sourceFile), name))

@@ -163,6 +163,7 @@ func exit42TaskProgressSignature(task *models.Task) string {
 	// spin/crash counters on each cycle (DEV-667).
 	snapshot.Iteration = 0
 	snapshot.Exit42RestartCount = 0
+	snapshot.AbnormalEnd = nil
 	snapshot.History = nil
 	// Claim/release receipts describe ownership bookkeeping, not task progress.
 	snapshot.Lifecycle = nil
@@ -182,6 +183,7 @@ func successfulTurnTaskProgressSignature(task *models.Task) string {
 	snapshot.ReviewLeaseExpires = nil
 	snapshot.Iteration = 0
 	snapshot.Exit42RestartCount = 0
+	snapshot.AbnormalEnd = nil
 	snapshot.History = nil
 	// Claim/release receipts describe ownership bookkeeping, not task progress.
 	snapshot.Lifecycle = nil

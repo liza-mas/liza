@@ -415,6 +415,7 @@ func (c *unblockCall) complete(state *models.State, task *models.Task, restore *
 	task.BlockedQuestions = nil
 	task.RepairRequest = nil
 	task.StateLockHold = nil
+	task.AbnormalEnd = nil
 	task.History = append(task.History, models.TaskHistoryEntry{
 		Time:   c.now,
 		Event:  models.TaskEventUnblocked,

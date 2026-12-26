@@ -23,7 +23,10 @@ type sessionLaunch struct {
 	// providerAnswered is what the backend's own result showed, before the
 	// supervisor's classification maps it to a policy exit code (#114).
 	providerAnswered bool
-	deepTurnID       string
+	// abnormalEnd is the backend's AbnormalEnd when nothing else ended the
+	// session: a watchdog, deadline or ownership outcome outranks it.
+	abnormalEnd string
+	deepTurnID  string
 }
 
 // gate wraps the checked launch gate: it marks the start attempt no later than
@@ -93,10 +96,17 @@ type agentSession struct {
 	launch        *sessionLaunch
 }
 
-// executeAgent executes the CLI with timeout.
+// executeAgent is executeSession for callers that need only the exit code.
 func executeAgent(ctx context.Context, config SupervisorConfig, prompt string, additionalDirs []string, taskID string, runtimeConfig models.Config) (exitCode int, output string, runErr error) {
+	exitCode, output, _, runErr = executeSession(ctx, config, prompt, additionalDirs, taskID, runtimeConfig)
+	return exitCode, output, runErr
+}
+
+// executeSession executes the CLI with timeout. abnormalEnd is set, with a
+// non-zero exit code, when the provider exited 0 without finishing the session.
+func executeSession(ctx context.Context, config SupervisorConfig, prompt string, additionalDirs []string, taskID string, runtimeConfig models.Config) (exitCode int, output, abnormalEnd string, runErr error) {
 	if config.Interactive && isDeepReviewRole(config.Role) {
-		return 0, "", fmt.Errorf("deep review requires a supervised execution deadline")
+		return 0, "", "", fmt.Errorf("deep review requires a supervised execution deadline")
 	}
 	defer config.sessionActivity.stop()
 	launch := &sessionLaunch{}
@@ -114,13 +124,15 @@ func executeAgent(ctx context.Context, config SupervisorConfig, prompt string, a
 
 	session, err := prepareAgentSession(ctx, config, taskID, runtimeConfig, launch)
 	if err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 	// Interactive mode: launch CLI without -p so user can paste the prompt
 	if config.Interactive {
-		return session.runInteractive(ctx, additionalDirs)
+		exitCode, output, runErr = session.runInteractive(ctx, additionalDirs)
+	} else {
+		exitCode, output, runErr = session.runWatched(ctx, prompt, additionalDirs)
 	}
-	return session.runWatched(ctx, prompt, additionalDirs)
+	return exitCode, output, launch.abnormalEnd, runErr
 }
 
 // prepareAgentSession resolves the backend and validates the session context
@@ -346,6 +358,7 @@ func (s *agentSession) classify(run sessionRun) (int, string, error) {
 		return run.result.ExitCode, run.result.Output, nil
 	}
 
+	s.launch.abnormalEnd = run.result.AbnormalEnd
 	return run.result.ExitCode, run.result.Output, run.err
 }
 

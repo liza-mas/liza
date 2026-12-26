@@ -15,6 +15,7 @@ const (
 	alertCategoryAbandonedBackgroundJob  = "ABANDONED BACKGROUND JOB"
 	alertCategoryAbandonedBackgroundLoop = "ABANDONED BACKGROUND JOB LOOP"
 	alertCategoryCrashRestartLoop        = "CRASH RESTART LOOP"
+	alertCategoryAbnormalEndLoop         = "ABNORMAL SESSION END LOOP"
 	alertCategorySpinning                = "SPINNING"
 	alertCategoryOrchestratorSpinning    = "ORCHESTRATOR_SPINNING"
 	alertCategoryToolFailureRetryLoop    = "TOOL FAILURE RETRY LOOP"

@@ -43,16 +43,24 @@ func blockTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID string, auth
 	if slot == roles.ClaimReviewer {
 		owner = ops.SupervisorBlockOwnerReviewer
 	}
-	pipelineTransitions, err := ops.LoadSupervisorBlockTransitions(projectRoot, owner)
+	_, err = blockObservedTaskFromSupervisor(bb, projectRoot, taskID, authority, reason, ops.SupervisorBlockExpectation{Owner: owner, TransitionID: models.TaskTransitionID(task)})
+	return err
+}
+
+// blockObservedTaskFromSupervisor is blockTaskFromSupervisor for a decision
+// already taken on the held task: it acts only while expected, observed with
+// that decision, still holds. applied reports whether the BLOCKED transition
+// committed; a task that moved or is gone is no error.
+func blockObservedTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID string, authority models.AgentAuthority, reason string, expected ops.SupervisorBlockExpectation) (applied bool, err error) {
+	pipelineTransitions, err := ops.LoadSupervisorBlockTransitions(projectRoot, expected.Owner)
 	if err != nil {
-		return fmt.Errorf("load pipeline transitions for supervisor block: %w", err)
+		return false, fmt.Errorf("load pipeline transitions for supervisor block: %w", err)
 	}
-	expected := models.TaskTransitionID(task)
-	if slot == roles.ClaimDoer {
+	if expected.Owner == ops.SupervisorBlockOwnerDoer {
 		commitBlockedDoerWIP(projectRoot, authority, taskID, reason)
 	}
-	_, err = applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, ops.SupervisorBlockExpectation{Owner: owner, TransitionID: expected})
-	return err
+	outcome, err := applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, expected)
+	return outcome == ops.SupervisorBlockApplied && err == nil, err
 }
 
 // blockExecutingTaskFromSupervisor is blockTaskFromSupervisor for a task that
