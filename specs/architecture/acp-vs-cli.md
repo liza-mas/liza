@@ -19,7 +19,7 @@ Based on the `llm-agent-boundary` branch (PR #83, ADR-0085).
 | **Token usage reporting** | Parses the usage events of Claude (`result`, with per-model `modelUsage` and cost), Codex (`turn.completed`) and OpenCode (`step_finish`) from their JSON output; other CLIs record unknown usage | Parses `inputTokens`/`outputTokens`/`cachedReadTokens`/`cachedWriteTokens`/`thoughtTokens` from acpx JSON-RPC | CLI is richer for Claude (models, cost, 1h cache split) |
 | **Warm session management** | None | Local `seen` map + `acpx sessions show` for cross-restart detection | ACP advantage |
 | **Event semantics** | `output_chunk` (raw bytes from stdout/stderr) | `agent_message_chunk` (parsed ACP messages) + `usage` | Different by design |
-| **Trajectory/tool/thought events** | Not available from CLI stdout | Not parsed yet, though event enum supports them | Implementation gap in ACP event handling |
+| **Trajectory/tool/thought events** | Not emitted as events; the logged JSON output of Claude and Codex is read for messages, tool calls and items only to tell whether a session worked (ADR-0260) | Not emitted yet, though event enum supports them; read only to tell whether a session has worked (ADR-0260) | Implementation gap in ACP event handling |
 
 ## Production Event Sink
 
@@ -74,9 +74,12 @@ and observability path, not as a guaranteed prompt-caching mechanism.
 ### Rich ACP event handling (medium)
 
 `LLMAgentEventKind` already has ACP-style event kinds for message chunks,
-thought chunks, tool-call updates, and usage. The current `ACPXAgent` parser only
-extracts agent message chunks and usage from ACPX JSON-RPC output, and the
-production sink logs only lifecycle and structured usage metadata.
+thought chunks, tool-call updates, and usage. The current `ACPXAgent` parser
+emits only agent message chunks and usage from ACPX JSON-RPC output, and the
+production sink logs only lifecycle and structured usage metadata. Thought and
+tool-call updates are read (`acpxModelWorked`) but not emitted: they tell whether
+a session has worked, which decides whether a size refusal blocks its task at
+once or goes to the crash policy (ADR-0260).
 
 This is an implementation gap in Liza's ACP event handling, not a protocol
 limitation. ACP providers can emit richer `session/update` notifications than
@@ -84,8 +87,8 @@ the current adapter consumes.
 
 Closing the gap would require Liza to:
 
-- parse ACP thought, tool-call, command, and trajectory update variants emitted by
-  ACPX providers
+- emit ACP thought, tool-call, command, and trajectory update variants emitted by
+  ACPX providers as events, beyond the work check above
 - map provider-specific payload details into stable `LLMAgentEvent` payloads
 - decide which events belong in structured logs, output transcripts, dashboards,
   or future OTLP export

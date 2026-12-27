@@ -18,6 +18,7 @@ const (
 	codexBackend       = "codex"
 	openCodeBackend    = "opencode"
 	claudeResultEvent  = "result"         // claude -p --output-format stream-json
+	claudeAssistant    = "assistant"      // same stream: one event per message
 	codexTurnCompleted = "turn.completed" // codex exec --json
 	openCodeStepFinish = "step_finish"    // opencode run --format json
 )
@@ -36,6 +37,61 @@ func parseCLIUsage(backend, stdout string) (LLMAgentUsage, bool) {
 		return parseOpenCodeStream(stdout)
 	}
 	return LLMAgentUsage{}, false
+}
+
+// claudeSyntheticModel names the messages Claude Code writes itself, such as the
+// text of an API error: no model produced them.
+const claudeSyntheticModel = "<synthetic>"
+
+// codexItemEvents carry what a codex exec session said or did, one item each.
+var codexItemEvents = []string{"item.started", "item.updated", "item.completed"}
+
+// sessionAnswered reports whether a run's output shows that the model answered
+// or used a tool. Token counts alone cannot tell: a failed run may report none
+// after it worked. Only backends whose event shape was verified are read.
+func sessionAnswered(backend, stdout string) bool {
+	if usage, _ := parseCLIUsage(backend, stdout); usage.OutputTokens > 0 {
+		return true
+	}
+	switch backend {
+	case claudeBackend:
+		return claudeAnswered(stdout)
+	case codexBackend:
+		return codexAnswered(stdout)
+	}
+	return false
+}
+
+func claudeAnswered(stdout string) bool {
+	for _, line := range eventLines(stdout, claudeAssistant) {
+		var event struct {
+			Message struct {
+				Model   string            `json:"model"`
+				Content []json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal([]byte(line), &event) == nil && event.Message.Model != claudeSyntheticModel && len(event.Message.Content) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func codexAnswered(stdout string) bool {
+	for _, eventType := range codexItemEvents {
+		for _, line := range eventLines(stdout, eventType) {
+			var event struct {
+				Item struct {
+					Type string `json:"type"`
+				} `json:"item"`
+			}
+			// An error item is a warning from Codex itself, not work.
+			if json.Unmarshal([]byte(line), &event) == nil && event.Item.Type != "" && event.Item.Type != "error" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // eventLines returns the JSON lines of one event type. The quoted-type check

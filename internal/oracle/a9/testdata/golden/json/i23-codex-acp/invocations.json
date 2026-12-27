@@ -7,7 +7,6 @@
         "codex",
         "sessions",
         "show",
-        "--name",
         "liza-coder-1-task-1"
       ],
       "directory": "<PROJECT>",

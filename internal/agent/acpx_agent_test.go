@@ -208,7 +208,7 @@ func TestACPXAgentRunUsesConfiguredQwenTarget(t *testing.T) {
 				ContractKey:         "qwen",
 				ACPXAgent:           "qwen",
 				ACPXSessionName:     "liza-qwen-{{agentID}}",
-				ACPXShowArgs:        []string{"--cwd", "{{projectRoot}}", "{{acpxAgent}}", "sessions", "show", "--name", "{{sessionName}}"},
+				ACPXShowArgs:        []string{"--cwd", "{{projectRoot}}", "{{acpxAgent}}", "sessions", "show", "{{sessionName}}"},
 				ACPXEnsureArgs:      []string{"--cwd", "{{projectRoot}}", "{{acpxAgent}}", "sessions", "ensure", "--name", "{{sessionName}}"},
 				ACPXPromptArgs:      []string{"--cwd", "{{projectRoot}}", "--format", "json", "--approve-all", "{{acpxAgent}}", "prompt", "-s", "{{sessionName}}", "--file", "-"},
 				ACPXEventMode:       "json",
@@ -347,7 +347,7 @@ func TestACPXAgentRunUsesConfiguredDevinACPServerCommand(t *testing.T) {
 				ContractKey:         "devin",
 				ACPXAgent:           "devin acp",
 				ACPXSessionName:     "liza-devin-{{agentID}}",
-				ACPXShowArgs:        []string{"--cwd", "{{projectRoot}}", "--agent", "{{acpxAgent}}", "sessions", "show", "--name", "{{sessionName}}"},
+				ACPXShowArgs:        []string{"--cwd", "{{projectRoot}}", "--agent", "{{acpxAgent}}", "sessions", "show", "{{sessionName}}"},
 				ACPXEnsureArgs:      []string{"--cwd", "{{projectRoot}}", "--agent", "{{acpxAgent}}", "sessions", "ensure", "--name", "{{sessionName}}"},
 				ACPXPromptArgs:      []string{"--cwd", "{{projectRoot}}", "--format", "json", "--approve-all", "--agent", "{{acpxAgent}}", "prompt", "-s", "{{sessionName}}", "--file", "-"},
 				ACPXEventMode:       "json",
@@ -548,6 +548,7 @@ func TestACPXAgentForwardsASizeRefusalOnlyBeforeAnyAnswer(t *testing.T) {
 	for prompt, want := range map[string]string{
 		"refused for size":                 "Input exceeds the maximum length of 1048576 characters",
 		"refused for size after answering": "",
+		"refused for size after a tool":    "",
 	} {
 		t.Run(prompt, func(t *testing.T) {
 			result, err := NewACPXAgent("").Run(context.Background(), LLMAgentRunRequest{
@@ -567,7 +568,83 @@ func TestACPXAgentForwardsASizeRefusalOnlyBeforeAnyAnswer(t *testing.T) {
 			if got := detectPromptRefusal("codex-acp", result.Output); got != want {
 				t.Fatalf("detectPromptRefusal = %q, want %q", got, want)
 			}
+			// Withheld or not, the refusal is told apart from an unknown failure,
+			// which counts against the provider (ADR-0263).
+			if got := (sessionRun{result: result, err: err}).lastDiagnostic(); providersignal.DetectPromptTooLarge(got, "codex-acp") == "" {
+				t.Fatalf("lastDiagnostic = %q, want the refusal", got)
+			}
+			if strings.Contains(err.Error(), "sk-acpx-secret") {
+				t.Fatalf("error = %q, want only the provider's refusal added", err)
+			}
 		})
+	}
+}
+
+// Whether a session worked is remembered across its turns: a refused session
+// that is retried is still refused for its size, and one that worked is not.
+func TestACPXAgentRemembersWhetherASessionWorked(t *testing.T) {
+	binDir := t.TempDir()
+	writeFakeACPX(t, filepath.Join(binDir, "acpx"), filepath.Join(t.TempDir(), "acpx.log"))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	agent := NewACPXAgent("")
+	projectRoot := t.TempDir()
+	for i, turn := range []struct {
+		prompt        string
+		warm, refusal bool
+	}{
+		{"refused for size", false, true},
+		{"refused for size", true, true},
+		{"successful without output", true, false},
+		{"refused for size", true, true},
+		{"successful output", true, false},
+		{"refused for size", true, false},
+	} {
+		result, err := agent.Run(context.Background(), LLMAgentRunRequest{
+			BackendName: "codex-acp",
+			AgentID:     "coder-1",
+			TaskID:      "task-acp",
+			Prompt:      turn.prompt,
+			ProjectRoot: projectRoot,
+			LaunchGate:  immediateLaunchGate,
+		})
+		if failed := turn.prompt == "refused for size"; (err != nil) != failed {
+			t.Fatalf("turn %d: err = %v, want failure %v", i, err, failed)
+		}
+		if result.WarmUsage != turn.warm {
+			t.Fatalf("turn %d: warm = %v, want %v", i, result.WarmUsage, turn.warm)
+		}
+		if got := detectPromptRefusal("codex-acp", result.Output) != ""; got != turn.refusal {
+			t.Fatalf("turn %d: size refusal = %v, want %v; output %q", i, got, turn.refusal, result.Output)
+		}
+	}
+}
+
+// A new process cannot tell whether a session it finds ever worked, and takes it
+// to have worked.
+func TestACPXAgentTakesAFoundSessionToHaveWorked(t *testing.T) {
+	binDir, logPath := t.TempDir(), filepath.Join(t.TempDir(), "acpx.log")
+	writeFakeACPX(t, filepath.Join(binDir, "acpx"), logPath)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAKE_ACPX_SESSION_EXISTS", "1")
+
+	result, err := NewACPXAgent("").Run(context.Background(), LLMAgentRunRequest{
+		BackendName: "codex-acp",
+		AgentID:     "coder-1",
+		TaskID:      "task-acp",
+		Prompt:      "refused for size",
+		ProjectRoot: t.TempDir(),
+		LaunchGate:  immediateLaunchGate,
+	})
+	if err == nil {
+		t.Fatal("Run() error = nil, want the refusal")
+	}
+	if !result.WarmUsage || result.Output != "" {
+		t.Fatalf("warm = %v, output = %q, want a warm turn without a size refusal", result.WarmUsage, result.Output)
+	}
+	// The shipped catalog's probe is what found it.
+	if log := readTextForTest(t, logPath); !strings.Contains(log, " codex sessions show "+brand.BinaryName+"-coder-1") {
+		t.Fatalf("fake acpx log lacks the shipped show arguments:\n%s", log)
 	}
 }
 
@@ -842,6 +919,11 @@ func writeFakeACPX(t *testing.T, path, logPath string) {
 printf 'ARGS:%s\n' "$*" >> "` + logPath + `"
 printf 'ENV_LIZA_AGENT_ID:%s\n' "$LIZA_AGENT_ID" >> "` + logPath + `"
 case "$*" in
+  *" sessions show --"*)
+    # acpx takes the session name as an argument of show, and rejects options.
+    printf '%s\n' 'error: unknown option' >&2
+    exit 2
+    ;;
   *" sessions show "*)
     if [ "$FAKE_ACPX_SESSION_EXISTS" = "1" ]; then
       exit 0
@@ -877,11 +959,18 @@ case "$*" in
       printf '%s\n' 'unrelated transport failure' >&2
       exit 7
     elif [ "$prompt" = "refused for size" ]; then
+      printf '%s\n' '{"params":{"update":{"sessionUpdate":"available_commands_update","availableCommands":[]}}}'
       printf '%s\n' 'private transport context sk-acpx-secret' >&2
       printf '%s\n' 'Error: turn/start: Input exceeds the maximum length of 1048576 characters.' >&2
       exit 7
+    elif [ "$prompt" = "successful without output" ]; then
+      exit 0
     elif [ "$prompt" = "refused for size after answering" ]; then
       printf '%s\n' '{"params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"text":"working"}}}}'
+      printf '%s\n' 'Error: turn/start: Input exceeds the maximum length of 1048576 characters.' >&2
+      exit 7
+    elif [ "$prompt" = "refused for size after a tool" ]; then
+      printf '%s\n' '{"params":{"update":{"sessionUpdate":"tool_call","toolCallId":"call_1","title":"git status","status":"pending"}}}'
       printf '%s\n' 'Error: turn/start: Input exceeds the maximum length of 1048576 characters.' >&2
       exit 7
     elif [ "$prompt" = "unrelated failure" ]; then

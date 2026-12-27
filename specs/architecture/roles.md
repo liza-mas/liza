@@ -220,7 +220,7 @@ only that section and selected spans; other carrier bodies/sections remain pinne
 (ADR-0179). A document under review is never inlined: its reviewer gets the range, its path and
 the review commit, and reads it whole. A prompt over 1,000,000 characters turns its largest inlined
 references into links, listed with their obligations, until it fits; one that cannot fit, or that a
-provider refuses for its size, blocks its task (ADR-0260).
+provider refuses for its size before the session has worked, blocks its task (ADR-0260).
 Full discovery, freshness, drift and proof checks still apply to every reference.
 New master and specialized architecture outputs require exact Scope-heading fragments.
 Bare refs, missing declarations, marker-free artifacts and other roles retain the above rendering;

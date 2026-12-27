@@ -655,7 +655,10 @@ branch (`agent/stream_vocabulary.go`): `streamEventKind` with
 ("tool_result"), read from provider session output in `supervisor_background.go`
 (`detectAbandonedBackgroundTask`, `deliberatelyStoppedTaskIDs`), and
 `acpSessionUpdateKind` with `acpSessionUpdateMessageChunk` ("agent_message_chunk"),
-read in `acpxAgentMessageChunk`. The spellings are the providers' own, so the
+read in `acpxAgentMessageChunk`, and `acpSessionUpdateThoughtChunk`
+("agent_thought_chunk"), `acpSessionUpdateToolCall` ("tool_call") and
+`acpSessionUpdateToolUpdate` ("tool_call_update"), read with it in
+`acpxModelWorked` (DEV-1276 follow-up). The spellings are the providers' own, so the
 types live in `agent`, next to the readers. Conversions are explicit at the
 boundaries that hold plain strings: `strings.Contains(line, string(kind))`,
 `streamEventKind(env.Subtype) != streamTaskNotification` for the decoded JSON
@@ -690,7 +693,7 @@ and `TestA9BackoffAndRankConstantsKeepValues` in `internal/agent`, and the
 | `agent/claim_breaker.go:27` | `claimBackoffFactor` | 2 |
 | `agent/tool_result_claude.go:47`-`:52`, `:57` | `claudeToolResultMinMajor`, `claudeToolResultMinMinor`, `claudeToolResultMinPatch`, `claudeToolResultHookTimeoutSeconds`, `claudeVersionMatchLen`, `toolResultVersionProbeTimeout` | 2, 1, 267; 60; 4; 5 s |
 | `agent/tool_result_codex.go:131`-`:135` | `codexVersionProgram`, `codexVersionFields`, `codexVersionComponents`, `codexToolResultMinMinor`, `toolResultScriptMode` | "codex-cli"; 2; 3; 154; 0700 |
-| `agent/stream_vocabulary.go` | `streamJSONObjectPrefix`, `acpSessionUpdateKey`, `submitVerdictFailedCode`, `submitVerdictCommand` (plain named strings; the typed kinds are described above) | the spellings of the provider streams and the verdict command failure code |
+| `agent/stream_vocabulary.go` | `streamJSONObjectPrefix`, `acpSessionUpdateKey`, `codexACPStartupToolPrefix`, `submitVerdictFailedCode`, `submitVerdictCommand` (plain named strings; the typed kinds are described above) | the spellings of the provider streams and the verdict command failure code |
 | `agent/alert_vocabulary.go:9`-`:22` | `alertLevelCritical`, `alertLevelWarning` and eleven `alertCategory…` | the spellings written to `alerts.log` |
 | `agentlaunch/launch_resolver.go:47`, `:48` | `templateExprOpen`, `templateExprClose` | "{{", "}}" |
 | `providersignal/vocabulary.go:50`, `:51` | `jsonObjectLinePrefix`, `jsonArrayLinePrefix` | "{", "[" |

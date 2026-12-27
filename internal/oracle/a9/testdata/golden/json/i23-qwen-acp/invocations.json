@@ -7,7 +7,6 @@
         "qwen",
         "sessions",
         "show",
-        "--name",
         "liza-qwen-coder-1-task-1"
       ],
       "directory": "<PROJECT>",

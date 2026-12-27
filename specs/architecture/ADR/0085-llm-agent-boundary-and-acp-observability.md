@@ -66,7 +66,8 @@ reuse provider session state without colliding across tasks. `WarmUsage` is
 best-effort operational metadata: the adapter checks both process-local seen
 state and persisted ACPX session existence, but a provider may still reload,
 recreate, or globally resolve a session internally. It must not drive
-correctness-sensitive task transitions.
+correctness-sensitive task transitions. ADR-0260 makes one exception: whether a
+provider's size refusal blocks at once or goes to the crash policy.
 
 ACP also opens a future prompt-caching and bootstrap-efficiency path, but this is
 not built in by this ADR. What is built in today is a stable session boundary:

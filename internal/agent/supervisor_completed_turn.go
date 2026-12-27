@@ -183,14 +183,15 @@ func (lt *supervisorLifetime) blockRefusedPrompt(turn *supervisorTurn) bool {
 }
 
 // detectPromptRefusal returns the provider's message when the output of a
-// failed run shows it refused the prompt for its size. A session that produced
-// output accepted its prompt: the same message then means the conversation
-// outgrew the context window, which a new session may not reproduce.
+// failed run shows it refused the prompt for its size. A session that answered
+// or used a tool accepted its prompt: the same message then means the
+// conversation outgrew the context window, which a new session may not reproduce.
 func detectPromptRefusal(cliName, output string) string {
-	if usage, _ := parseCLIUsage(cliName, output); usage.OutputTokens > 0 {
+	refusal := providersignal.DetectPromptTooLarge(output, cliName)
+	if refusal != "" && sessionAnswered(cliName, output) {
 		return ""
 	}
-	return providersignal.DetectPromptTooLarge(output, cliName)
+	return refusal
 }
 
 func (lt *supervisorLifetime) finishSuccessfulTurn(turn *supervisorTurn) {

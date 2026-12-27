@@ -58,6 +58,9 @@ func (a *ACPXAgent) launchPrompt(ctx context.Context, req LLMAgentRunRequest, pl
 	var promptProcess *acpxPromptProcess
 	err := req.LaunchGate.launch(ctx, func() error {
 		warm = a.hasSeenSession(sessionName) || a.sessionExists(ctx, req.ProjectRoot, req.AgentID, req.Generation, plan)
+		if !warm {
+			a.setSessionWorked(sessionName, false)
+		}
 		if err := a.ensureSession(ctx, req.AgentID, req.Generation, req.ProjectRoot, plan); err != nil {
 			return err
 		}

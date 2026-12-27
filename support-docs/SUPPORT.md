@@ -112,8 +112,16 @@ Two block reasons mean that was not enough:
   refused one start.
 
 Both name the size, the limit and the largest contributors. Split the task, or
-shorten the documents named, before unblocking: the same prompt fails again. A
-`PROMPT TOO LARGE` alert from the orchestrator has no task to block; its prompt
+shorten the documents named, before unblocking: the same prompt fails again.
+
+A session that had already worked, or an ACP session from before the agent was
+restarted, blocks as `crash restart loop detected` instead. If the agent's output
+in `§BRAND_PROJECT_DIRNAME§/agent-outputs/` shows the provider's size refusal, the
+prompt or the conversation is too long: split the task or shorten its documents
+there too. With `--no-log`, a refusal after work blocks at once with the size
+reason.
+
+A `PROMPT TOO LARGE` alert from the orchestrator has no task to block; its prompt
 is retried until the state behind it shrinks.
 
 ## Recovery Commands

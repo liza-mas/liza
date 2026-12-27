@@ -330,17 +330,22 @@ func TestSessionEndsThatAreNoSharedCrash(t *testing.T) {
 }
 
 func TestSettleSharedCrash_LeavesRecognisedFailuresToTheirOwnPath(t *testing.T) {
-	for name, output := range map[string]string{
-		"quota":       `{"type":"error","message":"You've hit your usage limit. Upgrade to Pro."}`,
-		"unavailable": "thread/start failed: error creating thread: Codex cannot access session files under .codex/sessions (permission denied)",
-		"prompt size": `{"type":"error","message":"Input exceeds the maximum length of 1048576 characters."}`,
+	const alike = "alike"
+	for name, failure := range map[string]struct{ output, diagnostic string }{
+		"quota":       {`{"type":"error","message":"You've hit your usage limit. Upgrade to Pro."}`, alike},
+		"unavailable": {"thread/start failed: error creating thread: Codex cannot access session files under .codex/sessions (permission denied)", alike},
+		"prompt size": {`{"type":"error","message":"Input exceeds the maximum length of 1048576 characters."}`, alike},
+		// A conversation that outgrew its context window is its task's problem too.
+		"size after work": {`{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Reading."}}` + "\n" + codexRefusalEvent, alike},
+		// ACPX withholds that output; its masked error carries the provider's words.
+		"size after work over ACP": {"", "Input exceeds the maximum length of 1048576 characters"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFleet(t)
 			for i := range 4 {
 				config := SupervisorConfig{ProjectRoot: f.root, CLIName: fleetCLI, AgentID: fmt.Sprintf("coder-%d", i%2+1)}
-				launch := &sessionLaunch{crash: &providersignal.SessionCrash{AgentID: config.AgentID, TaskID: config.AgentID, ExitCode: 1, Diagnostic: "alike", EndedAt: time.Now()}}
-				settleSharedCrash(config, launch, output)
+				launch := &sessionLaunch{crash: &providersignal.SessionCrash{AgentID: config.AgentID, TaskID: config.AgentID, ExitCode: 1, Diagnostic: failure.diagnostic, EndedAt: time.Now()}}
+				settleSharedCrash(config, launch, failure.output)
 				if launch.sharedCrash {
 					t.Fatal("a recognised failure was called shared")
 				}

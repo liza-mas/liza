@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liza-mas/liza/internal/agentlaunch"
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/paths"
+	"github.com/liza-mas/liza/internal/providers"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
@@ -168,21 +170,33 @@ var headerLikeText = "Details:\n=== " + strings.Repeat("é", 2100) + " ===\n"
 const (
 	codexSizeRefusal  = "Error: turn/start failed: Input exceeds the maximum length of 1048576 characters."
 	claudeSizeRefusal = `{"type":"result","subtype":"success","is_error":true,"result":"Prompt is too long","usage":{"input_tokens":0,"output_tokens":0}}`
+	// The same refusal from a result that reports no usage, alone and after the
+	// message Claude Code writes itself for it.
+	claudeUncountedRefusal = `{"type":"result","is_error":true,"result":"Prompt is too long"}`
+	claudeSyntheticRefusal = `{"type":"assistant","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Prompt is too long"}]},"is_api_error_message":true}` + "\n" + claudeUncountedRefusal
+	codexRefusalEvent      = `{"type":"turn.failed","error":{"message":"Input exceeds the maximum length of 1048576 characters."}}`
+	codexWarnedRefusal     = `{"type":"item.completed","item":{"id":"item_0","type":"error","message":"unknown configuration key"}}` + "\n" + codexRefusalEvent
 )
 
 // One size refusal blocks the task while this agent still holds it: nobody can
 // claim it and start the same prompt in between, and nothing starts it later.
 func TestRunSupervisorBlocksOnTheFirstSizeRefusal(t *testing.T) {
 	for _, tc := range []struct {
-		reviewer        bool
-		cli, output, in string
+		reviewer              bool
+		cli, name, output, in string
 	}{
-		{false, "codex", codexSizeRefusal, "Input exceeds the maximum length"},
-		{true, "codex", codexSizeRefusal, "Input exceeds the maximum length"},
-		{false, "claude", claudeSizeRefusal, "Prompt is too long"},
-		{true, "claude", claudeSizeRefusal, "Prompt is too long"},
+		{false, "codex", "stderr", codexSizeRefusal, "Input exceeds the maximum length"},
+		{true, "codex", "stderr", codexSizeRefusal, "Input exceeds the maximum length"},
+		{false, "codex", "after its own warning", codexWarnedRefusal, "Input exceeds the maximum length"},
+		{false, "claude", "zero usage", claudeSizeRefusal, "Prompt is too long"},
+		{true, "claude", "zero usage", claudeSizeRefusal, "Prompt is too long"},
+		{false, "claude", "no usage", claudeUncountedRefusal, "Prompt is too long"},
+		{false, "claude", "no usage, synthetic message", claudeSyntheticRefusal, "Prompt is too long"},
+		// Without logging the CLI prints plain text, which shows no work: a
+		// refusal after work blocks too (ADR-0260).
+		{false, "claude", "plain output after work", "Reading the plan first.\nPrompt is too long", "Prompt is too long"},
 	} {
-		t.Run(sizeRoleName(tc.reviewer)+" "+tc.cli, func(t *testing.T) {
+		t.Run(sizeRoleName(tc.reviewer)+" "+tc.cli+" "+tc.name, func(t *testing.T) {
 			run := newSizeRoleRun(t, tc.reviewer, tc.cli, func(task *models.Task) { task.Description = headerLikeText + strings.Repeat("d", 50_000) })
 			competed := 0
 			setBlockInterleaving(t, func() {
@@ -243,31 +257,147 @@ func (r *sizeRoleRun) claimAsCompetitor(t *testing.T) error {
 
 // The same text after the session answered means the conversation outgrew the
 // context window: a fresh session may succeed, so the crash policy applies.
+// The final event may count no tokens, so earlier answers and tool calls tell.
 func TestRunSupervisorKeepsTheCrashPolicyForASessionThatAnswered(t *testing.T) {
-	run := newSizeRoleRun(t, false, "claude", nil)
-	mock := &MockLLMAgent{ExitCode: 1, ExitError: stderrors.New("provider exit status 1"),
-		Output: `{"type":"result","subtype":"success","is_error":true,"result":"Prompt is too long","usage":{"input_tokens":900,"output_tokens":4200}}`}
-	run.run(t, mock)
+	for _, tc := range []struct{ name, cli, output string }{
+		{"claude counted output", "claude", `{"type":"result","subtype":"success","is_error":true,"result":"Prompt is too long","usage":{"input_tokens":900,"output_tokens":4200}}`},
+		{"claude tool call, no usage", "claude", `{"type":"assistant","message":{"model":"claude-opus-5-6","role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"git status"}}]}}` + "\n" + claudeUncountedRefusal},
+		{"codex command, no usage", "codex", `{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"git status","status":"in_progress"}}` + "\n" + codexRefusalEvent},
+		{"codex answer, no usage", "codex", `{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Reading the plan first."}}` + "\n" + codexRefusalEvent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := newSizeRoleRun(t, false, tc.cli, nil)
+			mock := &MockLLMAgent{ExitCode: 1, ExitError: stderrors.New("provider exit status 1"), Output: tc.output}
+			run.run(t, mock)
 
-	if calls := mock.GetCalls(); len(calls) != 2 {
-		t.Fatalf("provider starts = %d, want the crash threshold's 2", len(calls))
-	}
-	if reason := run.blockedReason(t); !strings.Contains(reason, "crash restart loop detected") {
-		t.Fatalf("reason = %q, want the crash loop", reason)
+			if calls := mock.GetCalls(); len(calls) != 2 {
+				t.Fatalf("provider starts = %d, want the crash threshold's 2", len(calls))
+			}
+			if reason := run.blockedReason(t); !strings.Contains(reason, "crash restart loop detected") {
+				t.Fatalf("reason = %q, want the crash loop", reason)
+			}
+		})
 	}
 }
 
 // A backend that shortens the output keeps the refusal recognizable: one start,
-// then BLOCKED, wherever the provider's words are in its message.
+// then BLOCKED, wherever the provider's words are in its message. The session is
+// new: one found from before may have worked, which the crash policy handles.
 func TestRunSupervisorBlocksOnTheFirstSizeRefusalOverACP(t *testing.T) {
 	for name, stderr := range map[string]string{
 		"long prefix": strings.Repeat("context ", 40) + "input_too_large",
 		"JSON error":  `{"type":"error","message":"[400] Input exceeds the maximum length of 1048576 characters."}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			binDir, starts := t.TempDir(), filepath.Join(t.TempDir(), "starts")
-			testhelpers.WriteShellStub(t, filepath.Join(binDir, "acpx"), `#!/bin/sh
+			starts := writeSizeRefusingACPX(t, stderr, false)
+			run := newSizeRoleRun(t, false, "codex-acp", nil)
+			run.run(t, NewACPXAgent(""))
+
+			if got := countACPXStarts(t, starts); got != 1 {
+				t.Fatalf("provider starts = %d, want 1", got)
+			}
+			if reason := run.blockedReason(t); !strings.Contains(reason, "codex-acp refused the prompt for its size") || strings.Contains(reason, "context context") {
+				t.Errorf("reason = %q", reason)
+			}
+		})
+	}
+}
+
+// A session the probe finds, such as one an earlier agent process started, may
+// have worked: its refusal goes to the crash policy. That holds with the shipped
+// catalog and with an older published one, whose probe still passes --name.
+func TestRunSupervisorKeepsTheCrashPolicyForAFoundACPSession(t *testing.T) {
+	for _, published := range []bool{false, true} {
+		t.Run(map[bool]string{false: "shipped catalog", true: "published catalog"}[published], func(t *testing.T) {
+			if published {
+				usePublishedLegacyACPCatalog(t)
+			}
+			starts := writeSizeRefusingACPX(t, "Input exceeds the maximum length of 1048576 characters.", true)
+			run := newSizeRoleRun(t, false, "codex-acp", nil)
+			run.run(t, NewACPXAgent(""))
+
+			if got := countACPXStarts(t, starts); got != 2 {
+				t.Fatalf("provider starts = %d, want the crash threshold's 2", got)
+			}
+			if reason := run.blockedReason(t); !strings.Contains(reason, "crash restart loop detected") {
+				t.Fatalf("reason = %q, want the crash loop", reason)
+			}
+		})
+	}
+}
+
+// With the published catalog, a refusal on a new session still blocks after one
+// start.
+func TestRunSupervisorBlocksOnTheFirstSizeRefusalWithThePublishedCatalog(t *testing.T) {
+	usePublishedLegacyACPCatalog(t)
+	starts := writeSizeRefusingACPX(t, "Input exceeds the maximum length of 1048576 characters.", false)
+	run := newSizeRoleRun(t, false, "codex-acp", nil)
+	run.run(t, NewACPXAgent(""))
+
+	if got := countACPXStarts(t, starts); got != 1 {
+		t.Fatalf("provider starts = %d, want 1", got)
+	}
+	if reason := run.blockedReason(t); !strings.Contains(reason, "codex-acp refused the prompt for its size") {
+		t.Errorf("reason = %q", reason)
+	}
+}
+
+// publishedLegacyACPCatalog is the codex entry of the catalog as it was
+// published before this fix, and as an engine may still have it cached: its
+// session probe passes --name, which acpx rejects.
+const publishedLegacyACPCatalog = `version: 2
+providers:
+  - id: codex
+    display_name: Codex
+    backend: cli
+    runtime:
+      provider_key: codex
+      executable: codex
+      prompt_transport: stdin
+      run_args: [exec, "-"]
+      logged_run_args: [exec, --json, "-"]
+      contract_key: codex
+    acp_runtime:
+      provider_key: codex
+      executable: acpx
+      prompt_transport: stdin
+      required_executables: [acpx]
+      contract_key: codex
+      acpx_agent: codex
+      acpx_show_args: [--cwd, "{{projectRoot}}", "{{acpxAgent}}", sessions, show, --name, "{{sessionName}}"]
+      acpx_ensure_args: [--cwd, "{{projectRoot}}", "{{acpxAgent}}", sessions, ensure, --name, "{{sessionName}}"]
+      acpx_prompt_args: [--cwd, "{{projectRoot}}", --format, json, --approve-all, "{{acpxAgent}}", prompt, -s, "{{sessionName}}", --file, "-"]
+      acpx_event_mode: json
+`
+
+// usePublishedLegacyACPCatalog loads publishedLegacyACPCatalog as the runtime
+// catalog for the test, the way a successful download would.
+func usePublishedLegacyACPCatalog(t *testing.T) {
+	t.Helper()
+	catalog, err := providers.ParseCatalog([]byte(publishedLegacyACPCatalog))
+	if err != nil {
+		t.Fatalf("ParseCatalog() error = %v", err)
+	}
+	t.Cleanup(agentlaunch.UseRuntimeCatalog(catalog))
+}
+
+// writeSizeRefusingACPX puts on PATH an acpx that refuses every prompt with
+// stderr and finds the session when found is set. Like acpx, it takes the
+// session name of show as an argument and rejects an option there. It returns
+// the file each prompt start appends to.
+func writeSizeRefusingACPX(t *testing.T, stderr string, found bool) string {
+	t.Helper()
+	binDir, starts := t.TempDir(), filepath.Join(t.TempDir(), "starts")
+	show := map[bool]string{true: "0", false: "1"}[found]
+	testhelpers.WriteShellStub(t, filepath.Join(binDir, "acpx"), `#!/bin/sh
 case "$*" in
+  *" sessions show --"*)
+    echo "error: unknown option" >&2
+    exit 2
+    ;;
+  *" sessions show "*)
+    exit `+show+`
+    ;;
   *" prompt "*)
     cat > /dev/null
     echo start >> "`+starts+`"
@@ -277,22 +407,17 @@ case "$*" in
 esac
 exit 0
 `)
-			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-			run := newSizeRoleRun(t, false, "codex-acp", nil)
-			run.run(t, NewACPXAgent(""))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return starts
+}
 
-			content, err := os.ReadFile(starts)
-			if err != nil {
-				t.Fatalf("read starts: %v", err)
-			}
-			if got := strings.Count(string(content), "start"); got != 1 {
-				t.Fatalf("provider starts = %d, want 1", got)
-			}
-			if reason := run.blockedReason(t); !strings.Contains(reason, "codex-acp refused the prompt for its size") || strings.Contains(reason, "context context") {
-				t.Errorf("reason = %q", reason)
-			}
-		})
+func countACPXStarts(t *testing.T, starts string) int {
+	t.Helper()
+	content, err := os.ReadFile(starts)
+	if err != nil {
+		t.Fatalf("read starts: %v", err)
 	}
+	return strings.Count(string(content), "start")
 }
 
 // A prompt that cannot be launched is not an execution: growing past the limit

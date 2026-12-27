@@ -93,7 +93,12 @@ someone can act on.
    size, the effective limit, the largest contributors and the suggested next step: split the work
    or shorten the documents named.
 9. **A provider's size refusal is permanent for that prompt.** The first one blocks the task. It
-   is not retried and doesn't wait for the crash-loop threshold.
+   is not retried and doesn't wait for the crash-loop threshold. This holds for a session that has
+   not worked yet. A session that answered or used a tool, in this turn or an earlier one, has
+   outgrown its context window instead: the crash policy handles it. An ACP session that the
+   agent process did not start is taken to have worked, as ADR-0260 records. Work is not seen
+   without logging (`--no-log`), where the CLI prints plain text: a refusal after work then blocks
+   after one start too.
 10. **Nothing else changes.** At or under the effective limit, a prompt with no document under
     review is rendered as it is today. A document review differs only by requirements 2, 3, 5
     and 6. Validation, freshness, drift and proof checks still cover every reference, linked or
@@ -153,7 +158,7 @@ Proposed by the agent and approved by the owner:
 | D1 | References are pasted by default and linked only over the effective limit | Most prompts are unchanged, and pasted text is certain to reach the agent. Prompts just under the limit stay large |
 | D2 | Reviewers must open every linked direct reference of the work under review | The reviewer contract already makes them part of the review. Reading only what supports an accepted obligation would hide the gaps to look for |
 | D3 | Parent documents stay pasted | See "Won't, this run" |
-| D4 | One effective limit of 1,000,000 characters for every provider | It leaves a 4.6% margin under Codex's 1,048,576, with no table to maintain. A provider that accepts less refuses once, and requirement 9 blocks the task |
+| D4 | One effective limit of 1,000,000 characters for every provider | It leaves a 4.6% margin under Codex's 1,048,576, with no table to maintain. A provider that accepts less refuses once, and requirement 9 blocks the task. A session that has worked, or an ACP session found after a restart, is restarted instead, until the crash policy blocks the task (ADR-0260) |
 | D5 | The verdict lists what was opened, and the engine doesn't verify it | Small change that can be audited in the logs. It relies on the reviewer's honesty |
 | D6 | The work under review is always a link | See "Changes from the original ticket" |
 
@@ -191,7 +196,8 @@ Proof uses fixtures and a fake provider. No real provider account is needed.
    code points, tested with multi-byte text.
 8. A prompt that can't be reduced enough blocks the task with zero provider starts. The reason has
    the four elements of requirement 8.
-9. A provider's size refusal blocks the task after that one start, for a doer and for a reviewer.
+9. A provider's size refusal blocks the task after that one start, for a doer and for a reviewer,
+   when the session has not worked yet (requirement 9).
 10. At or under the effective limit, prompts with no document under review are byte-identical to
     those rendered before this change.
 

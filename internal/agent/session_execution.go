@@ -459,12 +459,20 @@ func settleSharedCrash(config SupervisorConfig, launch *sessionLaunch, output st
 	switch {
 	case launch.providerAnswered:
 		err = providersignal.RecordSessionAnswer(config.ProjectRoot, config.CLIName, config.AgentID, launch.endedAt)
-	case launch.crash != nil && !providerEndedSession(output, config.CLIName) && detectPromptRefusal(config.CLIName, output) == "":
+	case launch.crash != nil && !providerEndedSession(output, config.CLIName) && !refusedForSize(config.CLIName, output, launch.crash.Diagnostic):
 		launch.sharedCrash, err = providersignal.RecordSessionCrash(config.ProjectRoot, config.CLIName, *launch.crash)
 	}
 	if err != nil {
 		GetLogger().Warn("Failed to record how the provider session ended", "error", err, "agent_id", config.AgentID, "provider", config.CLIName)
 	}
+}
+
+// refusedForSize reports whether a crashed session was refused for its size,
+// before or after it worked: either way the task is too big, not the provider
+// down. A backend that withholds its output names the refusal in its diagnostic.
+func refusedForSize(cliName, output, diagnostic string) bool {
+	return providersignal.DetectPromptTooLarge(output, cliName) != "" ||
+		providersignal.DetectPromptTooLarge(diagnostic, cliName) != ""
 }
 
 // releaseAbandonedProbe frees the recovery probe this agent holds while no

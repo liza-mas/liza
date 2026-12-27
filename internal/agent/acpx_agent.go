@@ -29,11 +29,13 @@ type ACPXAgent struct {
 	masker     *SecretMasker
 	mu         sync.Mutex
 	seen       map[string]bool
+	// unworked holds the sessions this process saw start and not work yet.
+	unworked map[string]bool
 }
 
 // NewACPXAgent creates an ACP-backed LLM agent using acpx.
 func NewACPXAgent(outputsDir string) *ACPXAgent {
-	return &ACPXAgent{outputsDir: outputsDir, masker: NewSecretMasker(), seen: make(map[string]bool)}
+	return &ACPXAgent{outputsDir: outputsDir, masker: NewSecretMasker(), seen: make(map[string]bool), unworked: make(map[string]bool)}
 }
 
 func (a *ACPXAgent) Run(ctx context.Context, req LLMAgentRunRequest) (LLMAgentRunResult, error) {
@@ -74,6 +76,9 @@ func (a *ACPXAgent) Run(ctx context.Context, req LLMAgentRunRequest) (LLMAgentRu
 		usage.Model = req.Model
 	}
 	emitLLMAgentUsage(ctx, req.EventSink, turn.base, usage)
+	if usage.OutputTokens > 0 || output.Answered {
+		a.setSessionWorked(sessionName, true)
+	}
 	return a.completeRun(ctx, turn, output, usage, failureEvidence, err)
 }
 
@@ -327,6 +332,7 @@ func (a *ACPXAgent) ingestACPXPromptLine(ctx context.Context, line string, outpu
 	}
 	if params, ok := msg["params"].(map[string]any); ok {
 		if update, ok := params["update"].(map[string]any); ok {
+			output.Answered = output.Answered || acpxModelWorked(update)
 			if chunk := acpxAgentMessageChunk(update); chunk != "" {
 				chunk = a.maskText(chunk)
 				output.Chunks = append(output.Chunks, chunk)
@@ -357,6 +363,24 @@ func (a *ACPXAgent) markSessionSeen(sessionName string) {
 	a.seen[sessionName] = true
 }
 
+// sessionWorked reports whether the session answered or used a tool in some
+// turn. A session that was there before this process is taken to have worked.
+func (a *ACPXAgent) sessionWorked(sessionName string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return !a.unworked[sessionName]
+}
+
+func (a *ACPXAgent) setSessionWorked(sessionName string, worked bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if worked {
+		delete(a.unworked, sessionName)
+		return
+	}
+	a.unworked[sessionName] = true
+}
+
 func (a *ACPXAgent) maskText(text string) string {
 	if a.masker == nil {
 		return text
@@ -367,6 +391,8 @@ func (a *ACPXAgent) maskText(text string) string {
 type acpxOutput struct {
 	Text   string
 	Chunks []string
+	// Answered is set once the model wrote, thought or used a tool.
+	Answered bool
 }
 
 type maskedError struct {
@@ -380,6 +406,22 @@ func (e maskedError) Error() string {
 
 func (e maskedError) Unwrap() error {
 	return e.err
+}
+
+// acpxModelWorked reports whether a session update comes from the model's own
+// work, unlike the updates a session sends about its commands, mode or usage.
+func acpxModelWorked(update map[string]any) bool {
+	kind, _ := update[acpSessionUpdateKey].(string)
+	switch acpSessionUpdateKind(kind) {
+	case acpSessionUpdateMessageChunk:
+		return acpxAgentMessageChunk(update) != ""
+	case acpSessionUpdateThoughtChunk:
+		return true
+	case acpSessionUpdateToolCall, acpSessionUpdateToolUpdate:
+		id, _ := update["toolCallId"].(string)
+		return !strings.HasPrefix(id, codexACPStartupToolPrefix)
+	}
+	return false
 }
 
 func acpxAgentMessageChunk(update map[string]any) string {

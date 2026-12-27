@@ -32,6 +32,10 @@ func TestA9NamedVocabularyKeepsStringValues(t *testing.T) {
 		"streamToolResult":                     {string(streamToolResult), "tool_result"},
 		"acpSessionUpdateKey":                  {acpSessionUpdateKey, "sessionUpdate"},
 		"acpSessionUpdateMessageChunk":         {string(acpSessionUpdateMessageChunk), "agent_message_chunk"},
+		"acpSessionUpdateThoughtChunk":         {string(acpSessionUpdateThoughtChunk), "agent_thought_chunk"},
+		"acpSessionUpdateToolCall":             {string(acpSessionUpdateToolCall), "tool_call"},
+		"acpSessionUpdateToolUpdate":           {string(acpSessionUpdateToolUpdate), "tool_call_update"},
+		"codexACPStartupToolPrefix":            {codexACPStartupToolPrefix, "mcp_startup."},
 		"submitVerdictFailedCode":              {submitVerdictFailedCode, "submit_verdict_failed"},
 		"submitVerdictCommand":                 {submitVerdictCommand, "submit-verdict"},
 		"codexVersionProgram":                  {codexVersionProgram, "codex-cli"},
@@ -135,5 +139,28 @@ func TestA9StreamEventKindsSelectOnlyTheirSpelling(t *testing.T) {
 	}
 	if got := detectAbandonedBackgroundTask(other); got != nil {
 		t.Errorf("a different subtype must not be reported, got %+v", got)
+	}
+}
+
+// Only what the model did counts as work: a session also reports its commands
+// and mode, and codex-acp reports a failed MCP server as a tool call.
+func TestACPXModelWorked(t *testing.T) {
+	text := map[string]any{"type": "text", "text": "hello"}
+	for name, tt := range map[string]struct {
+		update map[string]any
+		want   bool
+	}{
+		"message":            {map[string]any{"sessionUpdate": "agent_message_chunk", "content": text}, true},
+		"empty message":      {map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": ""}}, false},
+		"thought":            {map[string]any{"sessionUpdate": "agent_thought_chunk", "content": text}, true},
+		"tool call":          {map[string]any{"sessionUpdate": "tool_call", "toolCallId": "call_1"}, true},
+		"tool update":        {map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "call_1"}, true},
+		"failed MCP server":  {map[string]any{"sessionUpdate": "tool_call", "toolCallId": "mcp_startup.foo", "status": "failed"}, false},
+		"commands available": {map[string]any{"sessionUpdate": "available_commands_update"}, false},
+		"no kind":            {map[string]any{"content": text}, false},
+	} {
+		if got := acpxModelWorked(tt.update); got != tt.want {
+			t.Errorf("%s: acpxModelWorked() = %t, want %t", name, got, tt.want)
+		}
 	}
 }

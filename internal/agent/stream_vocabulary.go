@@ -19,8 +19,13 @@ const (
 type acpSessionUpdateKind string
 
 // acpSessionUpdateMessageChunk selects the agent message chunks of an ACP
-// session update.
-const acpSessionUpdateMessageChunk acpSessionUpdateKind = "agent_message_chunk"
+// session update. The other three are the model's work without a message.
+const (
+	acpSessionUpdateMessageChunk acpSessionUpdateKind = "agent_message_chunk"
+	acpSessionUpdateThoughtChunk acpSessionUpdateKind = "agent_thought_chunk"
+	acpSessionUpdateToolCall     acpSessionUpdateKind = "tool_call"
+	acpSessionUpdateToolUpdate   acpSessionUpdateKind = "tool_call_update"
+)
 
 // Provider stream spellings that are not event kinds: the JSON line prefix, the
 // ACP discriminator key, and the verdict command's failure report.
@@ -29,6 +34,9 @@ const (
 	streamJSONObjectPrefix = "{"
 	// acpSessionUpdateKey is the key of an ACP session update's discriminator.
 	acpSessionUpdateKey = "sessionUpdate"
+	// codexACPStartupToolPrefix starts the ID of a tool call that codex-acp
+	// writes itself, to report an MCP server that did not start.
+	codexACPStartupToolPrefix = "mcp_startup."
 	// submitVerdictFailedCode and submitVerdictCommand name the failure of the
 	// verdict submission command, as its JSON output reports it.
 	submitVerdictFailedCode = "submit_verdict_failed"

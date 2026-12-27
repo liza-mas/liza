@@ -152,10 +152,22 @@ func agentToolsFromCatalogs(embedded, loaded providers.Catalog) map[string]model
 			// Loaded catalogs may be stale or default-branded, so merge their
 			// operational fields without replacing built-in session identity.
 			merged.ACPXSessionName = embeddedTool.ACPXSessionName
+			// A catalog published before DEV-1276 still probes with the form
+			// acpx rejects, which would take every existing session for a new one.
+			if legacyACPXShowArgs(merged.ACPXShowArgs) && len(embeddedTool.ACPXShowArgs) > 0 {
+				merged.ACPXShowArgs = append([]string(nil), embeddedTool.ACPXShowArgs...)
+			}
 		}
 		registry[name] = merged
 	}
 	return registry
+}
+
+// legacyACPXShowArgs reports the session probe `sessions show --name NAME`.
+// acpx takes the name as an argument of show and rejects the option.
+func legacyACPXShowArgs(args []string) bool {
+	i := slices.Index(args, "show")
+	return i >= 0 && i+1 < len(args) && args[i+1] == "--name"
 }
 
 func AgentToolRegistry(config models.Config) map[string]models.AgentToolConfig {

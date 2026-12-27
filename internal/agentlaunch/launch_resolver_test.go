@@ -279,6 +279,84 @@ providers:
 	}
 }
 
+// publishedLegacyACPCatalog carries the ACP entries of codex and devin as the
+// catalog had them before this fix, and as a cache may still hold them: their
+// session probe passes --name, which acpx rejects. A provider of its own keeps what it sets.
+const publishedLegacyACPCatalog = `version: 2
+providers:
+  - id: codex
+    display_name: Codex
+    backend: cli
+    runtime:
+      executable: codex
+    acp_runtime:
+      provider_key: codex
+      executable: acpx
+      prompt_transport: stdin
+      required_executables: [acpx]
+      contract_key: codex
+      acpx_agent: codex
+      acpx_show_args: [--cwd, "{{projectRoot}}", "{{acpxAgent}}", sessions, show, --name, "{{sessionName}}"]
+      acpx_ensure_args: [--cwd, "{{projectRoot}}", "{{acpxAgent}}", sessions, ensure, --name, "{{sessionName}}"]
+      acpx_prompt_args: [--cwd, "{{projectRoot}}", --format, json, --approve-all, "{{acpxAgent}}", prompt, -s, "{{sessionName}}", --file, "-"]
+      acpx_event_mode: json
+  - id: devin
+    display_name: Devin
+    backend: cli
+    runtime:
+      executable: devin
+    acp_runtime:
+      provider_key: devin
+      executable: acpx
+      prompt_transport: stdin
+      required_executables: [acpx, devin]
+      contract_key: devin
+      acpx_agent: devin acp
+      acpx_session_name: liza-devin-{{agentID}}
+      acpx_show_args: [--cwd, "{{projectRoot}}", --agent, "{{acpxAgent}}", sessions, show, --name, "{{sessionName}}"]
+      acpx_ensure_args: [--cwd, "{{projectRoot}}", --agent, "{{acpxAgent}}", sessions, ensure, --name, "{{sessionName}}"]
+      acpx_prompt_args: [--cwd, "{{projectRoot}}", --format, json, --approve-all, --agent, "{{acpxAgent}}", prompt, -s, "{{sessionName}}", --file, "-"]
+      acpx_event_mode: json
+  - id: external-tool
+    display_name: External Tool
+    backend: acpx
+    runtime:
+      executable: acpx
+      acpx_session_name: custom-{{agentID}}
+      acpx_show_args: [sessions, show, --name, "{{sessionName}}"]
+`
+
+// A downloaded catalog that still probes with --name does not replace the
+// built-in probe: the effective launch shows the session by its name.
+func TestCatalogMergeKeepsTheBuiltInProbeOverALegacyOne(t *testing.T) {
+	loaded, err := providers.ParseCatalog([]byte(publishedLegacyACPCatalog))
+	if err != nil {
+		t.Fatalf("ParseCatalog() error = %v", err)
+	}
+	embedded := providers.EmbeddedCatalog().RuntimeTools()
+	tools := agentToolsFromCatalogs(providers.EmbeddedCatalog(), loaded)
+	for _, name := range []string{"codex-acp", "devin-acp"} {
+		if got, want := tools[name].ACPXShowArgs, embedded[name].ACPXShowArgs; !slices.Equal(got, want) {
+			t.Errorf("%s ACPXShowArgs = %v, want the built-in %v", name, got, want)
+		}
+		if got := tools[name].ACPXEnsureArgs; !slices.Contains(got, "--name") {
+			t.Errorf("%s ACPXEnsureArgs = %v, want the loaded ensure arguments kept", name, got)
+		}
+	}
+	if got := tools["external-tool"].ACPXShowArgs; !slices.Equal(got, []string{"sessions", "show", "--name", "{{sessionName}}"}) {
+		t.Errorf("external-tool ACPXShowArgs = %v, want its own catalog value", got)
+	}
+
+	t.Cleanup(UseRuntimeCatalog(loaded))
+	plan, err := ResolveLaunchPlan(LaunchPlanRequest{ToolName: "codex-acp", ProjectRoot: "/project", AgentID: "coder-1", TaskID: "task-1"})
+	if err != nil {
+		t.Fatalf("ResolveLaunchPlan() error = %v", err)
+	}
+	if want := []string{"--cwd", "/project", "codex", "sessions", "show", plan.ACPXSessionName}; !slices.Equal(plan.ACPXShowArgs, want) {
+		t.Fatalf("effective show args = %v, want %v", plan.ACPXShowArgs, want)
+	}
+}
+
 func TestBuiltInLaunchPlansPreserveCurrentArgShapes(t *testing.T) {
 	tests := []struct {
 		name       string

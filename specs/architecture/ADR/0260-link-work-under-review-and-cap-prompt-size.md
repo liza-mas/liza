@@ -58,6 +58,28 @@ is charged, and the wake is retried since the state behind it can shrink.
 recognized from provider diagnostics, and only when the session produced no
 output: later, the same text means the conversation outgrew the context window,
 which a new session may not reproduce, so the crash policy keeps handling it.
+Counted tokens, an answer, a thought or a tool call each show output, since a
+failed run may report no counts. A message Claude Code writes itself does not on
+the CLI path; the ACP path cannot tell it from the model's.
+
+An ACP session is reused across turns, so an agent process remembers whether each
+session it started has worked in any of them. One refused before it ever worked
+is refused for its size again when the task is unblocked and retried. One the
+process finds and did not start, such as after an agent restart, is taken to have
+worked, because the process cannot tell: its task blocks as a crash loop
+(`crash_restart_threshold`), not with the size reason. This is the one task
+decision that depends on the session probe ADR-0085 keeps out of transitions. A
+probe that fails counts as a new session. A cached provider catalog that still
+probes with `sessions show --name <name>`, which acpx rejects, does not replace a
+built-in provider's probe; a project's own `agent_tools` override does.
+
+Work is read from the CLI's JSON events, printed only when output is logged. With
+`--no-log`, a refusal after work therefore still blocks after one start.
+
+A size refusal never counts as shared-crash evidence against its provider
+(ADR-0263), whether or not the session had worked: the task is too big, the
+provider is not down.
+
 The block commits while the refused agent still holds its claim. Blocking after
 the release, as the crash loop does, would leave a window in which a peer claims
 the task and starts the same prompt.

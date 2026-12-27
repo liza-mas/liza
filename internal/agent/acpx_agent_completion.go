@@ -20,8 +20,8 @@ func (t acpxTurn) result(exitCode int, output string, usage LLMAgentUsage) LLMAg
 
 // completeRun maps the prompt's outcome to the run result and its completed
 // event: an error (with only a classifiable provider diagnostic as output: the
-// provider is unavailable, or it refused the prompt for its size before
-// answering anything), a quota message printed by a successful turn, or success.
+// provider is unavailable, or it refused the prompt for its size in a session
+// that has not worked), a quota message printed by a successful turn, or success.
 func (a *ACPXAgent) completeRun(ctx context.Context, turn acpxTurn, output acpxOutput, usage LLMAgentUsage, failureEvidence string, runErr error) (LLMAgentRunResult, error) {
 	sink := turn.req.EventSink
 	if runErr != nil {
@@ -29,10 +29,15 @@ func (a *ACPXAgent) completeRun(ctx context.Context, turn acpxTurn, output acpxO
 		resultOutput := ""
 		if _, diagnostic := providersignal.ClassifyProviderUnavailable(a.maskText(failureEvidence), turn.req.BackendName); diagnostic != "" {
 			resultOutput = diagnostic
-		} else if usage.OutputTokens == 0 && output.Text == "" {
-			// The reduced output no longer shows whether the session answered,
-			// so that is decided here.
-			resultOutput = providersignal.DetectPromptTooLarge(a.maskText(failureEvidence), turn.req.BackendName)
+		} else if refusal := providersignal.DetectPromptTooLarge(a.maskText(failureEvidence), turn.req.BackendName); refusal != "" {
+			// The reduced output no longer shows whether the session worked, so
+			// that is decided here. The refusal of a session that worked, in this
+			// turn or an earlier one, goes to the crash policy (ADR-0260); the
+			// error names it, so that it never counts against the provider.
+			if !a.sessionWorked(turn.base.SessionID) {
+				resultOutput = refusal
+			}
+			errText += "\n" + refusal
 		}
 		emitLLMAgentFailed(ctx, sink, turn.base, errText)
 		return turn.result(1, resultOutput, usage), maskedError{message: errText, err: runErr}
