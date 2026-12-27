@@ -203,16 +203,18 @@ tasks:
       description: Frozen A5 fixture
       status: INTEGRATION_FAILED
       priority: 1
+      assigned_to: coder-1
       worktree: .worktrees/task-1
       base_commit: <commit:base>
       iteration: 1
+      lease_expires: <TIME>
       spec_ref: ""
       done_when: ""
       scope: ""
       integration_failure:
         operation: submit-for-review
         reason: merge conflict
-        recovery_hint: resolve the submit-time rebase conflict in the task worktree, then resubmit for review
+        recovery_hint: claim the task for integration fix, resolve the submit-time rebase conflict in the task worktree, then resubmit for review; the session whose submission conflicted stops
       lifecycle:
         revision: 1
         completion_sequence: 0
@@ -222,7 +224,7 @@ tasks:
           trigger: submission
           failed:
             - merge conflict
-          next_step: resolve integration conflict and resubmit
+          next_step: claim for integration fix, resolve the conflict and resubmit
       created: <TIME>
       history:
         - time: <TIME>
@@ -241,7 +243,7 @@ tasks:
           diagnostic:
             operation: submit-for-review
             reason: merge conflict
-            recovery_hint: resolve the submit-time rebase conflict in the task worktree, then resubmit for review
+            recovery_hint: claim the task for integration fix, resolve the submit-time rebase conflict in the task worktree, then resubmit for review; the session whose submission conflicted stops
 agents:
     code-plan-reviewer-1:
         role: code-plan-reviewer
@@ -313,6 +315,8 @@ agents:
         role: coder
         status: WAITING
         generation: generation-1
+        current_task: task-1
+        lease_expires: <TIME>
         heartbeat: <TIME>
         terminal: test
         provider: test

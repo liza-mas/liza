@@ -47,6 +47,11 @@ digests appear in responses, prompts, error text or logs.
 | `NO_CHANGE` | `stop` | Request valid and authorized, but the effective result already equals durable state; no history or receipt is appended |
 | `CONFLICT` | `stop` | Identity or idempotency key reused with a materially different payload; `diagnostics` names the conflicting field or identity |
 
+A submission whose rebase meets a conflict returns `ALREADY_TRANSITIONED` with
+`effects=committed`: it committed `INTEGRATION_FAILED`, not the submission. Its
+`current_assignee` may still be the caller, whose claim is kept only until its
+session ends ([Integration-Fix Ownership](worktree-management.md#integration-fix-ownership)).
+
 The two possibilities shown for `ALREADY_COMPLETED` are server branches. For a
 reviewer, only a `claim-reviewer-task` replay can continue: other reviewer
 receipts end a claim, whatever wait the reviewer has started since.

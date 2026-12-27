@@ -5,7 +5,7 @@ CODER STATE TRANSITIONS:
 - IMPLEMENTING_CODE → CODE_TO_REVIEW (submit for review)
 - IMPLEMENTING_CODE → BLOCKED (spec ambiguity, assumption budget exceeded)
 - CODE_REJECTED → IMPLEMENTING_CODE (address reviewer feedback, re-submit)
-- INTEGRATION_FAILED → IMPLEMENTING_CODE (fix merge conflicts, re-submit)
+- INTEGRATION_FAILED → IMPLEMENTING_CODE (supervisor re-claims in a new session to fix merge conflicts)
 Stop triggers: spec ambiguity → BLOCKED, assumption budget exceeded → BLOCKED, same rejection reason twice → BLOCKED (escalate)
 LIMITS: Iteration and review cycle limits are enforced — task starts fresh attempt when limits reached; BLOCKED on second attempt exhaustion.
 {{- else if eq .Role "code-planner"}}
@@ -14,27 +14,27 @@ CODE PLANNER STATE TRANSITIONS:
 - CODE_PLANNING → CODING_PLAN_TO_REVIEW (submit for review)
 - CODE_PLANNING → BLOCKED (spec ambiguity or dependency blocker)
 - CODING_PLAN_REJECTED → DRAFT_CODING_PLAN (supervisor re-claims for revision)
-- INTEGRATION_FAILED → CODE_PLANNING (fix merge conflicts, re-submit)
+- INTEGRATION_FAILED → CODE_PLANNING (supervisor re-claims in a new session to fix merge conflicts)
 {{- else if eq .Role "epic-planner"}}
 
 EPIC PLANNER STATE TRANSITIONS:
 - EPIC_PLANNING → EPIC_PLAN_TO_REVIEW (submit for review)
 - EPIC_PLANNING → BLOCKED (spec ambiguity or dependency blocker)
 - EPIC_PLAN_REJECTED → DRAFT_EPIC_PLAN (supervisor re-claims for revision)
-- INTEGRATION_FAILED → EPIC_PLANNING (fix merge conflicts, re-submit)
+- INTEGRATION_FAILED → EPIC_PLANNING (supervisor re-claims in a new session to fix merge conflicts)
 {{- else if eq .Role "us-writer"}}
 
 US WRITER STATE TRANSITIONS:
 - WRITING_US → US_TO_REVIEW (submit for review)
 - WRITING_US → BLOCKED (spec ambiguity or dependency blocker)
 - US_REJECTED → DRAFT_US (supervisor re-claims for revision)
-- INTEGRATION_FAILED → WRITING_US (fix merge conflicts, re-submit)
+- INTEGRATION_FAILED → WRITING_US (supervisor re-claims in a new session to fix merge conflicts)
 {{- else if eq .Role "architect"}}
 
 ARCHITECT STATE TRANSITIONS:
 - ARCHITECTING → ARCHITECTURE_TO_REVIEW (submit for review)
 - ARCHITECTING → BLOCKED (spec ambiguity or dependency blocker)
 - ARCHITECTURE_REJECTED → DRAFT_ARCHITECTURE (supervisor re-claims for revision)
-- INTEGRATION_FAILED → ARCHITECTING (fix merge conflicts, re-submit)
+- INTEGRATION_FAILED → ARCHITECTING (supervisor re-claims in a new session to fix merge conflicts)
 {{- end}}
 {{- end -}}

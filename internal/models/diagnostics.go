@@ -77,7 +77,8 @@ func countRoleReadyTasks(state *State, role string, pr PipelineResolver, now tim
 // IsRoleTaskReady reports whether a task is immediately available to a role's
 // next claimant. A rejected doer task reserved by an active ownership lease is
 // available only to its current owner, not to the role queue; malformed
-// ownership without a lease fails closed.
+// ownership without a lease fails closed. An INTEGRATION_FAILED task is not
+// available while a live doer session holds its worktree.
 func IsRoleTaskReady(state *State, task *Task, role string, pr PipelineResolver, now time.Time) bool {
 	if state == nil || task == nil || pr == nil {
 		return false
@@ -93,6 +94,9 @@ func IsRoleTaskReady(state *State, task *Task, role string, pr PipelineResolver,
 	if role != doerRole {
 		return true
 	}
+	if IntegrationFixHolder(state, task, role, "", now) != "" {
+		return false
+	}
 	rejected, err := pr.RejectedStatus(task.RolePair)
 	if err != nil {
 		return false
@@ -104,6 +108,44 @@ func IsRoleTaskReady(state *State, task *Task, role string, pr PipelineResolver,
 		return false
 	}
 	return !task.LeaseExpires.After(now)
+}
+
+// SubmitForReviewOperation names the submission in lifecycle results and in the
+// integration_failure diagnostic of a task whose submission met a conflict.
+const SubmitForReviewOperation = "submit-for-review"
+
+// IntegrationFixHolder returns the live doer, other than claimant, whose session
+// holds the worktree of an INTEGRATION_FAILED task, or "". current_task is the
+// hold: a session's exit release clears it, and a holder that died without one
+// stops counting when its registration expires. assigned_to is not consulted,
+// because after a post-review conflict it outlives the session.
+func IntegrationFixHolder(state *State, task *Task, doerRole, claimant string, now time.Time) string {
+	if task.Status != TaskStatusIntegrationFailed {
+		return ""
+	}
+	window := AgentLivenessWindow(state.Config)
+	holder := ""
+	for id, agent := range state.Agents {
+		if id == claimant || agent.Role != doerRole || agent.CurrentTask == nil || *agent.CurrentTask != task.ID ||
+			!AgentRegistrationLive(agent, now, window) {
+			continue
+		}
+		if holder == "" || id < holder {
+			holder = id
+		}
+	}
+	return holder
+}
+
+// HoldsSubmitConflict reports whether agentID is the submitter whose submission
+// of task met a conflict and whose session has not been released since. The
+// failure's recorded operation tells it from a doer still awaiting its verdict
+// when a merge or a review boundary failed.
+func HoldsSubmitConflict(task *Task, agentID string, agent Agent) bool {
+	return task.Status == TaskStatusIntegrationFailed &&
+		task.IntegrationFailure["operation"] == SubmitForReviewOperation &&
+		task.AssignedTo != nil && *task.AssignedTo == agentID &&
+		agent.CurrentTask != nil && *agent.CurrentTask == task.ID
 }
 
 // StrandedDoerClaimReason explains why an executing doer claim is stranded, or
@@ -266,6 +308,10 @@ func DoerClaimBlockedReason(state *State, task *Task, role, agentID string, pr P
 	}
 	if role != doerRole {
 		return fmt.Sprintf("task %s is %s (not claimable by %s)", task.ID, task.Status, role)
+	}
+
+	if holder := IntegrationFixHolder(state, task, doerRole, agentID, now); holder != "" {
+		return fmt.Sprintf("task %s worktree is still held by the session of %s; claimable once that session ends", task.ID, holder)
 	}
 
 	rejected, err := pr.RejectedStatus(task.RolePair)

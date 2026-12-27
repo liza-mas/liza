@@ -496,9 +496,9 @@ func TestSubmitForReview_RebaseConflict(t *testing.T) {
 		t.Errorf("expected review_commit to be nil after failed submission, got %v", task.ReviewCommit)
 	}
 
-	// Verify agent is released (no longer assigned)
-	if task.AssignedTo != nil {
-		t.Errorf("expected agent to be released after integration failure, got %v", *task.AssignedTo)
+	// The submitter holds the task until its session's exit release (issue 244).
+	if task.AssignedTo == nil || *task.AssignedTo != agentID {
+		t.Errorf("AssignedTo = %v, want the submitter %s until its session ends", task.AssignedTo, agentID)
 	}
 }
 

@@ -316,6 +316,35 @@ func TestValidateAgentInvariants_ReverseActiveOwnership(t *testing.T) {
 		assertErrorContains(t, err, "agent coder-1 says WAITING task-1 as doer, but task assigned_to is coder-2")
 	})
 
+	t.Run("waiting doer holds the task its submission conflicted on", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, operation, assignee, want string
+		}{
+			{"submit conflict", models.SubmitForReviewOperation, "", ""},
+			{"conflict on merge", "merge", "", "is not awaiting review verdict"},
+			{"foreign task", models.SubmitForReviewOperation, "coder-2", "but task assigned_to is coder-2"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				state, doerID := activeDoerOwnershipState(now)
+				state.Tasks[0].Status = models.TaskStatusIntegrationFailed
+				state.Tasks[0].IntegrationFailure = map[string]any{"operation": tc.operation}
+				if tc.assignee != "" {
+					state.Tasks[0].AssignedTo = testhelpers.StringPtr(tc.assignee)
+				}
+				agent := state.Agents[doerID]
+				agent.Status = models.AgentStatusWaiting
+				state.Agents[doerID] = agent
+
+				err := agentInvariantsErr(state, "", true, io.Discard, resolver)
+				if tc.want != "" {
+					assertErrorContains(t, err, tc.want)
+				} else if err != nil {
+					t.Fatalf("agentInvariantsErr() error = %v, want nil", err)
+				}
+			})
+		}
+	})
+
 	t.Run("waiting reviewer is valid while awaiting resubmission", func(t *testing.T) {
 		state, _ := activeDoerOwnershipState(now)
 		reviewerID := "code-reviewer-1"

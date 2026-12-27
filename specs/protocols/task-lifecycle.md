@@ -754,7 +754,7 @@ for the decisions.
 
 When merge fails (INTEGRATION_FAILED):
 
-1. **Any coder may claim** — not restricted to original coder
+1. **Any coder may claim** — not restricted to original coder, but refused while another live coder's session still has the task as `current_task` ([ownership](worktree-management.md#integration-fix-ownership))
 2. **Worktree is reused** — contains the conflicting state
 3. **Claimer must set** `integration_fix: true` on claim
 4. **Scope is limited** — resolve conflict only, no new features

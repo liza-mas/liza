@@ -1206,7 +1206,7 @@ claimable = (status in [READY, REJECTED, INTEGRATION_FAILED]) AND (depends_on is
 
 - **READY**: Fresh task ready for first attempt
 - **REJECTED**: Code review failed; coder can reclaim to address feedback
-- **INTEGRATION_FAILED**: Merge failed; coder can reclaim to resolve conflicts
+- **INTEGRATION_FAILED**: Merge failed; coder can reclaim to resolve conflicts, unless another doer with a live registration has the task as `current_task`. After a submit conflict the submitter stays `WAITING` with `current_task`, `assigned_to` and both leases set until its session's exit release (ADR-0264)
 
 **Why explicit dependencies?**
 - Without explicit dependencies, Coders discover blockers at runtime → scattered BLOCKED tasks

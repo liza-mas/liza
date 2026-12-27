@@ -270,10 +270,11 @@ type sessionRun struct {
 	execCtx    context.Context
 	progress   executionProgressWatchdogResult
 	reviewLost bool
+	doerLost   bool
 }
 
-// runWatched runs the provider under the execution deadline, the review
-// ownership watchdog and the progress watchdog, then classifies the result.
+// runWatched runs the provider under the execution deadline, the ownership
+// watchdog of its role and the progress watchdog, then classifies the result.
 // The watchdogs and the deadline outlive the classification, which reads the
 // deadline's cause.
 func (s *agentSession) runWatched(ctx context.Context, prompt string, additionalDirs []string) (int, string, error) {
@@ -281,11 +282,17 @@ func (s *agentSession) runWatched(ctx context.Context, prompt string, additional
 	// Create timeout context for CLI execution
 	execCtx, cancelExec := withExecutionDeadline(ctx, config.ExecutionTimeout, s.taskID, sessionInflightSubmit(config, s.taskID), sessionSubmitRunning(config, s.taskID))
 	defer cancelExec()
-	stopReviewWatchdog, err := startReviewExecutionWatchdog(execCtx, config, s.taskID, models.NormalizeHeartbeatInterval(s.runtimeConfig.HeartbeatInterval), cancelExec)
+	ownershipInterval := models.NormalizeHeartbeatInterval(s.runtimeConfig.HeartbeatInterval)
+	stopReviewWatchdog, err := startReviewExecutionWatchdog(execCtx, config, s.taskID, ownershipInterval, cancelExec)
 	if err != nil {
 		return 0, "", err
 	}
 	defer stopReviewWatchdog()
+	stopDoerWatchdog, err := startDoerExecutionWatchdog(execCtx, config, s.taskID, ownershipInterval, cancelExec)
+	if err != nil {
+		return 0, "", err
+	}
+	defer stopDoerWatchdog()
 	progressCh := make(chan struct{}, 1)
 	markProgress := func() {
 		select {
@@ -326,6 +333,7 @@ func (s *agentSession) runWatched(ctx context.Context, prompt string, additional
 		return 0, "", errLaunchHalted
 	}
 	run.reviewLost = stopReviewWatchdog()
+	run.doerLost = stopDoerWatchdog()
 	s.observe(run)
 	return s.classify(run)
 }
@@ -342,7 +350,7 @@ func (r sessionRun) providerAnswered() bool {
 // stoppedByUs reports whether a watchdog, deadline, cancellation or ownership
 // loss ended the session, whatever its exit code says.
 func (r sessionRun) stoppedByUs() bool {
-	return r.reviewLost || r.progress.Blocked || executionTimedOut(r.execCtx) || context.Cause(r.execCtx) != nil
+	return r.reviewLost || r.doerLost || r.progress.Blocked || executionTimedOut(r.execCtx) || context.Cause(r.execCtx) != nil
 }
 
 // crashed reports whether the provider session failed by itself. A session that
@@ -374,6 +382,9 @@ func (s *agentSession) classify(run sessionRun) (int, string, error) {
 		// Cancellation can surface as an exit code, WaitDelay or a pipe error.
 		// Preserve the coordination outcome before provider-failure handling.
 		return 0, run.result.Output, errReviewOwnershipLost
+	}
+	if run.doerLost {
+		return 0, run.result.Output, errDoerClaimLost
 	}
 	if run.progress.Blocked {
 		return s.classifyStalled(run)

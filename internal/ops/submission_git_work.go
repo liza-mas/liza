@@ -426,10 +426,10 @@ func (s *submissionRun) rebase() error {
 		}
 	}
 
-	// Transition to INTEGRATION_FAILED so the orchestrator re-queues the task.
-	// This catches conflicts early (before review), avoiding a wasted review cycle.
+	// Transition to INTEGRATION_FAILED so the task is claimed for an integration
+	// fix. This catches conflicts early (before review), avoiding a wasted review cycle.
 	// See also: markIntegrationFailed in wt_merge.go (sibling for post-review merge path).
-	markErr := markSubmitRebaseConflict(s.bb, s.taskID, s.agentID, s.authority, s.transitions, s.request)
+	failed, markErr := markSubmitRebaseConflict(s.bb, s.taskID, s.agentID, s.authority, s.transitions, s.request)
 	if markErr != nil {
 		return &OperationalError{
 			Code:    operationalCodeStateWrite,
@@ -443,7 +443,14 @@ func (s *submissionRun) rebase() error {
 			Err: markErr,
 		}
 	}
-	return &IntegrationFailedError{Reason: IntegrationReasonMergeConflict}
+	// The caller is the session that must stop: the fix is another claim's work.
+	outcome := NewLifecycleOutcome(integrationOperationSubmitForReview, failed, models.LifecycleAlreadyTransitioned, LifecycleSafeActionStop, LifecycleEffectsCommitted)
+	outcome.RequestID = s.opts.RequestID
+	return &LifecycleError{
+		Outcome: outcome,
+		Err: fmt.Errorf("%w with %s: task %s is now %s and will be claimed again for the integration fix; do not resolve the conflict or resubmit from this session",
+			&IntegrationFailedError{Reason: IntegrationReasonMergeConflict}, s.integrationBranch, s.taskID, failed.Status),
+	}
 }
 
 // rebaseCandidate is entry rebase at the gate: the rebase, its conflict route,
@@ -558,17 +565,25 @@ func truncateForDiagnostics(s string, limit int) string {
 }
 
 // markSubmitRebaseConflict transitions a task from IMPLEMENTING (or pipeline executing
-// state) to INTEGRATION_FAILED when a rebase conflict is detected during submission.
-// Releases the agent so the orchestrator can re-assign a coder for conflict resolution.
+// state) to INTEGRATION_FAILED when a rebase conflict is detected during submission,
+// and returns the task as committed.
+//
+// The submission runs inside the submitter's provider session, so the submitter
+// keeps its assignment, current_task and registration lease: they record that a
+// session still holds the worktree, and no other doer may claim the task
+// (models.DoerClaimBlockedReason) until that session's exit release clears them.
+// Its supervisor ends the session if it does not stop by itself.
 //
 // A conflict says that the integration branch moved, not that the agent failed,
 // so it neither adds to FailedBy nor blocks the task as hypothesis-exhausted.
 //
 // Sibling: markIntegrationFailed in merge_failure.go handles the post-review merge path.
-// They differ in pre-conditions (approved vs implementing) and post-actions (agent release).
-func markSubmitRebaseConflict(bb *db.Blackboard, taskID, agentID string, authority *models.AgentAuthority, pipelineTransitions map[models.TaskStatus][]models.TaskStatus, request LifecycleRequest) error {
+// They differ in pre-conditions (approved vs implementing) and in who runs them: the
+// reviewer there, the submitter's own session here.
+func markSubmitRebaseConflict(bb *db.Blackboard, taskID, agentID string, authority *models.AgentAuthority, pipelineTransitions map[models.TaskStatus][]models.TaskStatus, request LifecycleRequest) (*models.Task, error) {
 	reason := string(IntegrationReasonMergeConflict)
-	return modifyLifecycleState(bb, authority, func(s *models.State) error {
+	var failed models.Task
+	err := modifyLifecycleState(bb, authority, func(s *models.State) error {
 		t := s.FindTask(taskID)
 		if t == nil {
 			return &errors.NotFoundError{Entity: notFoundEntityTask, ID: taskID}
@@ -580,15 +595,13 @@ func markSubmitRebaseConflict(bb *db.Blackboard, taskID, agentID string, authori
 			return err
 		}
 		t.IntegrationFix = false
-		t.AssignedTo = nil
-		t.LeaseExpires = nil
 		models.AdvanceLifecycle(t)
 
 		now := time.Now().UTC()
 		diagnostic := map[string]any{
 			"operation":     integrationOperationSubmitForReview,
 			"reason":        reason,
-			"recovery_hint": "resolve the submit-time rebase conflict in the task worktree, then resubmit for review",
+			"recovery_hint": "claim the task for integration fix, resolve the submit-time rebase conflict in the task worktree, then resubmit for review; the session whose submission conflicted stops",
 		}
 		entry := models.TaskHistoryEntry{
 			Time:   now,
@@ -606,17 +619,20 @@ func markSubmitRebaseConflict(bb *db.Blackboard, taskID, agentID string, authori
 			Agent:     agentID,
 			Trigger:   models.HandoffTriggerSubmission,
 			Failed:    []string{reason},
-			NextStep:  "resolve integration conflict and resubmit",
+			NextStep:  "claim for integration fix, resolve the conflict and resubmit",
 		})
 
-		// Release the agent so it can pick up other work
 		if agent, ok := s.Agents[agentID]; ok {
 			agent.Status = models.AgentStatusWaiting
-			agent.CurrentTask = nil
-			agent.LeaseExpires = nil
+			agent.CurrentTask = &t.ID
 			s.Agents[agentID] = agent
 		}
 
+		failed = *t
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &failed, nil
 }

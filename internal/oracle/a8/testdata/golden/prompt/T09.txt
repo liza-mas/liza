@@ -181,7 +181,7 @@ ARCHITECT STATE TRANSITIONS:
 - ARCHITECTING → ARCHITECTURE_TO_REVIEW (submit for review)
 - ARCHITECTING → BLOCKED (spec ambiguity or dependency blocker)
 - ARCHITECTURE_REJECTED → DRAFT_ARCHITECTURE (supervisor re-claims for revision)
-- INTEGRATION_FAILED → ARCHITECTING (fix merge conflicts, re-submit)
+- INTEGRATION_FAILED → ARCHITECTING (supervisor re-claims in a new session to fix merge conflicts)
 
 ARCHITECT TOOLS:
 - liza submit-for-review — Submit architecture plan for review

@@ -5,11 +5,11 @@
     {
       "role": "architect",
       "variant": "architecture-main-pair",
-      "before_bytes": 297858,
-      "after_bytes": 293082,
+      "before_bytes": 297888,
+      "after_bytes": 293112,
       "delta_bytes": -4776,
-      "reference_before_bytes": 284464,
-      "reference_after_bytes": 279688
+      "reference_before_bytes": 284494,
+      "reference_after_bytes": 279718
     },
     {
       "role": "architecture-reviewer",
@@ -23,11 +23,11 @@
     {
       "role": "architect",
       "variant": "architecture-pair",
-      "before_bytes": 294646,
-      "after_bytes": 289870,
+      "before_bytes": 294676,
+      "after_bytes": 289900,
       "delta_bytes": -4776,
-      "reference_before_bytes": 284464,
-      "reference_after_bytes": 279688
+      "reference_before_bytes": 284494,
+      "reference_after_bytes": 279718
     },
     {
       "role": "architecture-reviewer",
@@ -41,8 +41,8 @@
     {
       "role": "code-planner",
       "variant": "code-planning-main-pair",
-      "before_bytes": 289873,
-      "after_bytes": 285097,
+      "before_bytes": 289903,
+      "after_bytes": 285127,
       "delta_bytes": -4776,
       "reference_before_bytes": 266228,
       "reference_after_bytes": 261452
@@ -59,8 +59,8 @@
     {
       "role": "code-planner",
       "variant": "code-planning-pair",
-      "before_bytes": 302118,
-      "after_bytes": 297342,
+      "before_bytes": 302148,
+      "after_bytes": 297372,
       "delta_bytes": -4776,
       "reference_before_bytes": 266228,
       "reference_after_bytes": 261452
@@ -77,8 +77,8 @@
     {
       "role": "coder",
       "variant": "coding-pair",
-      "before_bytes": 291716,
-      "after_bytes": 286940,
+      "before_bytes": 291746,
+      "after_bytes": 286970,
       "delta_bytes": -4776,
       "reference_before_bytes": 266437,
       "reference_after_bytes": 261661
@@ -113,8 +113,8 @@
     {
       "role": "epic-planner",
       "variant": "epic-planning-main-pair",
-      "before_bytes": 292787,
-      "after_bytes": 288011,
+      "before_bytes": 292817,
+      "after_bytes": 288041,
       "delta_bytes": -4776,
       "reference_before_bytes": 266228,
       "reference_after_bytes": 261452
@@ -131,8 +131,8 @@
     {
       "role": "epic-planner",
       "variant": "epic-planning-pair",
-      "before_bytes": 290243,
-      "after_bytes": 285467,
+      "before_bytes": 290273,
+      "after_bytes": 285497,
       "delta_bytes": -4776,
       "reference_before_bytes": 266228,
       "reference_after_bytes": 261452
@@ -185,8 +185,8 @@
     {
       "role": "us-writer",
       "variant": "us-writing-pair",
-      "before_bytes": 285227,
-      "after_bytes": 280451,
+      "before_bytes": 285257,
+      "after_bytes": 280481,
       "delta_bytes": -4776,
       "reference_before_bytes": 266228,
       "reference_after_bytes": 261452

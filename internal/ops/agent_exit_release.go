@@ -78,6 +78,23 @@ func unregisterInState(state *models.State, agentID string, pipelineTransitions 
 	return nil
 }
 
+// releaseDoerFields clears a task's doer claim, first moving an executing task
+// back to its initial status through toInitial.
+func releaseDoerFields(task *models.Task, executing models.TaskStatus, toInitial func() error) error {
+	if task.Status == executing {
+		if err := toInitial(); err != nil {
+			return err
+		}
+		// An interrupted session continues its existing work cycle. Only
+		// actual rework or an explicit new-iteration recovery consumes one.
+		task.Continuation = task.Iteration > 0
+	}
+	task.AssignedTo = nil
+	task.LeaseExpires = nil
+	models.AdvanceLifecycle(task)
+	return nil
+}
+
 // releaseTaskClaim transitions a task back to its unclaimed status and clears
 // the claim fields. It fails closed when an active claim cannot be safely
 // released, so callers preserve both task-side and agent-side ownership.
@@ -116,17 +133,15 @@ func releaseTaskClaim(state *models.State, task *models.Task, role, agentID stri
 
 	switch roleType {
 	case string(roles.RoleTypeDoer):
-		if task.Status == activeExecuting {
-			if err := transitionTask(releasedInitial); err != nil {
-				return err
-			}
-			// An interrupted session continues its existing work cycle. Only
-			// actual rework or an explicit new-iteration recovery consumes one.
-			task.Continuation = task.Iteration > 0
+		// A session can outlive its claim. What another doer owns, or nobody
+		// does, is not this agent's to release.
+		if owner := task.AssignedTo; (owner == nil && task.Status != activeExecuting) || (owner != nil && *owner != agentID) {
+			state.ReleaseAgent(agentID)
+			return nil
 		}
-		task.AssignedTo = nil
-		task.LeaseExpires = nil
-		models.AdvanceLifecycle(task)
+		if err := releaseDoerFields(task, activeExecuting, func() error { return transitionTask(releasedInitial) }); err != nil {
+			return err
+		}
 
 	case string(roles.RoleTypeReviewer):
 		if task.ReviewingBy != nil && *task.ReviewingBy == agentID {
@@ -146,15 +161,9 @@ func releaseTaskClaim(state *models.State, task *models.Task, role, agentID stri
 
 	default:
 		if task.AssignedTo != nil && *task.AssignedTo == agentID {
-			if task.Status == activeExecuting {
-				if err := transitionTask(releasedInitial); err != nil {
-					return err
-				}
-				task.Continuation = task.Iteration > 0
+			if err := releaseDoerFields(task, activeExecuting, func() error { return transitionTask(releasedInitial) }); err != nil {
+				return err
 			}
-			task.AssignedTo = nil
-			task.LeaseExpires = nil
-			models.AdvanceLifecycle(task)
 		} else if task.ReviewingBy != nil && *task.ReviewingBy == agentID {
 			activeReviewing, releasedSubmitted, err := resolveReviewerRelease()
 			if err != nil {

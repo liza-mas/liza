@@ -148,6 +148,17 @@ func startReviewExecutionWatchdog(ctx context.Context, config SupervisorConfig, 
 	if guard == nil {
 		return func() bool { return false }, nil
 	}
+	return watchTurnOwnership(ctx, bb, interval, guard.current, func() {
+		GetLogger().Warn("Review ownership lost; cancelling provider turn", "task_id", taskID, "agent_id", config.AgentID)
+		cancelExec()
+	}, taskID), nil
+}
+
+// watchTurnOwnership observes the state every interval until ctx ends or the
+// returned func stops it, and calls onLost once when current reports that the
+// turn lost its task. A state that cannot be read is no evidence of a loss. The
+// returned func joins the observer and reports whether ownership was lost.
+func watchTurnOwnership(ctx context.Context, bb *db.Blackboard, interval time.Duration, current func(*models.State, time.Time) bool, onLost func(), taskID string) func() bool {
 	watchCtx, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	lost := false // Read only after joining the observer.
@@ -160,21 +171,20 @@ func startReviewExecutionWatchdog(ctx context.Context, config SupervisorConfig, 
 			case <-watchCtx.Done():
 				return
 			case <-ticker.C:
-				current, err := readStateSnapshot(watchCtx, bb)
+				state, err := readStateSnapshot(watchCtx, bb)
 				if err != nil {
 					if watchCtx.Err() == nil {
-						GetLogger().Warn("Review ownership observation failed; will retry", "task_id", taskID, "error", err)
+						GetLogger().Warn("Turn ownership observation failed; will retry", "task_id", taskID, "error", err)
 					}
 					continue
 				}
-				if !guard.current(current, time.Now().UTC()) {
+				if !current(state, time.Now().UTC()) {
 					lost = true
-					GetLogger().Warn("Review ownership lost; cancelling provider turn", "task_id", taskID, "agent_id", config.AgentID)
-					cancelExec()
+					onLost()
 					return
 				}
 			}
 		}
 	}()
-	return sync.OnceValue(func() bool { stop(); <-done; return lost }), nil
+	return sync.OnceValue(func() bool { stop(); <-done; return lost })
 }

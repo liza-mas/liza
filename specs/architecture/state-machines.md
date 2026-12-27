@@ -317,7 +317,7 @@ A role-pair initial task with `worktree` still set is a preserved-branch continu
 | Active/submitted/reviewing → ABANDONED | status=ABANDONED | `output[]`, `failed_by` as terminal context | Operator cancels mis-framed or no-longer-valid work before approval; clear doer/reviewer claims, live review/failure metadata, and worktree reference. This does not kill a live provider process. |
 | REJECTED → IMPLEMENTING (same coder) | `lease_expires` (new); `base_commit` when a clean claim-time rebase succeeds | `worktree`, `review_cycles_current`, `review_cycles_total` | Supervisor reclaims for same coder to address feedback. A reused worktree is rebased onto the captured integration commit when integration advanced from `base_commit`; conflict, refusal or tracked changes keep branch and base and record `rebase_skipped` |
 | REJECTED → IMPLEMENTING (different coder) | `lease_expires`, `assigned_to`, `review_cycles_current: 0`; `base_commit` as for the same coder | `review_cycles_total`, `worktree` | After ownership lease expiry; worktree reused and rebased as for the same coder |
-| INTEGRATION_FAILED → IMPLEMENTING | `lease_expires`, `integration_fix: true` | `worktree` | Any coder may claim; keeps worktree for conflict resolution |
+| INTEGRATION_FAILED → IMPLEMENTING | `lease_expires`, `integration_fix: true` | `worktree` | Any coder may claim once no other live coder has the task as `current_task`; keeps worktree for conflict resolution. The claim clears the `current_task` of a holder whose registration expired |
 | BLOCKED → role-pair initial (`unblock-task`) | status=role-pair initial; clear `assigned_to`, `lease_expires`, blocked metadata; `continuation` set unless `--new-iteration` | valid preserved `worktree`, `base_commit` when present | Operation-scoped exception only; valid pending dependencies may remain, so the task can be dependency-held rather than immediately claimable. If `--rebase-on` succeeds, set `base_commit` to the resolved target SHA. |
 | BLOCKED → role-pair executing (`unblock-task --assign-to`) | status=role-pair executing; `assigned_to`, `lease_expires`; clear `continuation`; `iteration` +1 only with `--new-iteration` | valid preserved `worktree`; `base_commit` updated by successful `--rebase-on` | Direct-resume fast path for a registered doer with matching role, no conflicting current task, and every dependency satisfied; no live PID proof required. |
 | BLOCKED → SUPERSEDED | `rescope_reason`, status=SUPERSEDED; `superseded_by` optional | `output[]`, `failed_by` as terminal context | Orchestrator supersedes task — with replacements or completed externally; clear live review/failure metadata |
@@ -401,7 +401,7 @@ See [Blackboard Schema — Lease Model](blackboard-schema.md#lease-model) for fi
 | IDLE | No task assigned | → WORKING (doer), REVIEWING (reviewer) |
 | WORKING | Doer actively executing task | → WAITING, IDLE, HANDOFF |
 | REVIEWING | Reviewer actively reviewing task | → IDLE (verdict done), HANDOFF |
-| WAITING | Doer waiting for review result or escalation | → WORKING (continue after feedback), IDLE (task done) |
+| WAITING | Doer waiting for review result or escalation, or holding a task whose submission met a conflict until its session ends | → WORKING (continue after feedback), IDLE (task done) |
 | HANDOFF | Context exhaustion, preparing handoff notes | → (agent terminates, supervisor restarts fresh) |
 
 **Role-specific states:**

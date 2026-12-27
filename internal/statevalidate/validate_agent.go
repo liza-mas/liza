@@ -206,7 +206,7 @@ func validateWaitingTaskReference(v *violations, resolver *pipeline.Resolver, ag
 		if task.AssignedTo == nil || *task.AssignedTo != agentID {
 			v.addID(claim+"doer assigned_to", fmt.Errorf("agent %s says WAITING %s as doer, but task assigned_to is %s", agentID, task.ID, ownerValue(task.AssignedTo)))
 		}
-		if !isAwaitingVerdictTask(task, resolver) && !isVerdictHandoff(task, resolver, now) {
+		if !isAwaitingVerdictTask(task, resolver) && !isVerdictHandoff(task, resolver, now) && !models.HoldsSubmitConflict(task, agentID, agent) {
 			v.addID(claim+"doer awaiting verdict", fmt.Errorf("agent %s says WAITING %s as doer, but task status %s is not awaiting review verdict", agentID, task.ID, task.Status))
 		}
 		return

@@ -2,24 +2,26 @@
   "exit_code": 1,
   "stdout": {
     "error": {
-      "code": "state_changed",
+      "code": "already_transitioned",
       "details": {
-        "effects": "unknown",
+        "current_assignee": "coder-1",
+        "effects": "committed",
         "operation": "submit-for-review",
-        "outcome": "STATE_CHANGED",
-        "safe_action": "requery",
+        "outcome": "ALREADY_TRANSITIONED",
+        "safe_action": "stop",
         "task_id": "task-1",
         "task_status": "INTEGRATION_FAILED",
         "transition_id": "<ID>"
       },
-      "message": "submit-for-review: STATE_CHANGED (safe_action=requery): integration failed: merge conflict"
+      "message": "submit-for-review: ALREADY_TRANSITIONED (safe_action=stop): integration failed: merge conflict with integration: task task-1 is now INTEGRATION_FAILED and will be claimed again for the integration fix; do not resolve the conflict or resubmit from this session"
     },
     "ok": false,
     "result": {
-      "effects": "unknown",
+      "current_assignee": "coder-1",
+      "effects": "committed",
       "operation": "submit-for-review",
-      "outcome": "STATE_CHANGED",
-      "safe_action": "requery",
+      "outcome": "ALREADY_TRANSITIONED",
+      "safe_action": "stop",
       "task_id": "task-1",
       "task_status": "INTEGRATION_FAILED",
       "transition_id": "<ID>"

@@ -133,7 +133,7 @@ US WRITER STATE TRANSITIONS:
 - WRITING_US → US_TO_REVIEW (submit for review)
 - WRITING_US → BLOCKED (spec ambiguity or dependency blocker)
 - US_REJECTED → DRAFT_US (supervisor re-claims for revision)
-- INTEGRATION_FAILED → WRITING_US (fix merge conflicts, re-submit)
+- INTEGRATION_FAILED → WRITING_US (supervisor re-claims in a new session to fix merge conflicts)
 
 US WRITER TOOLS:
 - liza submit-for-review — Submit user stories for review

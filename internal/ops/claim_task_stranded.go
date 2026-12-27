@@ -76,14 +76,7 @@ func takeOverStrandedDoerClaim(bb *db.Blackboard, statePath string, state *model
 			live.LeaseExpires = nil
 			live.Continuation = live.Iteration > 0
 			models.AdvanceLifecycle(live) // Retires the dead holder's preparation.
-			// Not ReleaseAgent: it drops the registration lease, and a lease-less
-			// registration falls back to heartbeat liveness, which could present
-			// the dead holder as live again.
-			if agent, ok := state.Agents[holder]; ok && agent.CurrentTask != nil && *agent.CurrentTask == live.ID {
-				agent.Status = models.AgentStatusIdle
-				agent.CurrentTask = nil
-				state.Agents[holder] = agent
-			}
+			idleDeadHolder(state, holder, live.ID)
 			live.History = append(live.History, models.TaskHistoryEntry{
 				Time:             now,
 				Event:            models.TaskEventDoerClaimReleased,
@@ -99,6 +92,18 @@ func takeOverStrandedDoerClaim(bb *db.Blackboard, statePath string, state *model
 	}
 	invocation.effects = true
 	return readTaskState(bb, task.ID)
+}
+
+// idleDeadHolder detaches a holder that is no longer live from a task another
+// doer takes. Not ReleaseAgent: it drops the registration lease, and a lease-less
+// registration falls back to heartbeat liveness, which could present the dead
+// holder as live again.
+func idleDeadHolder(state *models.State, holder, taskID string) {
+	if agent, ok := state.Agents[holder]; ok && agent.CurrentTask != nil && *agent.CurrentTask == taskID {
+		agent.Status = models.AgentStatusIdle
+		agent.CurrentTask = nil
+		state.Agents[holder] = agent
+	}
 }
 
 // requireFreeClaimant refuses a claimant that is unregistered for its role or

@@ -242,7 +242,7 @@ CODER STATE TRANSITIONS:
 - IMPLEMENTING_CODE → CODE_TO_REVIEW (submit for review)
 - IMPLEMENTING_CODE → BLOCKED (spec ambiguity, assumption budget exceeded)
 - CODE_REJECTED → IMPLEMENTING_CODE (address reviewer feedback, re-submit)
-- INTEGRATION_FAILED → IMPLEMENTING_CODE (fix merge conflicts, re-submit)
+- INTEGRATION_FAILED → IMPLEMENTING_CODE (supervisor re-claims in a new session to fix merge conflicts)
 Stop triggers: spec ambiguity → BLOCKED, assumption budget exceeded → BLOCKED, same rejection reason twice → BLOCKED (escalate)
 LIMITS: Iteration and review cycle limits are enforced — task starts fresh attempt when limits reached; BLOCKED on second attempt exhaustion.
 

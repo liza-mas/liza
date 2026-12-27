@@ -300,16 +300,16 @@ func TestSubmitForReview_RebaseConflict_TransitionsToIntegrationFailed(t *testin
 		t.Errorf("expected INTEGRATION_FAILED, got %s", task.Status)
 	}
 
-	// Agent should be released
-	if task.AssignedTo != nil {
-		t.Errorf("expected agent released (AssignedTo nil), got %v", *task.AssignedTo)
+	// The submitter holds the task until its session's exit release (issue 244).
+	if task.AssignedTo == nil || *task.AssignedTo != agentID {
+		t.Errorf("AssignedTo = %v, want the submitter %s until its session ends", task.AssignedTo, agentID)
 	}
 	agent := state.Agents[agentID]
 	if agent.Status != models.AgentStatusWaiting {
 		t.Errorf("expected agent status WAITING, got %s", agent.Status)
 	}
-	if agent.CurrentTask != nil {
-		t.Errorf("expected agent CurrentTask nil, got %v", *agent.CurrentTask)
+	if agent.CurrentTask == nil || *agent.CurrentTask != taskID {
+		t.Errorf("CurrentTask = %v, want %s until the session ends", agent.CurrentTask, taskID)
 	}
 
 	// A conflict says the integration branch moved, not that the agent failed.

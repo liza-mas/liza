@@ -288,13 +288,32 @@ successful ref advancement; it is not replaced by the candidate-tree guard.
 
 When task is INTEGRATION_FAILED:
 
-1. Task becomes claimable by any coder
+1. Task becomes claimable by any coder once no other live coder session holds its worktree
 2. Claim scope is explicitly "resolve conflicts / fix integration"
 3. Original implementation is not re-reviewed
 4. Only the conflict resolution is reviewed
 5. Mark in blackboard: `integration_fix: true`
 
 This prevents planner paralysis on merge conflicts.
+
+**One session per worktree.** A submission meets its conflict inside the
+submitter's provider session, so the task stays with the submitter until that
+session ends ([ADR-0264](../architecture/ADR/0264-hold-a-conflicting-task-until-its-session-ends.md)):
+
+- The task keeps `assigned_to` and its lease, and the submitter keeps
+  `current_task`. This is a hold for teardown, not permission to go on: the
+  submission returns `stop`, and the session must neither resolve the conflict
+  nor resubmit.
+- The supervisor ends a session that goes on, within one heartbeat interval.
+  The session's exit release clears the assignment, and any coder may claim.
+- A claim is refused while another coder with a live registration has the task
+  as `current_task`. `assigned_to` alone refuses nothing: after a merge conflict
+  it outlives the session.
+
+Limits: a supervisor killed without cleanup holds the task until its
+registration expires, or until `recover-agent`; after expiry, a claim needs no
+proof that the old process ended. An interactive session is not ended by its
+supervisor, so it holds the task until the human closes it.
 
 ---
 

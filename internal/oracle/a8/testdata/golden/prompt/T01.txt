@@ -140,7 +140,7 @@ EPIC PLANNER STATE TRANSITIONS:
 - EPIC_PLANNING → EPIC_PLAN_TO_REVIEW (submit for review)
 - EPIC_PLANNING → BLOCKED (spec ambiguity or dependency blocker)
 - EPIC_PLAN_REJECTED → DRAFT_EPIC_PLAN (supervisor re-claims for revision)
-- INTEGRATION_FAILED → EPIC_PLANNING (fix merge conflicts, re-submit)
+- INTEGRATION_FAILED → EPIC_PLANNING (supervisor re-claims in a new session to fix merge conflicts)
 
 EPIC PLANNER TOOLS:
 - liza submit-for-review — Submit epic plan for review

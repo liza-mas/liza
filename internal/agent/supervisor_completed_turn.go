@@ -19,7 +19,8 @@ const (
 )
 
 // executeTurn runs the provider session. A start the halt, a lost review claim
-// or lock contention refused is no completed turn: the claim is released
+// or lock contention refused, or a session ended because its doer claim was
+// lost, is no completed turn: the claim is released
 // without charging any loop budget. Otherwise it records the exit code and
 // output on the turn.
 func (lt *supervisorLifetime) executeTurn(turn *supervisorTurn) (loopFlow, error) {
@@ -37,6 +38,10 @@ func (lt *supervisorLifetime) executeTurn(turn *supervisorTurn) (loopFlow, error
 		// the block or another agent's recovery probe holds.
 		GetLogger().Info("Provider start refused by quota lifecycle, releasing turn", "agent_id", config.AgentID, "task_id", turn.effectiveTask, "reason", err)
 		return lt.releaseUnstarted(turn, false, true)
+	}
+	if errors.Is(err, errDoerClaimLost) {
+		GetLogger().Info("Doer claim lost, checking for more work", "agent_id", config.AgentID, "task_id", turn.effectiveTask)
+		return lt.releaseUncompleted(turn, func() error { return resetAgentAfterExit(lt.bb, config.Authority, config.ProjectRoot) })
 	}
 	if halted := errors.Is(err, errLaunchHalted); halted || errors.Is(err, errReviewOwnershipLost) || errors.Is(err, errLaunchContended) {
 		return lt.releaseUnstarted(turn, halted, errors.Is(err, errLaunchContended))
@@ -62,7 +67,15 @@ func (lt *supervisorLifetime) executeTurn(turn *supervisorTurn) (loopFlow, error
 }
 
 func (lt *supervisorLifetime) releaseUnstarted(turn *supervisorTurn, halted, contended bool) (loopFlow, error) {
-	if releaseErr := releaseUnstartedTurn(lt.bb, lt.config, turn.effectiveTask, halted, contended); releaseErr != nil {
+	return lt.releaseUncompleted(turn, func() error {
+		return releaseUnstartedTurn(lt.bb, lt.config, turn.effectiveTask, halted, contended)
+	})
+}
+
+// releaseUncompleted releases a turn that is no completed one, charging none of
+// its task's loop budgets, and paces the next claim.
+func (lt *supervisorLifetime) releaseUncompleted(turn *supervisorTurn, release func() error) (loopFlow, error) {
+	if releaseErr := release(); releaseErr != nil {
 		if ops.IsAgentAuthorityError(releaseErr) {
 			return flowExit, nil
 		}

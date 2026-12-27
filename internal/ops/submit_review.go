@@ -11,7 +11,7 @@ import (
 	"github.com/liza-mas/liza/internal/stacklit"
 )
 
-const integrationOperationSubmitForReview = "submit-for-review"
+const integrationOperationSubmitForReview = models.SubmitForReviewOperation
 
 // operationalCodeStateWrite is the OperationalError.Code of a failed state
 // write during submission.

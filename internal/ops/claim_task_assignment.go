@@ -158,6 +158,14 @@ func (a *claimAssignment) apply(state *models.State) error {
 	if err != nil {
 		return err
 	}
+	if _, fix := op.strategy.(integrationFixClaimStrategy); fix {
+		// recheckCurrent refused a live holder, so any left is dead.
+		for id, holder := range state.Agents {
+			if id != agentID && holder.Role == op.runtimeRole {
+				idleDeadHolder(state, id, taskID)
+			}
+		}
+	}
 	task.AssignedTo = &agentID
 	task.LeaseExpires = &leaseExpires
 	task.ClaimRefusal = nil
