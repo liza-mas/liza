@@ -124,15 +124,30 @@ func (g *Git) AbortMerge() error {
 	return err
 }
 
-// DiffFiles returns the list of files changed between two commits in a directory.
+// DiffFiles returns the list of files changed between two commits in a directory,
+// deleted files included. A moved file is listed under both its paths: with
+// rename detection, which the user's diff.renames also controls, git would name
+// only the new one.
 // Typically used as DiffFiles(wtPath, baseCommit, "HEAD") to get files changed in a worktree.
+func (g *Git) DiffFiles(dir, commitA, commitB string) ([]string, error) {
+	return g.diffNames(dir, commitA, commitB)
+}
+
+// DiffPresentFiles returns the files DiffFiles lists, except those absent at
+// commitB: deleted files and the old paths of moved ones.
+func (g *Git) DiffPresentFiles(dir, commitA, commitB string) ([]string, error) {
+	return g.diffNames(dir, commitA, commitB, "--diff-filter=d")
+}
+
+// diffNames lists the paths changed between two commits, one per side of a move.
 //
 // Revision arguments here and in the other range commands end with "--":
 // without it git also stats each one as a possible file name, and dies when
 // that path is too long, which on Windows a deep worktree plus an 82-char
 // range exceeds (MAX_PATH).
-func (g *Git) DiffFiles(dir, commitA, commitB string) ([]string, error) {
-	output, err := g.execInDir(dir, "diff", "--name-only", commitA+".."+commitB, "--")
+func (g *Git) diffNames(dir, commitA, commitB string, options ...string) ([]string, error) {
+	args := append([]string{"diff", "--name-only", "--no-renames"}, options...)
+	output, err := g.execInDir(dir, append(args, commitA+".."+commitB, "--")...)
 	if err != nil {
 		return nil, err
 	}

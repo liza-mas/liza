@@ -385,3 +385,50 @@ func TestDeepReviewBudgetChargesTerminalOverrunWithoutPricing(t *testing.T) {
 		t.Fatalf("launch after terminal token overrun returned %v", err)
 	}
 }
+
+func TestPreserveDeepReviewReportRefusesAFileMovedOntoTheReport(t *testing.T) {
+	t.Parallel()
+	const reportPath = "specs/deep-review/integration-deep-1.md"
+	for _, tc := range []struct {
+		name    string
+		moved   bool
+		wantErr string
+	}{
+		{name: "report added"},
+		{name: "repository file moved onto the report", moved: true, wantErr: "must change only its report"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			testhelpers.SetupTestGitRepo(t, root)
+			testhelpers.MustGit(t, root, "config", "diff.renames", "true")
+			content := strings.Repeat("A line of the existing document.\n", 30)
+			writeFixtureFile(t, root, "guide.md", content)
+			testhelpers.MustGit(t, root, "add", "guide.md")
+			testhelpers.MustGit(t, root, "commit", "-m", "docs: add the guide")
+			source := testhelpers.MustGit(t, root, "rev-parse", "HEAD")
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(root, reportPath)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			writeFixtureFile(t, root, reportPath, content+"\nNo blockers.\n")
+			testhelpers.MustGit(t, root, "add", reportPath)
+			if tc.moved {
+				testhelpers.MustGit(t, root, "rm", "guide.md")
+			}
+			testhelpers.MustGit(t, root, "commit", "-m", "docs: record deep review")
+			report := testhelpers.MustGit(t, root, "rev-parse", "HEAD")
+
+			err := preserveDeepReviewReport(root, &models.Task{
+				ID: "integration-deep-1", BaseCommit: &source, ReviewCommit: &report,
+				IntegrationAnalysis: &models.IntegrationAnalysisMetadata{Phase: models.IntegrationAnalysisPhaseDeep, SourceCommit: source},
+			})
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("a submission of the report alone was refused: %v", err)
+				}
+				return
+			}
+			testhelpers.RequireErrorContains(t, err, tc.wantErr)
+		})
+	}
+}

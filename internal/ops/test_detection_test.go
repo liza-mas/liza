@@ -378,3 +378,49 @@ func TestHasTestFiles_NoChanges(t *testing.T) {
 		t.Error("Expected HasTestFiles to return false when no changes exist")
 	}
 }
+
+// A test file absent at the head commit tests nothing, so it cannot satisfy
+// the gate; the diagnostics still list its path as changed.
+func TestAnalyzeTestFiles_RemovedTestsDoNotCount(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		change      []string
+		wantChanged []string
+		wantMatched []string
+	}{
+		{name: "deleted", change: []string{"rm", "hello_test.go"}, wantChanged: []string{"hello_test.go"}, wantMatched: []string{}},
+		{name: "moved to a non-test name", change: []string{"mv", "hello_test.go", "hello.go"}, wantChanged: []string{"hello.go", "hello_test.go"}, wantMatched: []string{}},
+		{name: "moved to another test name", change: []string{"mv", "hello_test.go", "greeting_test.go"}, wantChanged: []string{"greeting_test.go", "hello_test.go"}, wantMatched: []string{"greeting_test.go"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			testhelpers.SetupTestGitRepo(t, root)
+			testhelpers.MustGit(t, root, "config", "diff.renames", "true")
+			writeFixtureFile(t, root, "hello_test.go", "package hello\n\n// Test-file recognition fixture.\n")
+			testhelpers.MustGit(t, root, "add", "hello_test.go")
+			testhelpers.MustGit(t, root, "commit", "-m", "Add a test file")
+			g := git.New(root)
+			const taskID = "removed-tests"
+			base, err := g.CreateWorktree(taskID, "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			wt := g.GetWorktreePath(taskID)
+			testhelpers.MustGit(t, wt, tc.change...)
+			testhelpers.MustGit(t, wt, "commit", "-m", "Change the test file")
+
+			diagnostics, err := AnalyzeTestFiles(g, taskID, base, "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(diagnostics.ChangedFilesConsidered, tc.wantChanged) {
+				t.Errorf("changed files considered = %v, want %v", diagnostics.ChangedFilesConsidered, tc.wantChanged)
+			}
+			if !slices.Equal(diagnostics.TestFilesMatched, tc.wantMatched) {
+				t.Errorf("matched test files = %v, want %v", diagnostics.TestFilesMatched, tc.wantMatched)
+			}
+		})
+	}
+}

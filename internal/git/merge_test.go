@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -440,4 +441,33 @@ func TestRestoreSyncedFiles(t *testing.T) {
 			t.Fatalf("RestoreSyncedFiles with empty diff should succeed: %v", err)
 		}
 	})
+}
+
+// Rename detection is a display feature that the user's diff.renames also
+// controls; a list of changed files must name the path a move emptied.
+func TestDiffFilesListsBothSidesOfARename(t *testing.T) {
+	t.Parallel()
+	for _, renames := range []string{"true", "copies", "false"} {
+		t.Run("diff.renames="+renames, func(t *testing.T) {
+			t.Parallel()
+			repoDir := setupTestRepo(t)
+			testhelpers.MustGit(t, repoDir, "config", "diff.renames", renames)
+			content := strings.Repeat("a line both paths share\n", 30)
+			if err := os.WriteFile(filepath.Join(repoDir, "old.txt"), []byte(content), 0644); err != nil {
+				t.Fatal(err)
+			}
+			testhelpers.MustGit(t, repoDir, "add", "old.txt")
+			testhelpers.MustGit(t, repoDir, "commit", "-m", "Add old.txt")
+			testhelpers.MustGit(t, repoDir, "mv", "old.txt", "new.txt")
+			testhelpers.MustGit(t, repoDir, "commit", "-m", "Move old.txt to new.txt")
+
+			files, err := New(repoDir).DiffFiles(repoDir, "HEAD~1", "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []string{"new.txt", "old.txt"}; !slices.Equal(files, want) {
+				t.Errorf("DiffFiles = %v, want %v", files, want)
+			}
+		})
+	}
 }

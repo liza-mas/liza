@@ -41,8 +41,8 @@
     {
       "role": "code-planner",
       "variant": "code-planning-main-pair",
-      "before_bytes": 289903,
-      "after_bytes": 285127,
+      "before_bytes": 289976,
+      "after_bytes": 285200,
       "delta_bytes": -4776,
       "reference_before_bytes": 266228,
       "reference_after_bytes": 261452
@@ -59,8 +59,8 @@
     {
       "role": "code-planner",
       "variant": "code-planning-pair",
-      "before_bytes": 302148,
-      "after_bytes": 297372,
+      "before_bytes": 302221,
+      "after_bytes": 297445,
       "delta_bytes": -4776,
       "reference_before_bytes": 266228,
       "reference_after_bytes": 261452

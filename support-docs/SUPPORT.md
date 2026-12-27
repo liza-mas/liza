@@ -720,7 +720,9 @@ exact committed range. C# test filenames ending in `Test.cs` or `Tests.cs` are
 recognized, including nested paths. A `.csproj` or arbitrary `.cs` helper under
 `tests/` does not satisfy this check. Node `.test.mjs`, `.spec.mjs`, `.test.cjs`
 and `.spec.cjs` files are recognized, as are those module extensions under
-`__tests__/`; ordinary module helpers under `tests/` do not qualify. Older builds
+`__tests__/`; ordinary module helpers under `tests/` do not qualify. A test file
+that the range deletes, or moves to a non-test name, is listed as changed but does
+not count: removing behavior still needs a test that covers the removal. Older builds
 missing these patterns need an engine update; do not add dummy tests, rename a
 reviewed mandatory file, or waive behavioral work to bypass recognition.
 Filename recognition proves presence only; canonical acceptance execution and

@@ -152,7 +152,7 @@ SEAM REVIEW{{if .IntegrationPreviousSourceCommit}} (escalation only){{end}}:
 Check only whether the plans agree at each seam above (shared path, interface, data contract, shared resource) at the source commit. Plan-internal code is out of scope: task code review and slice analysis already covered it; do not audit it.
 git -C {{.ShellIntegrationWorktree}} show {{.ShellIntegrationSnapshot "<path>"}}
 git -C {{.ShellIntegrationWorktree}} diff <base>..<review> -- <path>
-git -C {{.ShellIntegrationWorktree}} diff --name-only <base>..<review>
+git -C {{.ShellIntegrationWorktree}} diff --no-renames --name-only <base>..<review>
 
 SUITES AT HEAD{{if .IntegrationPreviousSourceCommit}} (escalation only){{end}}:
 Account for the project's test, lint, and type-check suites at the source commit. Cite exact commands with covering passes from {{binaryName}} deferred-validation status and run uncovered checks from {{.Worktree}} when full review is required. Keep any incomplete or failed check visible.

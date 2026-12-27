@@ -130,15 +130,20 @@ func isTestFile(name string) bool {
 }
 
 // AnalyzeTestFiles returns the full TDD gate analysis for files changed between
-// baseCommit and headRef in the task worktree.
+// baseCommit and headRef in the task worktree. A test file absent at headRef,
+// deleted or moved to another name, is considered but never matched.
 func AnalyzeTestFiles(g *git.Git, taskID, baseCommit, headRef string) (*TestFileDiagnostics, error) {
 	wtPath := g.GetWorktreePath(taskID)
 	files, err := g.DiffFiles(wtPath, baseCommit, headRef)
 	if err != nil {
 		return nil, err
 	}
+	present, err := g.DiffPresentFiles(wtPath, baseCommit, headRef)
+	if err != nil {
+		return nil, err
+	}
 	matched := make([]string, 0)
-	for _, f := range files {
+	for _, f := range present {
 		if isTestFile(f) {
 			matched = append(matched, f)
 		}
