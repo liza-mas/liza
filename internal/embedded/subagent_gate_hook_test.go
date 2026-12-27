@@ -3,8 +3,11 @@ package embedded
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -179,36 +182,338 @@ func subagentStartContext(t *testing.T, s coreLinkSession, agentType string, ext
 	return got.HookSpecificOutput.AdditionalContext
 }
 
-func TestSubagentStartTellsTheSubagentHowToInitialize(t *testing.T) {
-	s := newCoreLinkSession(t, ".claude", coreLinkProbe{output: "active /x"})
-	if err := os.WriteFile(filepath.Join(s.root, "GUARDRAILS.md"), []byte("# g\n"), 0o644); err != nil {
+// The tests below take the documents and tools from the delivered text and
+// drive the gate with them, so text and gate cannot drift apart (DEV-1295).
+
+type subagentLaunch struct {
+	name     string
+	kind     string // agent_type
+	env      []string
+	injected bool // subagent.md is in this subagent's system prompt
+}
+
+var subagentLaunches = []subagentLaunch{
+	{"non-fork with the bundle", "general-purpose", []string{injectedSubagentContracts, injectedContracts}, true},
+	{"non-fork without a bundle", "general-purpose", nil, false},
+	{"fork of a parent with the bundle", "fork", []string{injectedSubagentContracts, injectedContracts}, false},
+}
+
+func writeGuardrails(t *testing.T, dir string) string {
+	t.Helper()
+	path := filepath.Join(dir, "GUARDRAILS.md")
+	if err := os.WriteFile(path, []byte("# g\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	coreRule := "Before any state-changing tool, read " + globalDoc("CORE.md") + ", even if it is already in your context."
+	return path
+}
+
+// requiredReads is the ticket's table: what each launch must read explicitly.
+func (l subagentLaunch) requiredReads(guardrails string) []string {
+	docs := []string{globalDoc("CORE.md")}
+	if l.injected {
+		return docs
+	}
+	docs = append(docs, globalDoc("SUBAGENT_MODE.md"), globalDoc("AGENT_TOOLS.md"))
+	if guardrails != "" {
+		docs = append(docs, guardrails)
+	}
+	return docs
+}
+
+// textBetween returns the part of a SubagentStart text between two markers.
+func textBetween(t *testing.T, context, start, end string) string {
+	t.Helper()
+	_, rest, found := strings.Cut(context, start)
+	part, _, closed := strings.Cut(rest, end)
+	if !found || !closed {
+		t.Fatalf("context has no %q ... %q part:\n%s", start, end, context)
+	}
+	return part
+}
+
+func instructedReads(t *testing.T, context string) []string {
+	t.Helper()
+	return strings.Split(textBetween(t, context, "Before any ordinary Bash command or state-changing call, read ", " in full, even if already in your context."), ", ")
+}
+
+func (s coreLinkSession) bash(t *testing.T, who subagentCaller, command string, extraEnv []string, wantCode int) string {
+	t.Helper()
+	return s.call(t, who, "Bash", map[string]any{"command": command}, extraEnv, wantCode)
+}
+
+// readFile sends a file-read tool call for doc, by absolute path.
+func (s coreLinkSession) readFile(t *testing.T, who subagentCaller, doc string, extraEnv []string) {
+	t.Helper()
+	if rest, ok := strings.CutPrefix(doc, "~/"); ok {
+		doc = filepath.Join(os.Getenv("HOME"), rest)
+	}
+	s.call(t, who, "Read", map[string]any{"file_path": doc}, extraEnv, 0)
+}
+
+// unreadDocs lists the documents a refusal names as still unread.
+func unreadDocs(refusal string) []string {
+	var docs []string
+	for _, line := range strings.Split(refusal, "\n") {
+		if doc, ok := strings.CutPrefix(line, "  - "); ok {
+			doc, _, _ = strings.Cut(doc, " (")
+			docs = append(docs, doc)
+		}
+	}
+	return docs
+}
+
+// forEachSubagentLaunch runs check for every launch, with and without GUARDRAILS.md.
+func forEachSubagentLaunch(t *testing.T, check func(t *testing.T, s coreLinkSession, launch subagentLaunch, guardrails string)) {
+	t.Helper()
+	for _, launch := range subagentLaunches {
+		for _, present := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/guardrails=%v", launch.name, present), func(t *testing.T) {
+				t.Parallel() // each hook call is a process
+				s := newCoreLinkSession(t, ".claude", coreLinkProbe{output: "active /x"})
+				guardrails := ""
+				if present {
+					guardrails = writeGuardrails(t, s.root)
+				}
+				check(t, s, launch, guardrails)
+			})
+		}
+	}
+}
+
+// A subagent that does what it was told, and nothing else, is never refused.
+func TestSubagentStartInstructionsOpenTheGate(t *testing.T) {
+	forEachSubagentLaunch(t, func(t *testing.T, s coreLinkSession, launch subagentLaunch, guardrails string) {
+		docs := instructedReads(t, subagentStartContext(t, s, launch.kind, launch.env))
+		if want := launch.requiredReads(guardrails); !slices.Equal(docs, want) {
+			t.Fatalf("instructed reads = %q, want %q", docs, want)
+		}
+		withCat, withRead := subagentCaller{"cat1", launch.kind}, subagentCaller{"read1", launch.kind}
+		for _, doc := range docs {
+			s.bash(t, withCat, "cat "+doc, launch.env, 0)
+			s.readFile(t, withRead, doc, launch.env)
+		}
+		s.bash(t, withCat, "ls", launch.env, 0)
+		s.bash(t, withRead, "ls", launch.env, 0)
+	})
+}
+
+func TestSubagentStaysGatedUntilEveryListedRead(t *testing.T) {
+	forEachSubagentLaunch(t, func(t *testing.T, s coreLinkSession, launch subagentLaunch, guardrails string) {
+		docs := launch.requiredReads(guardrails)
+		// The parent and a sibling have cleared their own gates.
+		s.readDocs(t, parent, launch.env, "AGENT_TOOLS.md", "MULTI_AGENT_MODE.md")
+		if guardrails != "" {
+			s.bash(t, parent, "cat "+guardrails, launch.env, 0)
+		}
+		s.bash(t, parent, "ls", launch.env, 0)
+		cleared := subagentCaller{"cleared", launch.kind}
+		for _, doc := range docs {
+			s.bash(t, cleared, "cat "+doc, launch.env, 0)
+		}
+		s.bash(t, cleared, "ls", launch.env, 0)
+
+		if len(docs) > 1 {
+			// CORE.md alone leaves all the others outstanding.
+			coreOnly := subagentCaller{"coreonly", launch.kind}
+			s.readDocs(t, coreOnly, launch.env, "CORE.md")
+			if got := unreadDocs(s.bash(t, coreOnly, "ls", launch.env, 2)); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(docs[1:]))) {
+				t.Fatalf("after CORE.md alone the refusal names %q, want %q", got, docs[1:])
+			}
+		}
+
+		for i, omitted := range docs {
+			who := subagentCaller{fmt.Sprintf("omits%d", i), launch.kind}
+			if got := unreadDocs(s.bash(t, who, "ls", launch.env, 2)); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(docs))) {
+				t.Fatalf("before any read the refusal names %q, want %q", got, docs)
+			}
+			for _, doc := range docs {
+				if doc != omitted {
+					s.bash(t, who, "cat "+doc, launch.env, 0)
+				}
+			}
+			if got := unreadDocs(s.bash(t, who, "ls", launch.env, 2)); !slices.Equal(got, []string{omitted}) {
+				t.Fatalf("without %s the refusal names %q", omitted, got)
+			}
+			s.write(t, who, launch.env, 2)
+			s.bash(t, who, "cat "+omitted, launch.env, 0)
+			s.bash(t, who, "ls", launch.env, 0)
+			s.write(t, who, launch.env, 0)
+		}
+	})
+}
+
+func TestSubagentStartNamesWhatTheGateAccepts(t *testing.T) {
+	forEachSubagentLaunch(t, func(t *testing.T, s coreLinkSession, launch subagentLaunch, guardrails string) {
+		context := subagentStartContext(t, s, launch.kind, launch.env)
+		if !strings.Contains(context, "Until then a hook refuses other calls, read-only Bash such as ls or grep included.") {
+			t.Fatalf("context does not say that read-only Bash is refused:\n%s", context)
+		}
+		fresh := subagentCaller{"fresh", launch.kind}
+		s.bash(t, fresh, "ls", launch.env, 2)
+		s.bash(t, fresh, "grep -n x README.md", launch.env, 2)
+
+		exempt := strings.Split(textBetween(t, context, "Exempt: ", ". Bash accepts only init commands"), ", ")
+		want := []string{"Read", "mcp__filesystem__read*", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "SubagentHandback"}
+		if !slices.Equal(exempt, want) {
+			t.Fatalf("exempt tools = %q, want %q", exempt, want)
+		}
+		for _, tool := range exempt {
+			tool = strings.Replace(tool, "read*", "read_text_file", 1)
+			s.call(t, fresh, tool, map[string]any{}, launch.env, 0)
+		}
+
+		if !strings.Contains(context, "one-document reads (cat or sed -n) and GUARDRAILS.md existence checks") {
+			t.Fatalf("context does not name the accepted Bash commands:\n%s", context)
+		}
+		for i, command := range []string{"cat " + globalDoc("CORE.md"), "sed -n '1,80p' " + globalDoc("CORE.md"), "test -f GUARDRAILS.md"} {
+			s.bash(t, subagentCaller{fmt.Sprintf("bash%d", i), launch.kind}, command, launch.env, 0)
+		}
+	})
+}
+
+// moveProject makes dir, below the installed hooks' root, the project: a git
+// repository of its own, so the hooks resolve it from any directory inside.
+func (s coreLinkSession) moveProject(t *testing.T, dir string) coreLinkSession {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(s.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.root = filepath.Join(root, dir)
+	if err := os.MkdirAll(s.root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "init", "-q", s.root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	return s
+}
+
+// dirOfLength returns a relative directory path of n bytes, in short segments.
+func dirOfLength(n int) string {
+	dir := []byte(strings.Repeat("d", n))
+	for i := 200; i < n-1; i += 200 {
+		dir[i] = '/'
+	}
+	return string(dir)
+}
+
+// Claude shows a subagent only a preview of a context over 1 KB. The brand
+// names count too, so the limits run again under long ones.
+func TestSubagentStartStaysUnderOneKilobyte(t *testing.T) {
+	t.Run("default brand", subagentStartStaysUnderOneKilobyte)
+	t.Run("long brand", func(t *testing.T) {
+		title, dir := brand.NameTitle, brand.GlobalDirName
+		t.Cleanup(func() { brand.NameTitle, brand.GlobalDirName = title, dir })
+		brand.NameTitle = "Enterprise-Development-Assistant-Tools"
+		brand.GlobalDirName = ".enterprise-development-assistant-tools"
+		subagentStartStaysUnderOneKilobyte(t)
+	})
+}
+
+func subagentStartStaysUnderOneKilobyte(t *testing.T) {
+	const rootReference = "GUARDRAILS.md at the project root (use its absolute path)"
 	for _, tc := range []struct {
-		name, agentType string
-		env             []string
-		injected        bool
+		name, dir string
+		size      int  // when set, pad the project directory until the text giving its path has this many bytes
+		byPath    bool // the text gives the file's path
 	}{
-		{"reads", "general-purpose", nil, false},
-		{"injected", "general-purpose", []string{injectedSubagentContracts}, true},
-		{"fork with the inherited variable", "fork", []string{injectedSubagentContracts}, false},
+		{name: "short path", dir: "p", byPath: true},
+		{name: "longest path that fits", size: 1023, byPath: true},
+		{name: "shortest path that does not fit", size: 1024},
+		{name: "long path", dir: strings.Repeat("nested/", 90)},
+		{name: "long multibyte path", dir: strings.Repeat("éééééé/", 50)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			context := subagentStartContext(t, s, tc.agentType, tc.env)
-			// Claude shows a subagent only a preview of a large context.
-			if len(context) > 1024 || !strings.Contains(context, coreRule) {
-				t.Fatalf("context (%d bytes) lacks the CORE rule:\n%s", len(context), context)
+			t.Parallel()
+			installed := newCoreLinkSession(t, ".claude", coreLinkProbe{output: "active /x"})
+			dir := tc.dir
+			if tc.size > 0 {
+				probe := installed.moveProject(t, "p")
+				writeGuardrails(t, probe.root)
+				dir = dirOfLength(len("p") + tc.size - len(subagentStartContext(t, probe, "general-purpose", nil)))
 			}
-			if got := strings.Contains(context, "in your system prompt"); got != tc.injected {
-				t.Fatalf("claims injection = %v, want %v:\n%s", got, tc.injected, context)
+			s := installed.moveProject(t, dir)
+			guardrails := writeGuardrails(t, s.root)
+			// The subagent works below the root, next to another GUARDRAILS.md.
+			nested := s
+			nested.root = filepath.Join(s.root, "pkg")
+			if err := os.Mkdir(nested.root, 0o755); err != nil {
+				t.Fatal(err)
 			}
-			if !tc.injected && (!strings.Contains(context, globalDoc("SUBAGENT_MODE.md")) || !strings.Contains(context, "GUARDRAILS.md")) {
-				t.Fatalf("context does not list the subagent reads:\n%s", context)
+			decoy := writeGuardrails(t, nested.root)
+
+			for _, launch := range subagentLaunches {
+				context := subagentStartContext(t, nested, launch.kind, launch.env)
+				if len(context) >= 1024 {
+					t.Fatalf("%s: context is %d bytes:\n%s", launch.name, len(context), context)
+				}
+				if launch.injected {
+					continue
+				}
+				if tc.byPath && tc.size > 0 && len(context) != tc.size {
+					t.Fatalf("%s: context is %d bytes, want the limit %d", launch.name, len(context), tc.size)
+				}
+				docs := instructedReads(t, context)
+				reference := guardrails
+				if !tc.byPath {
+					reference = rootReference
+				}
+				if got := docs[len(docs)-1]; got != reference {
+					t.Fatalf("%s: GUARDRAILS.md is given as %q, want %q", launch.name, got, reference)
+				}
+				obeys, misled := subagentCaller{"obeys-" + launch.kind, launch.kind}, subagentCaller{"misled-" + launch.kind, launch.kind}
+				for _, doc := range docs[:len(docs)-1] {
+					nested.readFile(t, obeys, doc, launch.env)
+					nested.readFile(t, misled, doc, launch.env)
+				}
+				nested.readFile(t, obeys, guardrails, launch.env)
+				nested.bash(t, obeys, "ls", launch.env, 0)
+				nested.readFile(t, misled, decoy, launch.env)
+				if got := unreadDocs(nested.bash(t, misled, "ls", launch.env, 2)); !slices.Equal(got, []string{guardrails}) {
+					t.Fatalf("%s: after reading the nested file the refusal names %q", launch.name, got)
+				}
 			}
 		})
 	}
-	if calls := s.probeCalls(t); len(calls) != 0 {
-		t.Fatalf("SubagentStart probed the link: %q", calls)
+}
+
+// Bash reads take no quoted path, so the text sends a path with spaces to a
+// file-read tool.
+func TestSubagentReadsAGuardrailsPathWithSpaces(t *testing.T) {
+	s := newCoreLinkSession(t, ".claude", coreLinkProbe{output: "active /x"}).moveProject(t, "my project")
+	guardrails := writeGuardrails(t, s.root)
+	context := subagentStartContext(t, s, "general-purpose", nil)
+	if !strings.Contains(context, "if the path has spaces, a file-read tool") {
+		t.Fatalf("context gives no way to read a path with spaces:\n%s", context)
 	}
+	for i, tool := range []struct{ name, param string }{{"Read", "file_path"}, {"mcp__filesystem__read_text_file", "path"}} {
+		who := subagentCaller{fmt.Sprintf("spaces%d", i), "general-purpose"}
+		s.readDocs(t, who, nil, "CORE.md", "SUBAGENT_MODE.md", "AGENT_TOOLS.md")
+		s.bash(t, who, "cat '"+guardrails+"'", nil, 2)
+		s.call(t, who, tool.name, map[string]any{tool.param: guardrails}, nil, 0)
+		s.bash(t, who, "ls", nil, 0)
+	}
+}
+
+func TestSubagentStartSaysWhatIsInTheSystemPrompt(t *testing.T) {
+	forEachSubagentLaunch(t, func(t *testing.T, s coreLinkSession, launch subagentLaunch, guardrails string) {
+		context := subagentStartContext(t, s, launch.kind, launch.env)
+		if got := strings.Contains(context, "in your system prompt"); got != launch.injected {
+			t.Fatalf("claims injection = %v, want %v:\n%s", got, launch.injected, context)
+		}
+		if launch.injected {
+			// subagent.md skips an absent GUARDRAILS.md.
+			want := "SUBAGENT_MODE.md, which is in your system prompt with AGENT_TOOLS.md. "
+			if guardrails != "" {
+				want = "SUBAGENT_MODE.md, which is in your system prompt with AGENT_TOOLS.md and GUARDRAILS.md. "
+			}
+			if !strings.Contains(context, want) {
+				t.Fatalf("context lacks %q:\n%s", want, context)
+			}
+		}
+		if calls := s.probeCalls(t); len(calls) != 0 {
+			t.Fatalf("SubagentStart probed the link: %q", calls)
+		}
+	})
 }

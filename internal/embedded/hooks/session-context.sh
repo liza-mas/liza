@@ -205,16 +205,28 @@ fi
 # a file and shows the subagent only a preview.
 if [[ "$(json_val hook_event_name)" == "SubagentStart" ]]; then
   brand_subagent_contracts_var="__BRAND_ENV_PREFIX__""_SUBAGENT_SYSTEM_PROMPT_CONTRACTS"
-  core_rule="Before any state-changing tool, read ~/__BRAND_GLOBAL_DIRNAME__/CORE.md, even if it is already in your context."
+  subagent_docs="~/__BRAND_GLOBAL_DIRNAME__/CORE.md"
+  guardrails_doc=""
   # A fork reuses the parent's prompt, so it never received subagent.md.
   if [[ "${!brand_subagent_contracts_var:-}" == "1" && "$(json_val agent_type)" != "fork" ]]; then
-    subagent_context="You are a __BRAND_NAME_TITLE__ subagent: follow SUBAGENT_MODE.md, which is in your system prompt with AGENT_TOOLS.md and GUARDRAILS.md. $core_rule"
+    supplied_docs="AGENT_TOOLS.md"
+    [[ -f "$project_dir/GUARDRAILS.md" ]] && supplied_docs+=" and GUARDRAILS.md"
+    subagent_intro="You are a __BRAND_NAME_TITLE__ subagent: follow SUBAGENT_MODE.md, which is in your system prompt with $supplied_docs."
   else
-    subagent_docs="~/__BRAND_GLOBAL_DIRNAME__/SUBAGENT_MODE.md, ~/__BRAND_GLOBAL_DIRNAME__/AGENT_TOOLS.md"
-    [[ -f "$project_dir/GUARDRAILS.md" ]] && subagent_docs+=", $project_dir/GUARDRAILS.md"
-    subagent_context="You are a __BRAND_NAME_TITLE__ subagent (Mode Selection Gate: Subagent). $core_rule Also read, before any state-changing tool: $subagent_docs. Read-only tools work before that."
+    subagent_docs+=", ~/__BRAND_GLOBAL_DIRNAME__/SUBAGENT_MODE.md, ~/__BRAND_GLOBAL_DIRNAME__/AGENT_TOOLS.md"
+    [[ -f "$project_dir/GUARDRAILS.md" ]] && guardrails_doc=", $project_dir/GUARDRAILS.md"
+    subagent_intro="You are a __BRAND_NAME_TITLE__ subagent (Mode Selection Gate: Subagent)."
   fi
-  printf '{"hookSpecificOutput":{"hookEventName":"SubagentStart","additionalContext":"%s"}}\n' "$(json_escape "$subagent_context")"
+  # Say what enforce-init.sh accepts, by name: it refuses read-only Bash too, so
+  # "read-only tools work" would be false (DEV-1295).
+  subagent_text() {
+    printf '%s' "$subagent_intro Before any ordinary Bash command or state-changing call, read $subagent_docs$guardrails_doc in full, even if already in your context. Until then a hook refuses other calls, read-only Bash such as ls or grep included. Exempt: Read, mcp__filesystem__read*, Grep, Glob, WebFetch, WebSearch, ToolSearch, SubagentHandback. Bash accepts only init commands: one-document reads (cat or sed -n) and GUARDRAILS.md existence checks. To read a document in full, use Read, or cat <path> alone in a call; if the path has spaces, a file-read tool."
+  }
+  # A long project path must not push the text over 1 KB.
+  if [[ -n "$guardrails_doc" ]] && (( $(subagent_text | wc -c) >= 1024 )); then
+    guardrails_doc=", GUARDRAILS.md at the project root (use its absolute path)"
+  fi
+  printf '{"hookSpecificOutput":{"hookEventName":"SubagentStart","additionalContext":"%s"}}\n' "$(json_escape "$(subagent_text)")"
   exit 0
 fi
 

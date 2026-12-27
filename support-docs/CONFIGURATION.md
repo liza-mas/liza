@@ -120,9 +120,15 @@ which need only the CORE.md read. A pairing session launched with `pairing.md`
 is also told which of that file's sources changed since it was built, and to read
 them, and which project documents in it were deleted since, to disregard them;
 the gate does not enforce those reads. A Claude subagent has a gate of its own
-(ADR-0015): it may use read-only tools at once, but before any state-changing
-tool it reads CORE.md, SUBAGENT_MODE.md, AGENT_TOOLS.md and GUARDRAILS.md, or
-only CORE.md when its lane launcher gave it the subagent contracts.
+(ADR-0015): before any ordinary Bash command, read-only ones such as `ls`
+included, or state-changing call, it reads CORE.md, SUBAGENT_MODE.md,
+AGENT_TOOLS.md and GUARDRAILS.md (when the project has one), or only CORE.md
+when its lane launcher gave it the subagent contracts. A fork never receives
+them, so it makes all the reads. Until then the gate accepts Read, the MCP
+filesystem read tools, Grep, Glob, WebFetch, WebSearch, ToolSearch and
+SubagentHandback, so a subagent that uses nothing else can research and return
+without those reads. Its Bash accepts only the initialization commands listed
+below ("During the initialization gate").
 
 Depending on selected providers and options, `§BRAND_BINARY_NAME§ init` writes or updates:
 
@@ -279,6 +285,13 @@ skips that provider activation path.
 
 During the initialization gate, shell fallbacks read one mandatory document per command;
 consecutive invalid reads instruct the agent to stop instead of trying path or command variants.
+Whatever the form, the agent is expected to read the whole document. Bash accepts, alone in a call:
+
+- `cat <document>` or `sed -n '<first>[,<last>]p' <document>`, optionally prefixed with `rtk`. The path
+  cannot hold spaces: read such a document with a file-read tool.
+- for GUARDRAILS.md, an existence test (`test -f <path>`, `[ -f <path> ]` or `[[ -f <path> ]]`),
+  `if [ -f <path> ]; then <read of that path>; fi`, or
+  `test -f <path> && <read of that path, or echo> || echo <text>`.
 
 Global setup repairs existing provider contract symlinks at both the active environment-resolved
 path and the provider's home-default path when they still target the name-derived global root and

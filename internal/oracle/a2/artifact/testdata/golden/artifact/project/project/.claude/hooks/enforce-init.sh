@@ -248,8 +248,8 @@ if [[ "$tool_name" == "ToolSearch" || "$tool_name" == "Glob" ]]; then
 fi
 
 # A subagent may research and hand back before it initializes: some have no
-# read tool, and every one ends with SubagentHandback. Only state-changing
-# tools wait for its reads.
+# read tool, and every one ends with SubagentHandback. Every other tool,
+# ordinary Bash included, waits for its reads.
 if is_subagent; then
   case "$tool_name" in
     Grep|WebFetch|WebSearch|SubagentHandback) exit 0 ;;
