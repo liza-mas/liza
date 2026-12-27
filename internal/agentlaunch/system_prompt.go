@@ -123,46 +123,52 @@ func SystemPromptContractsApply(req LaunchPlanRequest) bool {
 // root-level override, the same place model flags go.
 // write is false for an explanation: the file is built in memory, not refreshed.
 // subagents adds claude's subagent file.
-func injectSystemPromptArgs(args []string, provider, projectRoot string, write, subagents bool) ([]string, error) {
+// It also returns the sha256 of the GUARDRAILS.md in the injected contracts,
+// empty when they hold none.
+func injectSystemPromptArgs(args []string, provider, projectRoot string, write, subagents bool) ([]string, string, error) {
 	// Only an opted-in project gets here with a stale gate: the default fell back.
 	if reason := staleGateReason(projectRoot, provider); reason != "" {
-		return nil, errors.New(reason)
+		return nil, "", errors.New(reason)
 	}
 	mode := embedded.SystemPromptModeMultiAgent
-	path, content, err := embedded.SystemPromptFilePath(projectRoot, mode), []byte(nil), error(nil)
+	path := embedded.SystemPromptFilePath(projectRoot, mode)
+	var content []byte
+	var sources map[string]string
+	var err error
 	if write {
-		path, content, err = embedded.EnsureSystemPromptFile(projectRoot, mode)
+		path, content, sources, err = embedded.EnsureSystemPromptFile(projectRoot, mode)
 	} else {
-		content, _, err = embedded.BuildSystemPrompt(projectRoot, mode)
+		content, sources, err = embedded.BuildSystemPrompt(projectRoot, mode)
 	}
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	guardrailsSHA256 := sources["GUARDRAILS.md"]
 	if provider == "claude" {
 		args = append(args, "--append-system-prompt-file", path, "--exclude-dynamic-system-prompt-sections")
 		if !subagents {
-			return args, nil
+			return args, guardrailsSHA256, nil
 		}
 		subagentPath := embedded.SystemPromptFilePath(projectRoot, embedded.SystemPromptModeSubagent)
 		if write {
-			if subagentPath, _, err = embedded.EnsureSystemPromptFile(projectRoot, embedded.SystemPromptModeSubagent); err != nil {
-				return nil, err
+			if subagentPath, _, _, err = embedded.EnsureSystemPromptFile(projectRoot, embedded.SystemPromptModeSubagent); err != nil {
+				return nil, "", err
 			}
 		} else if _, _, err = embedded.BuildSystemPrompt(projectRoot, embedded.SystemPromptModeSubagent); err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		return append(args, "--append-subagent-system-prompt-file", subagentPath), nil
+		return append(args, "--append-subagent-system-prompt-file", subagentPath), guardrailsSHA256, nil
 	}
 	// Codex has no file key that adds instructions (model_instructions_file
 	// replaces its own), so the contracts travel as one argv string.
 	if setsCodexInstructions(args) {
-		return nil, fmt.Errorf("the codex arguments set %s, which would replace the contracts; remove it from agent_tools or run `%s use-system-prompt --revert`", codexInstructionsKey, brand.RuntimeValues().BinaryName)
+		return nil, "", fmt.Errorf("the codex arguments set %s, which would replace the contracts; remove it from agent_tools or run `%s use-system-prompt --revert`", codexInstructionsKey, brand.RuntimeValues().BinaryName)
 	}
 	value := codexDeveloperInstructions(content)
 	if len(value) >= maxCodexArgBytes {
-		return nil, fmt.Errorf("%s is too large for a codex argument (%d bytes, limit %d on Linux); shorten GUARDRAILS.md or run `%s use-system-prompt --revert`", path, len(value), maxCodexArgBytes, brand.RuntimeValues().BinaryName)
+		return nil, "", fmt.Errorf("%s is too large for a codex argument (%d bytes, limit %d on Linux); shorten GUARDRAILS.md or run `%s use-system-prompt --revert`", path, len(value), maxCodexArgBytes, brand.RuntimeValues().BinaryName)
 	}
-	return append([]string{"-c", value}, args...), nil
+	return append([]string{"-c", value}, args...), guardrailsSHA256, nil
 }
 
 // maxCodexArgBytes is Linux MAX_ARG_STRLEN (32 pages): one execve argument,

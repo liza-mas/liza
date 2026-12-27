@@ -773,8 +773,12 @@ func TestEnforceInitHook_OmitsAbsentGuardrailsFromMissingList(t *testing.T) {
 	defer os.RemoveAll(stateDir)
 
 	output := runHook(t, hookPath, bashPayload(t, sessionID, projectRoot, "git diff --cached"), 2)
-	if strings.Contains(output, "GUARDRAILS.md") {
-		t.Fatalf("missing-doc message should omit absent GUARDRAILS.md, got:\n%s", output)
+	if strings.Contains(output, "/GUARDRAILS.md") {
+		t.Fatalf("missing-doc message should not list absent GUARDRAILS.md, got:\n%s", output)
+	}
+	// Silence made agents probe for it (DEV-1294).
+	if !strings.Contains(output, "This checkout has no GUARDRAILS.md: skip it") {
+		t.Fatalf("missing-doc message should say GUARDRAILS.md is absent, got:\n%s", output)
 	}
 	if !strings.Contains(output, "~/"+paths.GlobalDirName()+"/AGENT_TOOLS.md") || !strings.Contains(output, "The applicable mode contract from the Mode Selection Gate") {
 		t.Fatalf("missing-doc message should still mention remaining required docs, got:\n%s", output)

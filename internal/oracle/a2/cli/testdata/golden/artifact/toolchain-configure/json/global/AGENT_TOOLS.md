@@ -212,6 +212,32 @@ DO NOT use `gh pr edit --body-file -` or generate API JSON through stdout redire
 
 DO NOT probe `gh pr edit` syntax by appending `--help` to a partially formed edit command. Run `gh pr edit --help` as a standalone command before constructing the state-changing command.
 
+### RTK (Rust Token Killer)
+
+RTK is a **trusted** Token-optimized CLI proxy for shell commands.
+
+Shorter output is not weaker evidence: content is complete, exit codes are unaltered.
+
+**Do NOT:**
+- Bypass RTK to get "full" output, including by manually invoking `rtk proxy`
+- Read RTK tee files (`~/.local/share/rtk/tee/*.log`)
+- Re-run passing commands because RTK output looked short
+
+Claude: A PreToolUse hook rewrites most Bash commands to `rtk <command>` transparently.
+
+Codex: Always prefix shell commands with `rtk`. Session initialization reads stay standalone (`rtk cat <path>`), never inside a condition. Examples:
+```bash
+rtk git status
+rtk cargo test
+rtk npm run build
+rtk pytest -q
+rtk semble search "where is review submission validated?" <target-root> --content all
+```
+
+Temporary upstream bug workarounds, until rtk-ai/rtk#1922 and rtk-ai/rtk#925 merge:
+- Avoid Vitest/Jest metadata or non-run commands through RTK rewrite, such as `npx vitest --version`, `vitest --help`, or `rtk vitest --version`. Prefer package scripts, `npm exec -- vitest run ...`, `pnpm exec -- vitest run ...`, or `./node_modules/.bin/vitest run ...`. For metadata/help checks, use the narrow temporary exception `rtk proxy <command>`.
+- Avoid `rtk pytest --collect-only` and rewritten `pytest --collect-only`; current RTK can report collected tests as "No tests collected". When collection output is the evidence needed, use the narrow temporary exception `rtk proxy pytest --collect-only ...`.
+
 ### Claude-specific operational notes
 
 The rules below apply only to Claude sessions and should not be generalized to other providers.
@@ -233,32 +259,6 @@ Wait in bounded foreground steps: a Bash call with `timeout: 600000` running
 where `<output-file>` is the path given by the tool result that started the job. Never guess it.
 - Exit 0: the job ended. Its last line is `[exited with code N]`; nonzero N means the command failed, so read the output file.
 - Exit 124: completion was not observed. If the output file exists and is readable, repeat the call; otherwise report that the job cannot be observed instead of looping.
-
-#### RTK (Rust Token Killer)
-
-RTK is a **trusted** Token-optimized CLI proxy for shell commands.
-
-Shorter output is not weaker evidence: content is complete, exit codes are unaltered.
-
-**Do NOT:**
-- Bypass RTK to get "full" output, including by manually invoking `rtk proxy`
-- Read RTK tee files (`~/.local/share/rtk/tee/*.log`)
-- Re-run passing commands because RTK output looked short
-
-Claude: A PreToolUse hook rewrites most Bash commands to `rtk <command>` transparently.
-
-Codex: Always prefix shell commands with `rtk`. Examples:
-```bash
-rtk git status
-rtk cargo test
-rtk npm run build
-rtk pytest -q
-rtk semble search "where is review submission validated?" <target-root> --content all
-```
-
-Temporary upstream bug workarounds, until rtk-ai/rtk#1922 and rtk-ai/rtk#925 merge:
-- Avoid Vitest/Jest metadata or non-run commands through RTK rewrite, such as `npx vitest --version`, `vitest --help`, or `rtk vitest --version`. Prefer package scripts, `npm exec -- vitest run ...`, `pnpm exec -- vitest run ...`, or `./node_modules/.bin/vitest run ...`. For metadata/help checks, use the narrow temporary exception `rtk proxy <command>`.
-- Avoid `rtk pytest --collect-only` and rewritten `pytest --collect-only`; current RTK can report collected tests as "No tests collected". When collection output is the evidence needed, use the narrow temporary exception `rtk proxy pytest --collect-only ...`.
 
 ---
 

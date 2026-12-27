@@ -98,8 +98,8 @@ TIMESTAMPS: YYYY-MM-DDTHH:MM:SSZ (ISO 8601 UTC). Generate: date -u +%Y-%m-%dT%H:
 
 FIRST ACTIONS:
 {{- if .SystemPromptMode}}
-1. The contracts (~/{{globalDirName}}/CORE.md, MULTI_AGENT_MODE.md, AGENT_TOOLS.md and {{.ProjectRoot}}/GUARDRAILS.md)
-   are in your system prompt. Treat them as read; do not re-read those files.
+1. The contracts under the "# Source:" headers are in your system prompt. Treat them as read; do not re-read those files.
+   Exception: first complete any read the session startup context still requires.
 {{- else}}
 1. Complete the CORE init sequence before anything else.
 {{- end}}

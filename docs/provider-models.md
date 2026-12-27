@@ -125,4 +125,6 @@ default since ADR-0253): unless the project ran `liza use-system-prompt
 --revert`, Claude and Codex lane agents (Codex not on Windows) get the
 contracts in their system prompt instead;
 their launcher sets `LIZA_SYSTEM_PROMPT_CONTRACTS=1`, the bootstrap prompt drops
-the read demand and `enforce-init.sh` lets them through.
+the read demand and `enforce-init.sh` lets them through, unless the session
+checkout's GUARDRAILS.md is not the injected one: that read stays required
+(ADR-0244).

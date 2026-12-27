@@ -88,7 +88,8 @@ CORE read only duplicated the system prompt.
 
 **Limitations accepted:**
 - Agents learn the accepted read shapes from the hook's rejection, not in
-  advance, so the first malformed read still costs a turn.
+  advance, so the first malformed read still costs a turn. (Codex learns them
+  at startup since the 2026-12-27 amendment.)
 - From the ADR-0111 amendment: a contract link removed or retargeted after init
   lets a session clear the gate without the contract.
 - Step 1 avoids the word "initialization", which the non-default-brand scanners
@@ -108,6 +109,38 @@ CORE link probe uses the same root, replacing its separate `probe_root`.
 The hook also accepts a single `rtk` prefix on standalone `cat` and `sed -n`
 initialization reads so Codex can follow its shell tool guidance. The existing
 command, argument, and document path checks apply after removing the prefix.
+
+## Amendment — 2026-12-27: the hooks say which reads remain (DEV-1294)
+
+CORE asks for GUARDRAILS.md "if present". The gate already knew whether it was,
+but nothing said so, and nothing gave a command it accepts. Codex agents probed
+with shell conditionals outside the accepted forms and met `STOP_RETRYING`: 162
+of 305 blocked calls in one machine's logs. In system-prompt mode, the bootstrap
+prompt and the header of the built files also claimed CORE.md or GUARDRAILS.md
+as loaded in sessions where they were not.
+
+- **Only the hooks state what remains.** `session-context.sh` says at startup,
+  and `enforce-init.sh` in each refusal, when the checkout has no GUARDRAILS.md.
+  The bootstrap prompt and the built files' header are written before the
+  session exists: they defer to the startup context and name neither file as
+  loaded.
+- **Codex gets commands.** It reads with the shell only, so startup and refusals
+  give each unread document as the `cat <path>` the gate accepts, the mode
+  contract and CORE.md included. The gate accepts no quoting; under a checkout
+  path that needs some, project documents are given relative to the checkout.
+  Other CLIs keep absolute paths, for their Read tool.
+- **An injected GUARDRAILS.md counts only when it is the checkout's.** The
+  launcher passes the sha256 of the copy it injected in
+  `<PREFIX>_SYSTEM_PROMPT_GUARDRAILS_SHA256`. When the session checkout's file has
+  another hash, or the variable is missing, startup orders the read and the gate
+  requires it. This extends the 2026-11-21 amendment to injected sessions. A lane
+  started by an older supervisor on refreshed hooks reads it once more than
+  needed. Pairing sessions have no launcher and keep the staleness check of
+  ADR-0236.
+- **The accepted read forms are unchanged.** Accepting the reported conditionals
+  would have left agents asking a question the hook can answer.
+- **The Codex RTK rule left the Claude-only notes** of `AGENT_TOOLS.md`, where its
+  own heading told Codex to ignore it.
 
 ## Related Decisions
 

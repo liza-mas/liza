@@ -1785,3 +1785,16 @@ contract in `sprint-governance.md` and needs its own review.
 `reportResumeTransitions`, or any report of a plain resume creating work past an
 open checkpoint or HALT: apply the gate to every operator pass, then remove this
 entry.
+
+## The init gate credits a partial read as a full one
+
+**What:** `enforce-init.sh` marks a mandatory document as read for any accepted
+form, so `sed -n 1p GUARDRAILS.md` (or a native Read with a limit) counts as the
+whole file.
+
+**Why deferred:** the gate sees the command, not what the agent received, and
+long documents are legitimately read in several ranges. Startup already asks for
+full reads. No skipped content was observed (DEV-1294).
+
+**Payback trigger:** an agent observed skipping required contract content after a
+partial read.

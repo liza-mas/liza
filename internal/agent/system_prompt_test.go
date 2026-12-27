@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -62,13 +63,13 @@ func TestSystemPromptContractsEnvFollowsInjection(t *testing.T) {
 	name := brand.EnvName("SYSTEM_PROMPT_CONTRACTS")
 	subagent := brand.EnvName("SUBAGENT_SYSTEM_PROMPT_CONTRACTS")
 	base := []string{"PATH=/bin", name + "=1", subagent + "=1"} // inherited from an injected parent session
-	if got := systemPromptContractsEnv(base, false, false); !slices.Equal(got, []string{"PATH=/bin"}) {
+	if got := systemPromptContractsEnv(base, agentlaunch.LaunchPlan{}); !slices.Equal(got, []string{"PATH=/bin"}) {
 		t.Fatalf("non-injected env = %v, want both inherited bypasses removed", got)
 	}
-	if got := systemPromptContractsEnv(base, true, false); !slices.Equal(got, []string{"PATH=/bin", name + "=1"}) {
+	if got := systemPromptContractsEnv(base, agentlaunch.LaunchPlan{SystemPromptContracts: true}); !slices.Equal(got, []string{"PATH=/bin", name + "=1"}) {
 		t.Fatalf("injected without subagent file: env = %v, want the subagent bypass removed", got)
 	}
-	if got := systemPromptContractsEnv(base[:1], true, true); !slices.Equal(got, []string{"PATH=/bin", name + "=1", subagent + "=1"}) {
+	if got := systemPromptContractsEnv(base[:1], agentlaunch.LaunchPlan{SystemPromptContracts: true, SubagentSystemPromptContracts: true}); !slices.Equal(got, []string{"PATH=/bin", name + "=1", subagent + "=1"}) {
 		t.Fatalf("injected env = %v", got)
 	}
 }
@@ -216,5 +217,81 @@ func TestBootstrapPromptFollowsLaunchDecision(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The gate credits an injected GUARDRAILS.md only when it is the session
+// checkout's, so the launch must name the copy it injected (DEV-1294).
+func TestLaunchNamesTheInjectedGuardrails(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake CLI shell script test requires /bin/sh")
+	}
+	executable := filepath.Join(t.TempDir(), "fake-cli")
+	if err := os.WriteFile(executable, []byte("#!/bin/sh\necho '2.1.267 (Claude Code)'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	name := brand.EnvName("SYSTEM_PROMPT_GUARDRAILS_SHA256")
+	const guardrails = "# guardrails\n\nproject rule\n\n\n" // the bundle trims the end; the hash is the file's
+	for _, choice := range systemPromptChoices {
+		for _, present := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/present=%v", choice.name, present), func(t *testing.T) {
+				root := systemPromptChoiceProject(t, choice.name)
+				if present {
+					writeGuidanceFile(t, filepath.Join(root, "GUARDRAILS.md"), guardrails)
+				}
+				for _, provider := range []string{"claude", "codex"} {
+					var want []string
+					if choice.inject && present {
+						want = []string{fmt.Sprintf("%x", sha256.Sum256([]byte(guardrails)))}
+					}
+					cmd, cleanup, err := NewCLIAgent("").buildRunCommand(context.Background(), LLMAgentRunRequest{
+						BackendName: "custom", AgentID: "coder-1", ProjectRoot: root,
+						Environment: []string{"PATH=/bin", name + "=inherited"},
+						RuntimeConfig: models.Config{AgentTools: map[string]models.AgentToolConfig{"custom": {
+							Backend: string(providers.BackendCLI), ProviderKey: provider, Executable: executable, RunArgs: []string{"--version"},
+						}}},
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					cleanup()
+					var got []string
+					for _, entry := range cmd.Env {
+						if value, ok := strings.CutPrefix(entry, name+"="); ok {
+							got = append(got, value)
+						}
+					}
+					if !slices.Equal(got, want) { // counts only: values stay out of test output (G1.4)
+						t.Errorf("%s headless launch: %s is set %d times, want %d, or its value is not the injected file's hash", provider, name, len(got), len(want))
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestInteractiveLaunchNamesTheInjectedGuardrails(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake CLI shell script test requires /bin/sh")
+	}
+	root := systemPromptModeProject(t, false)
+	writeGuidanceFile(t, filepath.Join(root, "GUARDRAILS.md"), "# guardrails\n")
+	name := brand.EnvName("SYSTEM_PROMPT_GUARDRAILS_SHA256")
+	binDir := t.TempDir()
+	// The fake CLI compares by itself, so no environment value leaves it (G1.4).
+	script := fmt.Sprintf("#!/bin/sh\n[ \"$%s\" = %x ] || exit 3\n", name, sha256.Sum256([]byte("# guardrails\n")))
+	if err := os.WriteFile(filepath.Join(binDir, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir) // the launcher looks the CLI up here
+	code, err := NewCLIAgent("").RunInteractive(context.Background(), LLMAgentInteractiveRequest{
+		BackendName: "claude", AgentID: "coder-1", ProjectRoot: root, LaunchGate: immediateLaunchGate,
+		Environment: []string{"PATH=" + binDir, name + "=inherited"},
+	})
+	if err != nil || (code != 0 && code != 3) {
+		t.Fatalf("RunInteractive exit=%d err=%v", code, err)
+	}
+	if code == 3 {
+		t.Fatalf("interactive launch: %s is not the injected file's hash", name)
 	}
 }

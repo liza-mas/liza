@@ -143,11 +143,13 @@ func TestAgentToolsContractStatesClaudeSubmitCeiling(t *testing.T) {
 	}
 	text := string(content)
 	start := strings.Index(text, "#### Background Jobs - Claude only")
-	end := strings.Index(text, "#### RTK")
-	if start < 0 || end < start {
+	if start < 0 {
 		t.Fatalf("Claude background-jobs section not found")
 	}
-	section := text[start:end]
+	section, _, found := strings.Cut(text[start:], "\n---\n")
+	if !found {
+		t.Fatalf("Claude background-jobs section has no end")
+	}
 	for _, want := range []string{"`submit-for-review`", "`run_in_background: true`", "`timeout: " + claudeCeiling + "`", "30 min"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("Claude background-jobs section missing %q", want)

@@ -437,10 +437,14 @@ func TestSessionContextHook_FiltersMissingPairingProjectDocs(t *testing.T) {
 		!strings.Contains(context, "~/"+paths.GlobalDirName()+"/COLLABORATION_CONTINUITY.md") {
 		t.Fatalf("startup context missing required Pairing globals, got:\n%s", context)
 	}
-	for _, notWant := range []string{"REPOSITORY.md", "docs/USAGE.md", "GUARDRAILS.md"} {
+	for _, notWant := range []string{"REPOSITORY.md", "docs/USAGE.md", emitted(projectRoot) + "/GUARDRAILS.md"} {
 		if strings.Contains(context, notWant) {
 			t.Fatalf("startup context should filter missing %q, got:\n%s", notWant, context)
 		}
+	}
+	// CORE asks for GUARDRAILS.md "if present": silence made agents probe (DEV-1294).
+	if !strings.Contains(context, "This checkout has no GUARDRAILS.md: skip it") {
+		t.Fatalf("startup context does not say GUARDRAILS.md is absent, got:\n%s", context)
 	}
 }
 

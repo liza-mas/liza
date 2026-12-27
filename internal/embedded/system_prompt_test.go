@@ -173,7 +173,7 @@ func TestSystemPromptOptOutLifecycle(t *testing.T) {
 		t.Fatal("a fresh project must not be opted out")
 	}
 	// Lanes built the mode file at launch without a marker.
-	if _, _, err := EnsureSystemPromptFile(root, SystemPromptModeMultiAgent); err != nil {
+	if _, _, _, err := EnsureSystemPromptFile(root, SystemPromptModeMultiAgent); err != nil {
 		t.Fatal(err)
 	}
 	dry, err := DisableSystemPromptMode(root, true)
@@ -448,14 +448,14 @@ func TestEnforceInitHookPassesOnlyInjectedSessions(t *testing.T) {
 
 func TestEnsureSystemPromptFileTracksSourceChanges(t *testing.T) {
 	root := setupSystemPromptProject(t)
-	path, _, err := EnsureSystemPromptFile(root, SystemPromptModeMultiAgent)
+	path, _, _, err := EnsureSystemPromptFile(root, SystemPromptModeMultiAgent)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "GUARDRAILS.md"), []byte("# guardrails\n\nnew lesson\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := EnsureSystemPromptFile(root, SystemPromptModeMultiAgent); err != nil {
+	if _, _, _, err := EnsureSystemPromptFile(root, SystemPromptModeMultiAgent); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(readFile(t, path), "new lesson") {
@@ -491,12 +491,18 @@ func TestSessionContextHookSystemPromptContracts(t *testing.T) {
 	}
 }
 
+// injectedGuardrailsEnv is what a launch sets when it injected this GUARDRAILS.md.
+func injectedGuardrailsEnv(content string) string {
+	return brand.EnvName("SYSTEM_PROMPT_GUARDRAILS_SHA256") + "=" + sha256Hex([]byte(content))
+}
+
 // The built files skip absent project documents, so the injected-contracts
 // note must name only those present (DEV-951).
 func TestSessionContextHookInjectedClaimNamesExistingDocs(t *testing.T) {
 	hook := writeSessionContextHook(t)
 	agent := brand.EnvName("AGENT_ID") + "=coder-1"
 	injected := brand.EnvName("SYSTEM_PROMPT_CONTRACTS") + "=1"
+	named := injectedGuardrailsEnv("# guardrails\n") // as writePairingProjectDocs writes it
 	for _, tc := range []struct {
 		name    string
 		env     []string
@@ -506,14 +512,14 @@ func TestSessionContextHookInjectedClaimNamesExistingDocs(t *testing.T) {
 	}{
 		{"pairing without project docs", []string{injected}, false,
 			[]string{"CORE.md, PAIRING_MODE.md, AGENT_TOOLS.md, COLLABORATION_CONTINUITY.md)"},
-			[]string{"GUARDRAILS.md", "REPOSITORY.md", "docs/USAGE.md"}},
+			[]string{", GUARDRAILS.md", "REPOSITORY.md", "docs/USAGE.md"}},
 		{"pairing with project docs", []string{injected}, true,
 			[]string{"CORE.md, PAIRING_MODE.md, AGENT_TOOLS.md, COLLABORATION_CONTINUITY.md, GUARDRAILS.md, REPOSITORY.md, docs/USAGE.md)"},
 			nil},
 		{"multi-agent without project docs", []string{agent, injected}, false,
 			[]string{"CORE.md, MULTI_AGENT_MODE.md, AGENT_TOOLS.md)"},
-			[]string{"GUARDRAILS.md"}},
-		{"multi-agent with project docs", []string{agent, injected}, true,
+			[]string{", GUARDRAILS.md"}},
+		{"multi-agent with project docs", []string{agent, injected, named}, true,
 			[]string{"CORE.md, MULTI_AGENT_MODE.md, AGENT_TOOLS.md, GUARDRAILS.md)"},
 			[]string{"REPOSITORY.md", "docs/USAGE.md"}},
 	} {
@@ -659,7 +665,7 @@ func TestSessionContextHookNamesStalePairingSources(t *testing.T) {
 		{name: "removed document", marker: true, env: []string{injected}, output: "removed REPOSITORY.md\n", probed: true,
 			claim: "COLLABORATION_CONTINUITY.md, GUARDRAILS.md)", removed: "REPOSITORY.md"},
 		{name: "probe failure", marker: true, env: []string{injected}, code: 1, probed: true, mandatory: true},
-		{name: "multi-agent", marker: true, env: []string{agent, injected}, output: "changed GUARDRAILS.md\n",
+		{name: "multi-agent", marker: true, env: []string{agent, injected, injectedGuardrailsEnv("# guardrails\n")}, output: "changed GUARDRAILS.md\n",
 			claim: "CORE.md, MULTI_AGENT_MODE.md, AGENT_TOOLS.md, GUARDRAILS.md)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

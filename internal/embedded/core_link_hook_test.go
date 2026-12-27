@@ -212,7 +212,7 @@ func TestForcedReadSessionWithoutCoreLinkMustReadCore(t *testing.T) {
 	s.gate(t, bashPayload(t, s.sessionID, s.root, "git status"), nil, 0)
 
 	context := s.context(t, nil)
-	if !strings.Contains(context, "CORE.md is NOT loaded") || !strings.Contains(context, coreDoc+", ~/"+paths.GlobalDirName()+"/PAIRING_MODE.md") {
+	if !strings.Contains(context, "CORE.md is NOT loaded") || !strings.Contains(context, "`cat "+coreDoc+"`, `cat ~/"+paths.GlobalDirName()+"/PAIRING_MODE.md`") {
 		t.Fatalf("session context does not list CORE.md first:\n%s", context)
 	}
 }

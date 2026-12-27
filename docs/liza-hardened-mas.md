@@ -164,7 +164,9 @@ tool calls until the agent has read the mode-specific contract, `AGENT_TOOLS.md`
 Session state tracked via `${TMPDIR:-/tmp}/liza-init-gate-${session_id}`. Once cleared, the gate is transparent.
 Exception (ADR-0236, default for lanes since ADR-0253): a Claude or Codex lane session whose launcher
 injected the contracts into its system prompt runs with `LIZA_SYSTEM_PROMPT_CONTRACTS=1`, and the
-gate lets it through because the reads it forces are already done. Every other session stays gated.
+gate lets it through because the reads it forces are already done. It still requires GUARDRAILS.md when
+the session checkout's file is not the injected one, and CORE.md when the CLI does not load it. Every
+other session stays gated.
 
 **Canary test (all providers):** Four "secret words" are embedded across four contract files.
 The contract instructs agents to display them at session start — a

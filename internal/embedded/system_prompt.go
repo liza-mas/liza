@@ -163,7 +163,7 @@ func BuildSystemPrompt(projectRoot, mode string) ([]byte, map[string]string, err
 	}
 	rule := strings.Repeat("=", 78)
 	var buf bytes.Buffer
-	fmt.Fprintf(&buf, "# %s contracts (%s mode)\n\nThe files below are the %s contracts, copied verbatim, one section per file.\nThey are already loaded: treat them as read and do not re-read the source files with tools.\nThey carry the weight they would have as files read at session start, no more: they do not take precedence over the user's own instructions (CLAUDE.md, AGENTS.md).\nCORE.md is not repeated here: your CLI loads it through its contract link to ~/%s/CORE.md.\n", brand.NameTitle, strings.ReplaceAll(mode, "_", "-"), brand.NameTitle, paths.GlobalDirName())
+	fmt.Fprintf(&buf, "# %s contracts (%s mode)\n\nThe files below are the %s contracts, copied verbatim, one section per file.\nThey are already loaded: treat them as read and do not re-read the source files with tools, unless the session startup context tells you to read one.\nThey carry the weight they would have as files read at session start, no more: they do not take precedence over the user's own instructions (CLAUDE.md, AGENTS.md).\nCORE.md is not repeated here: your CLI normally loads it through its contract link to ~/%s/CORE.md. If the session startup context says it is not loaded, read it first.\n", brand.NameTitle, strings.ReplaceAll(mode, "_", "-"), brand.NameTitle, paths.GlobalDirName())
 	sources := map[string]string{}
 	for _, part := range parts {
 		label := part.label()
@@ -191,20 +191,21 @@ func BuildSystemPrompt(projectRoot, mode string) ([]byte, map[string]string, err
 
 // EnsureSystemPromptFile rebuilds mode's file from the current sources and
 // rewrites it only when the bytes changed (GUARDRAILS.md grows lessons during
-// a run). It returns the file path and content.
-func EnsureSystemPromptFile(projectRoot, mode string) (string, []byte, error) {
-	content, _, err := BuildSystemPrompt(projectRoot, mode)
+// a run). It returns the file path, its content and the sha256 of each source
+// in it, by label.
+func EnsureSystemPromptFile(projectRoot, mode string) (string, []byte, map[string]string, error) {
+	content, sources, err := BuildSystemPrompt(projectRoot, mode)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	path := SystemPromptFilePath(projectRoot, mode)
 	if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, content) {
-		return path, content, nil
+		return path, content, sources, nil
 	}
 	if err := writeFileAtomic(path, content); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
-	return path, content, nil
+	return path, content, sources, nil
 }
 
 // StalePairingSources compares the pairing sources with the marker, which

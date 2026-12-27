@@ -213,11 +213,27 @@ if is_subagent && [[ "${!brand_subagent_contracts_var:-}" == "1" && "$agent_type
   touch "$STATE_DIR/AGENT_TOOLS.done" "$STATE_DIR/MODE.done" "$STATE_DIR/GUARDRAILS.done"
 fi
 
+# A lane's launcher names the GUARDRAILS.md it injected by its sha256. The copy
+# counts only when it is this checkout's: a task worktree can hold another one
+# (ADR-0244). A pairing bundle has no launcher; its age is checked at startup.
+guardrails_supplied() {
+  local sum_var="LIZA""_SYSTEM_PROMPT_GUARDRAILS_SHA256" sum
+  [[ -z "${!brand_agent_id_var:-${LIZA_AGENT_ID:-}}" ]] && return 0
+  # Startup calls anything but a regular file absent; opening a pipe would hang.
+  [[ -f "$project_dir/GUARDRAILS.md" ]] || return 1
+  sum=$({ sha256sum < "$project_dir/GUARDRAILS.md" || shasum -a 256 < "$project_dir/GUARDRAILS.md"; } 2>/dev/null)
+  sum="${sum%% *}"
+  [[ -n "$sum" && "$sum" == "${!sum_var:-}" ]]
+}
+
 if ! is_subagent && [[ "${!brand_system_prompt_contracts_var:-}" == "1" ]]; then
-  [[ -f "$STATE_DIR/CORE.required" ]] || exit 0
-  # Everything but CORE.md is in the system prompt: only its read remains.
-  touch "$STATE_DIR/AGENT_TOOLS.done" "$STATE_DIR/MODE.done" "$STATE_DIR/GUARDRAILS.done" \
+  # These are in the system prompt. CORE.md never is, and GUARDRAILS.md may be
+  # another checkout's: those reads remain when needed.
+  touch "$STATE_DIR/AGENT_TOOLS.done" "$STATE_DIR/MODE.done" \
     "$STATE_DIR/REPOSITORY.done" "$STATE_DIR/USAGE.done" "$STATE_DIR/COLLABORATION_CONTINUITY.done"
+  if [[ ! -f "$STATE_DIR/GUARDRAILS.done" ]] && guardrails_supplied; then
+    touch "$STATE_DIR/GUARDRAILS.done"
+  fi
 fi
 
 mark_absent_project_docs_if_needed() {
@@ -281,6 +297,10 @@ clear_if_ready() {
 
   touch "$STATE_DIR/CLEARED"
 }
+
+# An injected session can have nothing left to read before its first call.
+clear_if_ready
+[[ -f "$STATE_DIR/CLEARED" ]] && exit 0
 
 is_required_doc_path() {
   case "$1" in
@@ -474,41 +494,69 @@ is_safe_guardrails_probe_wrapper() {
   is_plain_echo_command "$else_branch"
 }
 
-# Sets $missing to the unread mandatory documents, one "  - <path>" line each.
+# The init gate accepts no quoting: when the checkout path would need some, a
+# project document is read by its path relative to the checkout.
+checkout_needs_quoting() {
+  [[ ! "$project_dir" =~ ^[A-Za-z0-9_./:@%+,=-]+$ ]]
+}
+
+shell_doc_path() {
+  if checkout_needs_quoting; then
+    printf '%s' "${1#"$project_dir"/}"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+# Adds an unread document to $missing: its label, and for Codex, which reads
+# with the shell only, the command this gate accepts for its path.
+add_missing_doc() {
+  local label="$1" path="${2:-$1}"
+  missing+="
+  - $label"
+  if [[ "$(hook_provider)" == "codex" ]]; then
+    path=$(shell_doc_path "$path")
+    case "$path" in
+      "~/"*|/*|[A-Za-z]:/*) missing+=" (run: \`cat $path\`)" ;;
+      *) missing+=" (run from $project_dir: \`cat $path\`)" ;;
+    esac
+  fi
+}
+
+# Sets $missing to the unread mandatory documents, one "  - <path>" line each in
+# the order session-context.sh gives them, and says when GUARDRAILS.md is not among them because the checkout has none.
 collect_missing_init_docs() {
+  local mode_doc="PAIRING_MODE.md"
+  [[ -n "${!brand_agent_id_var:-${LIZA_AGENT_ID:-}}" ]] && mode_doc="MULTI_AGENT_MODE.md"
   mark_absent_project_docs_if_needed
   missing=""
   if [[ -f "$STATE_DIR/CORE.required" ]] && [[ ! -f "$STATE_DIR/CORE.done" ]]; then
     if is_subagent; then
-      missing="$missing
-  - ~/.liza/CORE.md (read it even if it is already in your context)"
+      add_missing_doc "~/.liza/CORE.md (read it even if it is already in your context)" "~/.liza/CORE.md"
     else
-      missing="$missing
-  - ~/.liza/CORE.md (your CLI does not load it through its contract link)"
+      add_missing_doc "~/.liza/CORE.md (your CLI does not load it through its contract link)" "~/.liza/CORE.md"
     fi
   fi
-  [[ ! -f "$STATE_DIR/AGENT_TOOLS.done" ]] && missing="$missing
-  - ~/.liza/AGENT_TOOLS.md"
   if [[ ! -f "$STATE_DIR/MODE.done" ]]; then
     if is_subagent; then
-      missing="$missing
-  - ~/.liza/SUBAGENT_MODE.md"
+      add_missing_doc "~/.liza/SUBAGENT_MODE.md"
     else
-      missing="$missing
-  - The applicable mode contract from the Mode Selection Gate"
+      add_missing_doc "The applicable mode contract from the Mode Selection Gate" "~/.liza/$mode_doc"
     fi
   fi
-  if requires_pairing_companion_docs; then
-    [[ -f "$project_dir/REPOSITORY.md" ]] && [[ ! -f "$STATE_DIR/REPOSITORY.done" ]] && missing="$missing
-  - $project_dir/REPOSITORY.md"
-    [[ -f "$project_dir/docs/USAGE.md" ]] && [[ ! -f "$STATE_DIR/USAGE.done" ]] && missing="$missing
-  - $project_dir/docs/USAGE.md"
-    [[ ! -f "$STATE_DIR/COLLABORATION_CONTINUITY.done" ]] && missing="$missing
-  - ~/.liza/COLLABORATION_CONTINUITY.md"
-  fi
+  [[ ! -f "$STATE_DIR/AGENT_TOOLS.done" ]] && add_missing_doc "~/.liza/AGENT_TOOLS.md"
   if [[ -f "$project_dir/GUARDRAILS.md" ]] && [[ ! -f "$STATE_DIR/GUARDRAILS.done" ]]; then
-    missing="$missing
-  - $project_dir/GUARDRAILS.md"
+    add_missing_doc "$project_dir/GUARDRAILS.md"
+  fi
+  if requires_pairing_companion_docs; then
+    [[ -f "$project_dir/REPOSITORY.md" ]] && [[ ! -f "$STATE_DIR/REPOSITORY.done" ]] && add_missing_doc "$project_dir/REPOSITORY.md"
+    [[ -f "$project_dir/docs/USAGE.md" ]] && [[ ! -f "$STATE_DIR/USAGE.done" ]] && add_missing_doc "$project_dir/docs/USAGE.md"
+    [[ ! -f "$STATE_DIR/COLLABORATION_CONTINUITY.done" ]] && add_missing_doc "~/.liza/COLLABORATION_CONTINUITY.md"
+  fi
+  if [[ -n "$missing" && ! -f "$project_dir/GUARDRAILS.md" ]]; then
+    missing+="
+
+This checkout has no GUARDRAILS.md: skip it and do not check for it."
   fi
   return 0
 }

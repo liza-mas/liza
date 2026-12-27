@@ -92,6 +92,10 @@ type LaunchPlan struct {
 	ACPXEventMode        string
 	// SystemPromptContracts: Args inject the contracts (use-system-prompt mode).
 	SystemPromptContracts bool
+	// SystemPromptGuardrailsSHA256 is the hash of the GUARDRAILS.md those
+	// contracts hold, empty when they hold none. The session hooks compare it
+	// with the session checkout's file.
+	SystemPromptGuardrailsSHA256 string
 	// SubagentSystemPromptContracts: Args also give the CLI's subagents the
 	// subagent contracts (claude only).
 	SubagentSystemPromptContracts bool
@@ -256,12 +260,12 @@ func ResolveLaunchPlan(req LaunchPlanRequest) (LaunchPlan, error) {
 	if err != nil {
 		return LaunchPlan{}, err
 	}
-	systemPromptContracts, subagentSystemPromptContracts := false, false
+	systemPromptContracts, subagentSystemPromptContracts, guardrailsSHA256 := false, false, ""
 	provider, systemPromptFallback := systemPromptDecision(req, toolName, tool)
 	if provider != "" {
 		// Claude documents --append-subagent-system-prompt-file for -p runs only.
 		subagentSystemPromptContracts = provider == "claude" && !req.Interactive
-		args, err = injectSystemPromptArgs(args, provider, req.ProjectRoot, !req.Explain, subagentSystemPromptContracts)
+		args, guardrailsSHA256, err = injectSystemPromptArgs(args, provider, req.ProjectRoot, !req.Explain, subagentSystemPromptContracts)
 		if err != nil {
 			return LaunchPlan{}, fmt.Errorf("%s system prompt contracts: %w", toolName, err)
 		}
@@ -301,6 +305,7 @@ func ResolveLaunchPlan(req LaunchPlanRequest) (LaunchPlan, error) {
 		ACPXEventMode:         strings.TrimSpace(tool.ACPXEventMode),
 		SystemPromptContracts: systemPromptContracts,
 
+		SystemPromptGuardrailsSHA256:  guardrailsSHA256,
 		SubagentSystemPromptContracts: subagentSystemPromptContracts,
 	}, nil
 }

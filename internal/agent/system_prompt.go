@@ -10,18 +10,24 @@ import (
 
 // systemPromptContractsEnv sets the variables that let a session (and,
 // separately, its subagents) past enforce-init.sh and drop session-context.sh's
-// read instruction, only when the launch injected those contracts; inherited
-// values are removed otherwise.
-func systemPromptContractsEnv(base []string, injected, subagentInjected bool) []string {
+// read instruction, only when the launch injected those contracts, and name the
+// GUARDRAILS.md among them; inherited values are removed otherwise. The zero
+// plan injects nothing.
+func systemPromptContractsEnv(base []string, plan agentlaunch.LaunchPlan) []string {
 	name := brand.EnvName("SYSTEM_PROMPT_CONTRACTS")
+	guardrailsName := brand.EnvName("SYSTEM_PROMPT_GUARDRAILS_SHA256")
 	subagentName := brand.EnvName("SUBAGENT_SYSTEM_PROMPT_CONTRACTS")
 	out := slices.DeleteFunc(slices.Clone(base), func(entry string) bool {
-		return strings.HasPrefix(entry, name+"=") || strings.HasPrefix(entry, subagentName+"=")
+		key, _, _ := strings.Cut(entry, "=")
+		return key == name || key == guardrailsName || key == subagentName
 	})
-	if injected {
+	if plan.SystemPromptContracts {
 		out = append(out, name+"=1")
 	}
-	if subagentInjected {
+	if plan.SystemPromptGuardrailsSHA256 != "" {
+		out = append(out, guardrailsName+"="+plan.SystemPromptGuardrailsSHA256)
+	}
+	if plan.SubagentSystemPromptContracts {
 		out = append(out, subagentName+"=1")
 	}
 	return out

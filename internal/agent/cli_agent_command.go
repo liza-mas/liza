@@ -41,7 +41,7 @@ func (d *CLIAgent) buildRunCommand(ctx context.Context, req LLMAgentRunRequest) 
 		return nil, nil, err
 	}
 	logSystemPromptFallback(plan, req.AgentID)
-	cmdEnv = systemPromptContractsEnv(agentTaskEnv(cmdEnv, req.TaskID), plan.SystemPromptContracts, plan.SubagentSystemPromptContracts)
+	cmdEnv = systemPromptContractsEnv(agentTaskEnv(cmdEnv, req.TaskID), plan)
 	if d.masker != nil {
 		d.masker.AddEntries(cmdEnv)
 	}

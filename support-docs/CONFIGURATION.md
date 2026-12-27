@@ -115,8 +115,12 @@ file links to `~/§BRAND_GLOBAL_DIRNAME§/CORE.md`. When it does, startup notes
 that CORE.md is already loaded; when it does not, or the check cannot run, the
 agent is told to read it and the init gate requires that read. The gate requires
 the other mandatory documents, except for lane sessions whose launcher put the
-contracts in their system prompt (the lane default, ADR-0236 and ADR-0253),
-which need only the CORE.md read. A pairing session launched with `pairing.md`
+contracts in their system prompt (the lane default, ADR-0236 and ADR-0253).
+Those need only the CORE.md read, and the GUARDRAILS.md read when the injected
+copy is not confirmed to be the session checkout's (a task worktree can hold
+another one). Startup and the gate's refusals say when the checkout has no
+GUARDRAILS.md, so agents need not check for it, and give Codex the exact
+`cat <path>` command for each document still to read (ADR-0244). A pairing session launched with `pairing.md`
 is also told which of that file's sources changed since it was built, and to read
 them, and which project documents in it were deleted since, to disregard them;
 the gate does not enforce those reads. A Claude subagent has a gate of its own

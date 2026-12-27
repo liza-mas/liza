@@ -252,9 +252,48 @@ core_link_loaded() {
   [[ "$probe" == "active "* ]]
 }
 
-core_read_instruction=""
+# The init gate accepts no quoting: when the checkout path would need some, a
+# project document is read by its path relative to the checkout.
+checkout_needs_quoting() {
+  [[ ! "$project_dir" =~ ^[A-Za-z0-9_./:@%+,=-]+$ ]]
+}
+
+shell_doc_path() {
+  if checkout_needs_quoting; then
+    printf '%s' "${1#"$project_dir"/}"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+# Codex reads with the shell only: it gets each document as the command the
+# init gate accepts. The other CLIs get the path, for their Read tool.
+doc_ref() {
+  if [[ "$(hook_provider)" == "codex" ]]; then
+    printf '`cat %s`' "$(shell_doc_path "$1")"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+# A lane's launcher names the GUARDRAILS.md it injected by its sha256. The copy
+# counts only when it is this checkout's: a task worktree can hold another one
+# (ADR-0244). A pairing bundle has no launcher; its age is checked at startup.
+guardrails_supplied() {
+  local sum_var="LIZA""_SYSTEM_PROMPT_GUARDRAILS_SHA256" sum
+  [[ -z "$agent_id_value" ]] && return 0
+  sum=$({ sha256sum < "$project_dir/GUARDRAILS.md" || shasum -a 256 < "$project_dir/GUARDRAILS.md"; } 2>/dev/null)
+  sum="${sum%% *}"
+  [[ -n "$sum" && "$sum" == "${!sum_var:-}" ]]
+}
+
+core_not_loaded=""
 if ! core_link_loaded; then
-  core_read_instruction="~/.liza/CORE.md is NOT loaded: your CLI's contract file does not link to it. MANDATORY: Read ~/.liza/CORE.md fully before anything else. "
+  core_not_loaded="~/.liza/CORE.md is NOT loaded: your CLI's contract file does not link to it."
+fi
+guardrails_absent=""
+if [[ ! -f "$project_dir/GUARDRAILS.md" ]]; then
+  guardrails_absent="This checkout has no GUARDRAILS.md: skip it and do not check for it"
 fi
 
 brand_system_prompt_contracts_var="LIZA""_SYSTEM_PROMPT_CONTRACTS"
@@ -290,12 +329,20 @@ if [[ "$contracts_injected" == "1" && -z "$agent_id_value" && -f "$project_dir/.
 fi
 if [[ "$contracts_injected" == "1" ]]; then
   if [[ -n "$agent_id_value" ]]; then
-    injected_docs=(CORE.md MULTI_AGENT_MODE.md AGENT_TOOLS.md)
+    injected_docs=(MULTI_AGENT_MODE.md AGENT_TOOLS.md)
   else
-    injected_docs=(CORE.md PAIRING_MODE.md AGENT_TOOLS.md COLLABORATION_CONTINUITY.md)
+    injected_docs=(PAIRING_MODE.md AGENT_TOOLS.md COLLABORATION_CONTINUITY.md)
   fi
+  [[ -z "$core_not_loaded" ]] && injected_docs=(CORE.md "${injected_docs[@]}")
   # The built files skip absent project documents: name only those present.
-  [[ -f "$project_dir/GUARDRAILS.md" ]] && injected_docs+=(GUARDRAILS.md)
+  guardrails_unconfirmed=0
+  if [[ -z "$guardrails_absent" ]]; then
+    if guardrails_supplied; then
+      injected_docs+=(GUARDRAILS.md)
+    else
+      guardrails_unconfirmed=1
+    fi
+  fi
   if [[ -z "$agent_id_value" ]]; then
     [[ -f "$project_dir/REPOSITORY.md" ]] && injected_docs+=(REPOSITORY.md)
     [[ -f "$project_dir/docs/USAGE.md" ]] && injected_docs+=(docs/USAGE.md)
@@ -306,14 +353,21 @@ if [[ "$contracts_injected" == "1" ]]; then
     claimed_docs+="${claimed_docs:+, }$doc"
   done
   context="The Liza contracts ($claimed_docs) are in your system prompt. Treat them as read; do not re-read those files."
-  if [[ -n "$core_read_instruction" ]]; then
+  if [[ -n "$core_not_loaded" ]]; then
     # The built files leave CORE.md to the contract link, which is not there.
-    context="${core_read_instruction}The other Liza contracts are in your system prompt. Treat them as read; do not re-read those files."
+    context="$core_not_loaded MANDATORY: Read $(doc_ref "~/.liza/CORE.md") fully before anything else. The other Liza contracts are in your system prompt ($claimed_docs). Treat them as read; do not re-read those files."
+  fi
+  if (( guardrails_unconfirmed )); then
+    guardrails_turn="before anything else"
+    [[ -n "$core_not_loaded" ]] && guardrails_turn="right after CORE.md"
+    context+=" A GUARDRAILS.md section in your system prompt is not confirmed to be this checkout's: disregard it. MANDATORY: Read $(doc_ref "$project_dir/GUARDRAILS.md") fully $guardrails_turn."
+  elif [[ -n "$guardrails_absent" ]]; then
+    context+=" $guardrails_absent, and disregard any GUARDRAILS.md section in your system prompt."
   fi
   if (( ${#stale_paths[@]} > 0 )); then
     stale_list=""
     for doc_path in "${stale_paths[@]}"; do
-      stale_list+="${stale_list:+, }$doc_path"
+      stale_list+="${stale_list:+, }$(doc_ref "$doc_path")"
     done
     context+=" These changed since .liza/system-prompts/pairing.md was built, so its copy in your system prompt is outdated: $stale_list. MANDATORY: read them fully, one tool call at a time, before anything else."
   fi
@@ -328,34 +382,38 @@ if [[ "$contracts_injected" == "1" ]]; then
     context+=" To rebuild the file for the next session, run \`liza use-system-prompt\`."
   fi
 else
-if [[ -n "$core_read_instruction" ]]; then
-  context="$core_read_instruction"
+if [[ -n "$core_not_loaded" ]]; then
+  context="$core_not_loaded MANDATORY: Read it fully before anything else. "
 else
   context="~/.liza/CORE.md is already in your system prompt; do not re-read it at session start. "
 fi
 context+="MANDATORY: Read the documents listed as required. DO NOT fake reads. DO read them FULLY, one tool call at a time in the required order. DO NOT batch or parallelize reads. Complete the initialization sequence before doing ANYTHING else. User prompt is not a replacement and should be considered only after the init sequence is complete. "
-[[ -n "$core_read_instruction" ]] && context+="~/.liza/CORE.md, "
+required_docs=()
+[[ -n "$core_not_loaded" ]] && required_docs+=("~/.liza/CORE.md")
 if [[ -n "$agent_id_value" ]]; then
-  context+="~/.liza/MULTI_AGENT_MODE.md"
+  required_docs+=("~/.liza/MULTI_AGENT_MODE.md")
 else
-  context+="~/.liza/PAIRING_MODE.md"
+  required_docs+=("~/.liza/PAIRING_MODE.md")
 fi
-context+=", ~/.liza/AGENT_TOOLS.md"
-
-if [[ -f "$project_dir/GUARDRAILS.md" ]]; then
-  context+=", $project_dir/GUARDRAILS.md"
-fi
-
+required_docs+=("~/.liza/AGENT_TOOLS.md")
+[[ -z "$guardrails_absent" ]] && required_docs+=("$project_dir/GUARDRAILS.md")
 if [[ -z "$agent_id_value" ]]; then
-  pairing_docs=()
-  [[ -f "$project_dir/REPOSITORY.md" ]] && pairing_docs+=("$project_dir/REPOSITORY.md")
-  [[ -f "$project_dir/docs/USAGE.md" ]] && pairing_docs+=("$project_dir/docs/USAGE.md")
-  pairing_docs+=("~/.liza/COLLABORATION_CONTINUITY.md")
-  for doc_path in "${pairing_docs[@]}"; do
-    context+=", $doc_path"
-  done
+  [[ -f "$project_dir/REPOSITORY.md" ]] && required_docs+=("$project_dir/REPOSITORY.md")
+  [[ -f "$project_dir/docs/USAGE.md" ]] && required_docs+=("$project_dir/docs/USAGE.md")
+  required_docs+=("~/.liza/COLLABORATION_CONTINUITY.md")
 fi
-context+=". Only after those reads, answer the user."
+required_list=""
+for doc_path in "${required_docs[@]}"; do
+  required_list+="${required_list:+, }$(doc_ref "$doc_path")"
+done
+context+="$required_list."
+[[ -n "$guardrails_absent" ]] && context+=" $guardrails_absent."
+context+=" Only after those reads, answer the user."
+fi
+if [[ "$context" == *'`cat '* ]]; then
+  context+=" Run each read command exactly as given, one per tool call"
+  checkout_needs_quoting && context+=", from $project_dir"
+  context+=": the init gate accepts an rtk prefix, but no condition, pipe or second document."
 fi
 
 hook_path=$(repo_brand_index_hook_path)

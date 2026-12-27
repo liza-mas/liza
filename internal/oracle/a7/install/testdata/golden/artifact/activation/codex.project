@@ -2,7 +2,7 @@
 + .codex/config.toml file 0644 d37497c3278121598a663564ab38b53f658969717f78decb661ddd11c66551ea
 + .codex/hooks directory 0755 -
 + .codex/hooks.json file 0644 373e28dfa636ed8277eca5cef8b80845533e31e82f1efdcdb6b7ff0ffda4872a
-+ .codex/hooks/enforce-init.sh file 0755 e6a043e2ee6e43643f93f158f0754fa61ffe83d1bd5f209bed19d4bc68c371fc
++ .codex/hooks/enforce-init.sh file 0755 3accbbd6e7ca55d6c2fa7c07d648a329f244fc1525baeb039ab04ceca59f3727
 + .codex/hooks/git-guard.sh file 0755 75c191c972e3305b300f4d23571499127b29cb7ce9f807102953f3b80525bf6a
-+ .codex/hooks/session-context.sh file 0755 e52ff7bdba02a998f19d2984b2b8040a65d374194b7754a6e5a309cc0bcd8b54
++ .codex/hooks/session-context.sh file 0755 3505f8aad828f19be162c1806715105921929cb5711c71c9b6c6eafe278d464c
 + .codex/hooks/worktree-path-guard.sh file 0755 81fa9c681afdcf2b95b20f7924eb2fd3d9f36cc2a1d7425ada967179e4736393
