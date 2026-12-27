@@ -1798,3 +1798,20 @@ full reads. No skipped content was observed (DEV-1294).
 
 **Payback trigger:** an agent observed skipping required contract content after a
 partial read.
+
+## Task sessions start outside their worktree
+
+**What:** every provider session starts in the project root
+(`validation-prerequisites.md`, Execution context), so a command with no
+directory of its own acts on the main checkout unless the agent follows the
+`worktree-rules` prompt block. Nothing enforces it (issue 268).
+
+**Why deferred:** the root start is what loads the project's hooks. Started in a
+worktree without its own copy of that configuration, Claude Code 2.1.358 and
+codex-cli 0.180.0 ran no project hook, so the init gate and the git guard were
+gone. The other providers were not tested. For Claude, passing the root's hooks
+through the launch's `--settings` overlay kept them running in a probe.
+
+**Payback trigger:** a task session that received the rule changes the main
+checkout with a relative command: start that provider in the worktree, with its
+hooks and configuration following it.

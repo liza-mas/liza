@@ -186,6 +186,11 @@ WORKTREE RULES:
 Supervisor verified this worktree before launch; do not run a standalone `/usr/bin/test -d <ROOT>/project` probe.
 If later worktree operations report the path missing, stop and report worktree drift.
 Then:
+- Your shell starts in <ROOT>/project, the main checkout, NOT in this worktree. A relative path, script, build
+  or package command acts there; naming a script by its absolute path does not change its working directory.
+  Use the command's own directory flag or the execution tool's working-directory option. With neither, if your
+  shell keeps its directory between calls, run `cd '<ROOT>/project'` alone in one call and `pwd` in the
+  next; run the command only once `pwd` shows the worktree. If none of these works, do not run it.
 - ALL file operations use <ROOT>/project/ prefix (Read, Edit, Glob, Grep tools)
 - All git commands MUST use: git -C <ROOT>/project
 - NEVER use the project root path for file operations

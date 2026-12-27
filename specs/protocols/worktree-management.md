@@ -63,6 +63,10 @@ Merge to main is human-triggered, not part of Liza flow.
 2. Code Reviewer examines same worktree (read-only)
 3. No cross-worktree file access
 4. No direct commits to integration branch
+5. A provider session starts in the project root, not in the task worktree
+   ([validation-prerequisites.md](validation-prerequisites.md#execution-context)).
+   The `worktree-rules` prompt block tells every doer and reviewer so, and how to
+   run a command that has no directory flag in the worktree
 
 **Worktree readiness:** When `config.post_worktree_cmd` is set, it runs in the
 task worktree before any provider session starts — on initial claim, doer resume

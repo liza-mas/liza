@@ -78,7 +78,7 @@
     {
       "variant": "code-planner",
       "role": "code-planner",
-      "rendered_bytes": 35042,
+      "rendered_bytes": 35567,
       "base_prompt_bytes": 9113,
       "mandatory_read_bytes": 22687,
       "reads": [
