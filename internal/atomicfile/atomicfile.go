@@ -29,7 +29,7 @@ func Write(dst string, data []byte) error {
 		err = closeErr
 	}
 	if err == nil {
-		err = os.Rename(tmpPath, dst)
+		err = replace(tmpPath, dst)
 	}
 	if err != nil {
 		_ = os.Remove(tmpPath)
@@ -59,7 +59,7 @@ func Copy(src, dst string) error {
 		err = closeErr
 	}
 	if err == nil {
-		err = os.Rename(tmpPath, dst)
+		err = replace(tmpPath, dst)
 	}
 	if err != nil {
 		_ = os.Remove(tmpPath)
