@@ -25,7 +25,8 @@ type sessionLaunch struct {
 	// supervisor's classification maps it to a policy exit code (#114).
 	providerAnswered bool
 	// abnormalEnd is the backend's AbnormalEnd when nothing else ended the
-	// session: a watchdog, deadline or ownership outcome outranks it.
+	// session: a watchdog, deadline or ownership outcome outranks it. It is
+	// abnormalEndActiveBudget when the deadline ended an active session.
 	abnormalEnd string
 	// endedAt is when the backend returned, before any lock was waited for.
 	endedAt time.Time
@@ -111,7 +112,8 @@ func executeAgent(ctx context.Context, config SupervisorConfig, prompt string, a
 }
 
 // executeSession executes the CLI with timeout. abnormalEnd is set, with a
-// non-zero exit code, when the provider exited 0 without finishing the session.
+// non-zero exit code, when the provider exited 0 without finishing the session
+// or the session was still active at its execution cap.
 func executeSession(ctx context.Context, config SupervisorConfig, prompt string, additionalDirs []string, taskID string, runtimeConfig models.Config) (exitCode int, output, abnormalEnd string, runErr error) {
 	return executeLaunch(ctx, config, prompt, additionalDirs, taskID, runtimeConfig, &sessionLaunch{})
 }
@@ -280,7 +282,8 @@ type sessionRun struct {
 func (s *agentSession) runWatched(ctx context.Context, prompt string, additionalDirs []string) (int, string, error) {
 	config := s.config
 	// Create timeout context for CLI execution
-	execCtx, cancelExec := withExecutionDeadline(ctx, config.ExecutionTimeout, s.taskID, sessionInflightSubmit(config, s.taskID), sessionSubmitRunning(config, s.taskID))
+	progress := &progressClock{}
+	execCtx, cancelExec := withExecutionDeadline(ctx, config.ExecutionTimeout, s.taskID, sessionInflightSubmit(config, s.taskID), sessionSubmitRunning(config, s.taskID), sessionRecentlyActive(config, progress))
 	defer cancelExec()
 	ownershipInterval := models.NormalizeHeartbeatInterval(s.runtimeConfig.HeartbeatInterval)
 	stopReviewWatchdog, err := startReviewExecutionWatchdog(execCtx, config, s.taskID, ownershipInterval, cancelExec)
@@ -293,15 +296,8 @@ func (s *agentSession) runWatched(ctx context.Context, prompt string, additional
 		return 0, "", err
 	}
 	defer stopDoerWatchdog()
-	progressCh := make(chan struct{}, 1)
-	markProgress := func() {
-		select {
-		case progressCh <- struct{}{}:
-		default:
-		}
-	}
-	execCtx = withExecutionProgressCallback(execCtx, markProgress)
-	stopWatchdog := startExecutionProgressWatchdog(execCtx, config, s.taskID, progressCh, cancelExec)
+	execCtx = withExecutionProgressCallback(execCtx, progress.mark)
+	stopWatchdog := startExecutionProgressWatchdog(execCtx, config, s.taskID, progress, cancelExec)
 	defer stopWatchdog()
 
 	// Heartbeat is managed by RunSupervisor for the full supervisor lifetime,
@@ -404,10 +400,19 @@ func (s *agentSession) classify(run sessionRun) (int, string, error) {
 			err := blockTaskFromSupervisor(db.For(s.config.StatePath), s.config.ProjectRoot, s.taskID, s.config.Authority, reason)
 			return 0, run.result.Output, err
 		}
+		if errors.Is(context.Cause(run.execCtx), errActiveBudgetExhausted) {
+			GetLogger().Warn("Agent execution budget exhausted while active",
+				"agent_id", s.config.AgentID,
+				"task_id", s.taskID,
+				"timeout", s.config.ExecutionTimeout,
+				"cap", activeSessionBudgetFactor*s.config.ExecutionTimeout)
+			s.launch.abnormalEnd = abnormalEndActiveBudget
+			return 1, run.result.Output, nil
+		}
 		GetLogger().Error("Agent execution timeout",
 			"agent_id", s.config.AgentID,
 			"timeout", s.config.ExecutionTimeout,
-			"hint", "CLI may be hung, will retry")
+			"hint", "no recent progress, CLI may be hung, will retry")
 		return 1, run.result.Output, nil // Return failure code to trigger retry
 	}
 	if run.err != nil && run.result.ExitCode != 0 {

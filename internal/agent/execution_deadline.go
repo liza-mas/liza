@@ -23,6 +23,11 @@ var maxInflightSubmitGrace = ops.MaxInflightSubmitGrace
 // agent can act on the outcome (D-174); tests shorten it.
 var submitHandbackWindow = 10 * time.Minute
 
+// activeSessionBudgetFactor is how many times its execution timeout a session
+// may last while it is active (#258). Activity does not prove an end: a command
+// that never returns still produces output, so the extension is capped.
+const activeSessionBudgetFactor = 2
+
 var (
 	// errInflightSubmitInterrupted: a submit was still running when the
 	// session's deadline ended it.
@@ -33,6 +38,8 @@ var (
 	// errSubmitHandbackEnded: the hand-back after the session's in-flight
 	// submit stopped running ran out.
 	errSubmitHandbackEnded = fmt.Errorf("hand-back after the in-flight submit ended: %w", context.DeadlineExceeded)
+	// errActiveBudgetExhausted: the session was still active at its cap.
+	errActiveBudgetExhausted = fmt.Errorf("execution budget exhausted while active: %w", context.DeadlineExceeded)
 )
 
 // inflightSubmit reports the fixed deadline of the session's own submit, if
@@ -43,6 +50,9 @@ type inflightSubmit func(now time.Time) (time.Time, bool)
 // past its marker's deadline included (ops.InflightSubmitRunning bound to one
 // session).
 type submitRunning func() bool
+
+// recentlyActive reports whether the session showed progress recently.
+type recentlyActive func() bool
 
 func sessionInflightSubmit(config SupervisorConfig, taskID string) inflightSubmit {
 	return func(now time.Time) (time.Time, bool) {
@@ -56,10 +66,26 @@ func sessionSubmitRunning(config SupervisorConfig, taskID string) submitRunning 
 	}
 }
 
-// withExecutionDeadline is context.WithTimeout whose expiry waits for the
-// session's own in-flight submit (D-38). When timeout elapses with a valid
-// marker, cancellation is deferred to that marker's deadline as first
-// observed, never past timeout+maxInflightSubmitGrace. Once the submit is no
+// sessionRecentlyActive is active within the progress timeout. A Deep Review
+// turn is never extended: its deadline is recorded in the state, where a later
+// turn reads it as interrupted.
+func sessionRecentlyActive(config SupervisorConfig, progress *progressClock) recentlyActive {
+	return func() bool {
+		return !isDeepReviewRole(config.Role) && progress.within(config.ExecutionProgressTimeout)
+	}
+}
+
+// withExecutionDeadline is context.WithTimeout whose expiry spares an active
+// session and waits for the session's own in-flight submit.
+//
+// A session active when timeout elapses runs on to its cap,
+// activeSessionBudgetFactor times timeout (#258). Nothing here ends it in
+// between: silence is the progress watchdog's to judge. Still active at the
+// cap, it is cancelled with errActiveBudgetExhausted.
+//
+// A submit in flight at the timeout or at the cap comes first (D-38): with a
+// valid marker, cancellation is deferred to that marker's deadline as first
+// observed, never more than maxInflightSubmitGrace later. Once the submit is no
 // longer running, the session gets submitHandbackWindow more to act on its
 // outcome (D-174); later markers never extend either wait. A submit still
 // running when the deferral ends cancels with errInflightSubmitInterrupted
@@ -67,20 +93,27 @@ func sessionSubmitRunning(config SupervisorConfig, taskID string) submitRunning 
 // expired hand-back with errSubmitHandbackEnded, a plain expiry with
 // context.DeadlineExceeded; all are execution timeouts. cancel cancels with
 // context.Canceled.
-func withExecutionDeadline(parent context.Context, timeout time.Duration, taskID string, inflight inflightSubmit, running submitRunning) (ctx context.Context, cancel context.CancelFunc) {
+func withExecutionDeadline(parent context.Context, timeout time.Duration, taskID string, inflight inflightSubmit, running submitRunning, active recentlyActive) (ctx context.Context, cancel context.CancelFunc) {
 	ctx, cancelCause := context.WithCancelCause(parent)
 	// Read before the goroutine starts: tests restore these while a cancelled
 	// goroutine may still be running.
 	recheck, grace, window := executionDeadlineRecheckInterval, maxInflightSubmitGrace, submitHandbackWindow
 	go func() {
-		timer := time.NewTimer(timeout)
-		defer timer.Stop()
-		select {
-		case <-ctx.Done():
+		if !waitUnlessDone(ctx, timeout) {
 			return
-		case <-timer.C:
 		}
 		deadline, ok := inflight(time.Now())
+		if !ok && active() {
+			extension := (activeSessionBudgetFactor - 1) * timeout
+			GetLogger().Info("Extending the execution timeout of an active session", "task_id", taskID, "timeout", timeout, "until", time.Now().Add(extension))
+			if !waitUnlessDone(ctx, extension) {
+				return
+			}
+			if deadline, ok = inflight(time.Now()); !ok && active() {
+				cancelCause(errActiveBudgetExhausted)
+				return
+			}
+		}
 		if !ok {
 			cancelCause(context.DeadlineExceeded)
 			return
@@ -114,6 +147,18 @@ func withExecutionDeadline(parent context.Context, timeout time.Duration, taskID
 		}
 	}()
 	return ctx, func() { cancelCause(context.Canceled) }
+}
+
+// waitUnlessDone waits for d and reports whether it elapsed before ctx ended.
+func waitUnlessDone(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
 }
 
 // executionTimedOut reports whether ctx ended through its execution deadline,

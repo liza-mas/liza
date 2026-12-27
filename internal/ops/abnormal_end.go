@@ -31,8 +31,8 @@ type CountedAbnormalEnd struct {
 // errAbnormalEndUnchanged aborts a transaction that has nothing to write.
 var errAbnormalEndUnchanged = stderrors.New("abnormal end streak unchanged")
 
-// RecordAbnormalEnd counts on the task a session that exited 0 but ended for
-// reason, so that every agent and supervisor process shares one count. An end
+// RecordAbnormalEnd counts on the task a session that ended for reason without
+// finishing, so that every agent and supervisor process shares one count. An end
 // is charged only while the agent still holds the task and is working on it: a
 // task submitted, blocked or handed off during the session has progressed.
 //

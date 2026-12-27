@@ -39,6 +39,10 @@ func noSubmitRunning() bool { return false }
 
 func alwaysSubmitRunning() bool { return true }
 
+func idleSession() bool { return false }
+
+func activeThroughout() bool { return true }
+
 // waitDone returns how long ctx took to end, failing after limit.
 func waitDone(t *testing.T, ctx context.Context, limit time.Duration) time.Duration {
 	t.Helper()
@@ -74,7 +78,7 @@ func requireCause(t *testing.T, ctx context.Context, want error) {
 
 func TestExecutionDeadlineExpiresWithoutInflightSubmit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := withExecutionDeadline(context.Background(), 50*time.Millisecond, "task-1", noInflightSubmit, noSubmitRunning)
+		ctx, cancel := withExecutionDeadline(context.Background(), 50*time.Millisecond, "task-1", noInflightSubmit, noSubmitRunning, idleSession)
 		defer cancel()
 
 		waitDone(t, ctx, time.Second)
@@ -85,7 +89,7 @@ func TestExecutionDeadlineExpiresWithoutInflightSubmit(t *testing.T) {
 
 func TestExecutionDeadlineCancelIsNotATimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := withExecutionDeadline(context.Background(), time.Hour, "task-1", noInflightSubmit, noSubmitRunning)
+		ctx, cancel := withExecutionDeadline(context.Background(), time.Hour, "task-1", noInflightSubmit, noSubmitRunning, idleSession)
 
 		cancel()
 		waitDone(t, ctx, time.Second)
@@ -100,7 +104,7 @@ func TestExecutionDeadlineParentTimeoutIsATimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		parent, cancelParent := context.WithTimeout(context.Background(), 20*time.Millisecond)
 		defer cancelParent()
-		ctx, cancel := withExecutionDeadline(parent, time.Hour, "task-1", noInflightSubmit, noSubmitRunning)
+		ctx, cancel := withExecutionDeadline(parent, time.Hour, "task-1", noInflightSubmit, noSubmitRunning, idleSession)
 		defer cancel()
 
 		waitDone(t, ctx, time.Second)
@@ -120,7 +124,7 @@ func TestExecutionDeadlineHandsBackAfterInflightSubmitEnds(t *testing.T) {
 		var running atomic.Bool
 		running.Store(true)
 		inflight := func(now time.Time) (time.Time, bool) { return now.Add(time.Hour), running.Load() }
-		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", inflight, running.Load)
+		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", inflight, running.Load, idleSession)
 		defer cancel()
 
 		requireLive(t, ctx, 200*time.Millisecond, "while the submit was in flight")
@@ -150,7 +154,7 @@ func TestExecutionDeadlineDeferralIsFixedAtFirstObservation(t *testing.T) {
 			}
 			return now.Add(time.Hour), true
 		}
-		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", inflight, alwaysSubmitRunning)
+		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", inflight, alwaysSubmitRunning, idleSession)
 		defer cancel()
 
 		waitDone(t, ctx, 2*time.Second)
@@ -170,7 +174,7 @@ func TestExecutionDeadlineHardCapBoundsAnyMarker(t *testing.T) {
 		maxInflightSubmitGrace = 100 * time.Millisecond
 		t.Cleanup(func() { maxInflightSubmitGrace = previous })
 		inflight := func(now time.Time) (time.Time, bool) { return now.Add(24 * time.Hour), true }
-		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", inflight, alwaysSubmitRunning)
+		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", inflight, alwaysSubmitRunning, idleSession)
 		defer cancel()
 
 		waitDone(t, ctx, 2*time.Second)
@@ -191,7 +195,7 @@ func TestExecutionDeadlineSubmitEndingAtTheCapGetsFullHandback(t *testing.T) {
 		start := time.Now()
 		inflight := func(now time.Time) (time.Time, bool) { return now.Add(time.Hour), true }
 		running := func() bool { return time.Since(start) < 200*time.Millisecond }
-		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", inflight, running)
+		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", inflight, running, idleSession)
 		defer cancel()
 
 		waitDone(t, ctx, 2*time.Second)
@@ -212,7 +216,7 @@ func TestExecutionDeadlineResubmitDoesNotExtendHandback(t *testing.T) {
 		shortenSubmitHandback(t, handbackForTest)
 		var running atomic.Bool
 		inflight := func(now time.Time) (time.Time, bool) { return now.Add(time.Hour), true }
-		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", inflight, running.Load)
+		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", inflight, running.Load, idleSession)
 		defer cancel()
 
 		requireLive(t, ctx, 100*time.Millisecond, "early in the hand-back")
@@ -235,7 +239,7 @@ func TestExecutionDeadlineCancelDuringHandbackIsImmediate(t *testing.T) {
 				parent, cancelParent := context.WithCancel(context.Background())
 				defer cancelParent()
 				inflight := func(now time.Time) (time.Time, bool) { return now.Add(time.Hour), true }
-				ctx, cancel := withExecutionDeadline(parent, 20*time.Millisecond, "task-1", inflight, noSubmitRunning)
+				ctx, cancel := withExecutionDeadline(parent, 20*time.Millisecond, "task-1", inflight, noSubmitRunning, idleSession)
 				defer cancel()
 				requireLive(t, ctx, 100*time.Millisecond, "in the hand-back")
 
@@ -268,7 +272,7 @@ func TestExecutionDeadlineMarkerPastItsDeadlineWithLiveProcessIsInterrupted(t *t
 		start := time.Now()
 		remove := ops.WriteInflightSubmitMarkerForTest(root, config.Authority, "task-1", start.Add(200*time.Millisecond))
 		defer remove()
-		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", sessionInflightSubmit(config, "task-1"), sessionSubmitRunning(config, "task-1"))
+		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", sessionInflightSubmit(config, "task-1"), sessionSubmitRunning(config, "task-1"), idleSession)
 		defer cancel()
 
 		waitDone(t, ctx, 2*time.Second)
@@ -287,7 +291,7 @@ func TestExecutionDeadlineRemovedRealMarkerHandsBack(t *testing.T) {
 		root := t.TempDir()
 		config := SupervisorConfig{ProjectRoot: root, Authority: models.AgentAuthority{ID: "coder-1", Generation: "generation-1"}}
 		remove := ops.WriteInflightSubmitMarkerForTest(root, config.Authority, "task-1", time.Now().Add(time.Hour))
-		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", sessionInflightSubmit(config, "task-1"), sessionSubmitRunning(config, "task-1"))
+		ctx, cancel := withExecutionDeadline(context.Background(), 20*time.Millisecond, "task-1", sessionInflightSubmit(config, "task-1"), sessionSubmitRunning(config, "task-1"), idleSession)
 		defer cancel()
 		requireLive(t, ctx, 100*time.Millisecond, "while the marker was present")
 

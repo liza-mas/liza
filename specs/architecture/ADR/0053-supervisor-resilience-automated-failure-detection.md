@@ -66,6 +66,8 @@ None of this touches sprint status, checkpoints or pending transitions. Residual
 
 The block acts only on the ownership and lifecycle seen by the counting transaction. A provider outage is not charged, and a session that submitted or handed off its task has progressed. Every abnormal end still backs off per supervisor like a crash, a block included. Ordinary non-zero crashes keep Layer 2's per-process count: sharing it would let a provider outage block healthy tasks, and fleet-wide failures are [ADR-0263](0263-block-a-provider-whose-sessions-crash-alike.md). Accepted limit: a project whose own Stop hook ends every session with `continue: false` sees each one paced as a crash.
 
+**Amended 2026-12-27: a session still active at its execution cap is counted the same way (#258).** Its reason is the supervisor's own, which no provider output can produce, and its block starts `execution_budget_exhausted:`. Unlike the abnormal ends above, it is not paced as a crash: see [ADR-0265](0265-extend-an-active-session-to-a-cap.md).
+
 **Amended 2026-12-26: crashes that a provider's fleet shares are handled at provider scope (#185).** The crash backoff above bounds a failure no classifier recognises without stopping it. Three such crashes alike, by two agents on two work items, now block the provider through the signal and probe lifecycle above. The third, which raises the block, and later ones alike are charged to no task; the first two may already have been: see [ADR-0263](0263-block-a-provider-whose-sessions-crash-alike.md).
 
 **Layer 2 — Crash-Restart Tracker:**

@@ -173,7 +173,7 @@ These are coupled. Changing one requires rechecking the others.
 |---|---|---|---|
 | Call interval | Claude 540s; others 100s | `providers.AwaitInterval`, `internal/providers/await.go` | one native await process |
 | Wait budget | 1800s | `--timeout-seconds`, `cmd/liza/cmd_review.go` | one wait, i.e. one peer pass |
-| Session ceiling | 2h; coder/code-reviewer 4h | `timeouts.execution` per role, `pipeline.yaml` | one provider session, i.e. one whole attempt |
+| Session ceiling | 2h; coder/code-reviewer 4h | `timeouts.execution` per role, `pipeline.yaml` | one provider session, i.e. one whole attempt; twice as long for a session that shows recent progress ([ADR-0265](../architecture/ADR/0265-extend-an-active-session-to-a-cap.md)) |
 | Task lease | `config.lease_duration`, default 1800s | `DefaultLeaseDurationSeconds` | doer ownership of a rejected task |
 | Review lease | interval + 5m | `reviewOwnershipLeaseMargin` | reviewer exclusivity while awaiting |
 | Progress timeout | 1800s | `DefaultAgentProgressTimeoutSec` | silent stretch within an *executing* task |
@@ -196,9 +196,11 @@ Relationships that must hold:
   a first doer pass of ~25m and corrective passes of 5-10m, a full attempt runs ~100
   minutes. 2h covers it; coder/code-reviewer get 4h because 2h proved too small for
   implementation attempts. Doer and reviewer ceilings must be equal, or the shorter side
-  loses affinity first. A ceiling breach is worse than a clean TIMEOUT: the context is
-  cancelled, it logs `Agent execution timeout` and returns exit 1, which reads as a
-  hung provider rather than an expired wait.
+  loses affinity first. Plan for the ceiling itself: the extension of an active session
+  is a reserve, not part of the attempt. A breach is worse than a clean TIMEOUT: the
+  context is cancelled and the session's knowledge is lost. A session without recent
+  progress then logs `Agent execution timeout`, which reads as a hung provider rather
+  than an expired wait.
 - **Task lease renewal depends on `CurrentTask`.** Once an agent moves to another task,
   the previous task's lease stops renewing and lapses within the lease duration.
 - **The progress watchdog does not cover awaiting agents.** It disengages once the task

@@ -50,6 +50,12 @@ admission-slot wait is never under a 2 h floor, so `MaxInflightSubmitGrace` is
 then ends no later than timeout + 6 h 10 min + 10 min, and Claude sessions
 launch with `BASH_MAX_TIMEOUT_MS` at 22200000.
 
+Amended 2026-12-27 ([ADR-0265](0265-extend-an-active-session-to-a-cap.md),
+#258): a session active at its execution timeout, with no submit in flight, runs
+on to twice that time. A submit in flight at that cap is waited for as at the
+timeout, so the bounds above then count from the cap. The watchdog's exemption
+for a running submit is not progress and earns no extension.
+
 ## Context
 
 `submit-for-review` runs a strict task's canonical acceptance commands

@@ -255,7 +255,9 @@ func (lt *supervisorLifetime) pace(delay time.Duration) (loopFlow, error) {
 // stops the supervisor, anything else backs off and, past the per-task crash
 // threshold without progress, blocks the task. An end already charged to the
 // task has its own limit and is only paced here, as is a crash shared by the
-// provider's fleet, which also gives back the spinning charge of its launch.
+// provider's fleet, which also gives back the spinning charge of its launch. A
+// session still active at its execution cap is no crash: it restarts after the
+// base delay.
 func (lt *supervisorLifetime) recoverFromCrash(turn *supervisorTurn, charged bool) (loopFlow, error) {
 	config := lt.config
 	trackers := &lt.trackers
@@ -265,6 +267,12 @@ func (lt *supervisorLifetime) recoverFromCrash(turn *supervisorTurn, charged boo
 	// Check if crash was caused by a provider-scoped failure.
 	if handleClassifiedProviderCrash(config, turn.output) {
 		return flowExit, nil
+	}
+	if turn.activeBudgetExhausted() {
+		GetLogger().Info("Restarting after a session that used its whole execution budget",
+			"task_id", turn.effectiveTask,
+			"delay_seconds", int(crashRestartBaseDelay/time.Second))
+		return lt.pace(crashRestartBaseDelay)
 	}
 	trackers.consecutiveCrashes++
 	delay := crashRestartDelay(trackers.consecutiveCrashes)

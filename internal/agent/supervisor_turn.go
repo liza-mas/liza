@@ -31,9 +31,15 @@ type supervisorTurn struct {
 	prompt        string
 	exitCode      int
 	output        string
-	abnormalEnd   string // why a session that exited 0 did not finish, if it did not
+	abnormalEnd   string // why a session that exited 0, or was active at its cap, did not finish
 	sharedCrash   bool   // the session failed as its provider's whole fleet does
 	released      ops.ReleasedTaskClaim
+}
+
+// activeBudgetExhausted reports whether the session was still active at its
+// execution cap.
+func (t *supervisorTurn) activeBudgetExhausted() bool {
+	return t.abnormalEnd == abnormalEndActiveBudget
 }
 
 // exit42TaskID is the task a graceful-abort restart is charged to.

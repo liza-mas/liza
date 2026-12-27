@@ -65,12 +65,13 @@ type DoerClaimRefusal struct {
 	LastAt      time.Time `yaml:"last_at" json:"last_at"`
 }
 
-// AbnormalEnd counts a task's sessions that exited 0 without finishing, for the
-// same reason, since one last finished, so that every agent working the task
-// shares one count (ADR-0053). Another reason or boundary starts a new count; an
+// AbnormalEnd counts a task's sessions that exited 0 without finishing, or were
+// still active at their execution cap (ADR-0265), for the same reason, since one
+// last finished, so that every agent working the task shares one count
+// (ADR-0053). Another reason or boundary starts a new count; an
 // ordinary crash neither counts nor resets.
 type AbnormalEnd struct {
-	Reason   string    `yaml:"reason" json:"reason"`     // the provider's terminal reason
+	Reason   string    `yaml:"reason" json:"reason"`     // the provider's terminal reason, or the supervisor's own
 	Boundary string    `yaml:"boundary" json:"boundary"` // status, attempt, review commit and cycles
 	Count    int       `yaml:"count" json:"count"`
 	FirstAt  time.Time `yaml:"first_at" json:"first_at"`

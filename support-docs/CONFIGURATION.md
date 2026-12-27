@@ -1328,7 +1328,9 @@ Set per role by `timeouts.execution` in `pipeline.yaml`:
 
 A doer and its reviewer must have the same timeout; otherwise the role with the shorter one hits it first and restarts without its earlier context ([await primitives](../specs/protocols/await-primitives.md#the-six-clocks)).
 
-When exceeded, supervisor kills CLI, resets agent to IDLE, retries after 5s delay.
+A session that shows progress (below) within the last `agent_progress_timeout` when its timeout elapses is extended, once, to twice the timeout. The two Deep Review roles are not extended.
+
+When the timeout passes without recent progress, or the extension ends, the supervisor kills the CLI, resets the agent to IDLE and retries after a delay. A session ended while still active is not counted as a crash. The third such session on a task without a submission or handoff blocks the task, with a `blocked_reason` starting `execution_budget_exhausted:`.
 
 During active task execution, the supervisor also watches for observable progress. Progress means a meaningful task-state change, worktree HEAD/status change including untracked files, or provider stdout/stderr activity. If no progress is observed for `agent_progress_timeout`, the supervisor cancels the provider process, waits for it to exit, transitions the still-owned executing task to `BLOCKED`, cleans its worktree, and records the diagnostic in `blocked_reason`. The watchdog polls at `agent_progress_timeout / 4`, capped at 15 seconds.
 

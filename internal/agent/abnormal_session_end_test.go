@@ -61,6 +61,7 @@ func TestCLIAgentReportsAnAbnormalExitZeroAsAFailedRun(t *testing.T) {
 		{"no usage in the result", "claude", claudeResult("hook_stopped"), "hook_stopped"},
 		{"a reason unknown to us", "claude", claudeResult("turn_setup_failed"), "turn_setup_failed"},
 		{"a reason that is no plain token", "claude", claudeResult("Stopped: see log"), abnormalEndUnrecognized},
+		{"the supervisor's own reason", "claude", claudeResult(abnormalEndActiveBudget), abnormalEndUnrecognized},
 		{"the last of several results decides", "claude", claudeResult("completed") + "\n" + claudeHookStopped, "hook_stopped"},
 
 		{"completed", "claude", claudeResult("completed"), ""},

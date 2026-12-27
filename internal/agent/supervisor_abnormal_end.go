@@ -8,10 +8,15 @@ import (
 	"github.com/liza-mas/liza/internal/providersignal"
 )
 
-// chargeAbnormalEnd counts a session that exited 0 without finishing against
-// its task and blocks the task once the same end has repeated. It runs while
-// the claim is still held, so no peer can start the task in between and a
-// doer's work is saved. The count is the task's: the crash trackers count per
+// abnormalEndActiveBudget is the supervisor's own reason for a session that was
+// still active at its execution cap (#258). The colon keeps it outside
+// terminalReasonToken: no provider output can produce it.
+const abnormalEndActiveBudget = "supervisor:active_budget_exhausted"
+
+// chargeAbnormalEnd counts a session that exited 0 without finishing, or that
+// was still active at its execution cap, against its task and blocks the task
+// once the same end has repeated. It runs while the claim is still held, so no
+// peer can start the task in between and a doer's work is saved. The count is the task's: the crash trackers count per
 // supervisor, and a released task goes to any agent (ADR-0053).
 //
 // It reports whether the task was charged. A turn it did not charge, because
@@ -23,7 +28,9 @@ func (lt *supervisorLifetime) chargeAbnormalEnd(turn *supervisorTurn) bool {
 		return false
 	}
 	logger := GetLogger()
-	logger.Error("Agent session ended abnormally with exit code 0", "terminal_reason", turn.abnormalEnd, "agent_id", config.AgentID, "task_id", turn.effectiveTask)
+	if !turn.activeBudgetExhausted() {
+		logger.Error("Agent session ended abnormally with exit code 0", "terminal_reason", turn.abnormalEnd, "agent_id", config.AgentID, "task_id", turn.effectiveTask)
+	}
 	if turn.effectiveTask == "" {
 		return false
 	}
@@ -38,6 +45,10 @@ func (lt *supervisorLifetime) chargeAbnormalEnd(turn *supervisorTurn) bool {
 
 	reason := fmt.Sprintf("abnormal_end_repeated: %d sessions on this task ended with terminal_reason=%s (exit code 0) since %s, without progress. Next step: find what stopped them at the end of the agent output logs, fix it, then unblock the task",
 		end.Count, turn.abnormalEnd, end.FirstAt.Format(time.RFC3339))
+	if turn.activeBudgetExhausted() {
+		reason = fmt.Sprintf("execution_budget_exhausted: %d sessions on this task were still active at their execution cap (%s, %d times the role's timeouts.execution) since %s, without a submission or a handoff. Next step: split the task, or raise timeouts.execution for %s and its paired role alike and restart their supervisors, then unblock the task",
+			end.Count, activeSessionBudgetFactor*config.ExecutionTimeout, activeSessionBudgetFactor, end.FirstAt.Format(time.RFC3339), config.Role)
+	}
 	applied, err := blockObservedTaskFromSupervisor(lt.bb, config.ProjectRoot, turn.effectiveTask, config.Authority, reason, end.Observed)
 	if err != nil {
 		logger.Warn("Failed to block task from supervisor", "error", err, "task_id", turn.effectiveTask)

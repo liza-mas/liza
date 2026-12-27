@@ -82,12 +82,14 @@ ERROR: Failed to register agent planner-1 (collision?)
 
 **Symptoms:**
 - Agent shows WORKING/REVIEWING/PLANNING status for extended period
-- Logs show: "Agent execution timeout (CLI may be hung, will retry)"
+- Logs show: "Agent execution timeout" with the hint "no recent progress, CLI may be hung, will retry", or "Agent execution budget exhausted while active"
 - Agent status automatically resets to IDLE after timeout
 
 **Timeouts by role:** Orchestrator, Coder and Code Reviewer 4hr; all other roles 2hr. See [CONFIGURATION.md](CONFIGURATION.md#agent-execution-timeouts).
 
-**Expected behavior:** Supervisor kills CLI, resets agent to IDLE, retries after 5s delay. This is self-recovering.
+**Expected behavior:** A session that is still working when its timeout elapses runs on to twice that time ("Extending the execution timeout of an active session"). When a session ends at its timeout or at that cap, the supervisor kills the CLI, resets the agent to IDLE and retries after a delay. Files in the task's worktree are kept. This is self-recovering.
+
+**Task blocked with `execution_budget_exhausted:`:** three sessions used the whole extended time while still working, without submitting. The task is too large for its budget, or a command it runs never ends. Check the last commands in the agent output, then split the task, or raise `timeouts.execution` for the role and its paired doer or reviewer alike and restart their supervisors, which read it only at start. Then unblock the task.
 
 A session held past its timeout for its own `submit-for-review` is the exception: if it ends with the task still unadmitted, the task is BLOCKED with "admission interrupted by session deadline" or "in-flight submit is no longer observable". Check the agent output for the submit's result, then unblock (for example with a larger budget) rather than letting a re-claim repeat the batch.
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/liza-mas/liza/internal/db"
@@ -40,12 +41,38 @@ func (w progressWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// progressClock holds when a session last showed progress: provider output, or
+// a task-state or worktree change the watchdog saw. The progress watchdog and
+// the execution deadline read the same one (#258).
+type progressClock struct {
+	last atomic.Pointer[time.Time]
+}
+
+func (c *progressClock) mark() {
+	now := time.Now()
+	c.last.Store(&now)
+}
+
+// lastProgress is zero until the first progress.
+func (c *progressClock) lastProgress() time.Time {
+	if last := c.last.Load(); last != nil {
+		return *last
+	}
+	return time.Time{}
+}
+
+// within reports whether the session showed progress in the last window.
+func (c *progressClock) within(window time.Duration) bool {
+	last := c.lastProgress()
+	return !last.IsZero() && time.Since(last) < window
+}
+
 type executionProgressWatchdogResult struct {
 	Blocked bool
 	Reason  string
 }
 
-func startExecutionProgressWatchdog(ctx context.Context, config SupervisorConfig, taskID string, progress <-chan struct{}, cancelExec context.CancelFunc) func() executionProgressWatchdogResult {
+func startExecutionProgressWatchdog(ctx context.Context, config SupervisorConfig, taskID string, progress *progressClock, cancelExec context.CancelFunc) func() executionProgressWatchdogResult {
 	if taskID == "" || config.ExecutionProgressTimeout <= 0 || config.ProjectRoot == "" || config.StatePath == "" {
 		return func() executionProgressWatchdogResult { return executionProgressWatchdogResult{} }
 	}
@@ -85,7 +112,7 @@ func runExecutionProgressWatchdog(
 	agentID string,
 	timeout time.Duration,
 	pr models.PipelineResolver,
-	progress <-chan struct{},
+	progress *progressClock,
 	inflight inflightSubmit,
 	cancelExec context.CancelFunc,
 ) executionProgressWatchdogResult {
@@ -101,7 +128,9 @@ func runExecutionProgressWatchdog(
 		return executionProgressWatchdogResult{}
 	}
 
-	lastProgress := time.Now()
+	// quietSince is when the silence being measured began, unless progress came
+	// later: the start of the watch, or the last look at a running submit.
+	quietSince := time.Now()
 	ticker := time.NewTicker(progressPollInterval(timeout))
 	defer ticker.Stop()
 
@@ -109,8 +138,6 @@ func runExecutionProgressWatchdog(
 		select {
 		case <-ctx.Done():
 			return executionProgressWatchdogResult{}
-		case <-progress:
-			lastProgress = time.Now()
 		case <-ticker.C:
 			signature, stillEligible, snapErr := readExecutionProgressSnapshot(ctx, projectRoot, bb, taskID, agentID, pr)
 			if snapErr != nil {
@@ -122,27 +149,19 @@ func runExecutionProgressWatchdog(
 				return executionProgressWatchdogResult{}
 			} else if signature != lastSignature {
 				lastSignature = signature
-				lastProgress = time.Now()
+				progress.mark()
 				continue
-			}
-
-			// A progress signal and the timeout ticker may become ready
-			// simultaneously. Consume pending progress before timing out.
-			select {
-			case <-progress:
-				lastProgress = time.Now()
-				continue
-			default:
 			}
 
 			// The session's own submit may run quiet canonical validation; its
-			// marker's fixed deadline bounds this exemption (D-38).
+			// marker's fixed deadline bounds this exemption (D-38). It is not
+			// progress, so it does not mark the clock.
 			if _, ok := inflight(time.Now()); ok {
-				lastProgress = time.Now()
+				quietSince = time.Now()
 				continue
 			}
 
-			if time.Since(lastProgress) < timeout {
+			if progress.within(timeout) || time.Since(quietSince) < timeout {
 				continue
 			}
 			if ctx.Err() != nil {
