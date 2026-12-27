@@ -574,7 +574,15 @@ func TestFullSprintSequence(t *testing.T) {
 		t.Fatalf("WtMerge architecture master failed: %v", err)
 	}
 	os.Unsetenv("LIZA_AGENT_ID")
-	simulateOrchestratorTransitions("architecture master → specialized architecture")
+	// Only an auto transition consumes the architecture master's output, so it
+	// gets no checkpoint: the automatic pass expands it.
+	report, err := ops.RetryAutoTransitions(projectDir)
+	if err != nil {
+		t.Fatalf("automatic transition pass (architecture master → specialized architecture) failed: %v", err)
+	}
+	if len(report.Results) != 1 || len(report.Failures) != 0 {
+		t.Fatalf("automatic transition pass (architecture master → specialized architecture) = %+v, want one transition and no failure", report)
+	}
 
 	// ── Phase 4: Architecture ──────────────────────────────────────────
 	t.Log("=== Phase 4: Architecture ===")
