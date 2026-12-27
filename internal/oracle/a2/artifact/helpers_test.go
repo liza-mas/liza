@@ -88,6 +88,8 @@ func initRepo(t *testing.T, e envDirs) string {
 		}
 	}
 	gitRun(t, e, repo, "init", "-q", "--template="+template)
+	// Tests snapshot .git: no background maintenance may change it meanwhile.
+	gitRun(t, e, repo, "config", "maintenance.auto", "false")
 	return repo
 }
 

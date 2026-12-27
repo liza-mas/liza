@@ -85,6 +85,8 @@ func newDegradedFixture(t *testing.T) *degradedFixture {
 	}
 	f.env = env
 	f.git(t, "init", "-q")
+	// Tests snapshot .git: no background maintenance may change it meanwhile.
+	f.git(t, "config", "maintenance.auto", "false")
 	f.git(t, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
 	return f
 }

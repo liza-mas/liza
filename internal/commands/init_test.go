@@ -1020,6 +1020,9 @@ func setupGitRepoWithoutPreCommitConfig(t *testing.T) string {
 		t.Fatal(err)
 	}
 
+	// Tests snapshot .git: no background maintenance may change it meanwhile.
+	testhelpers.MustGit(t, tmpDir, "config", "maintenance.auto", "false")
+
 	// Configure git
 	cmd = exec.Command("git", "config", "user.email", "test@example.com")
 	cmd.Dir = tmpDir
