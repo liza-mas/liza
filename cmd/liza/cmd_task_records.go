@@ -19,8 +19,10 @@ import (
 
 var writeCheckpointCmd = &cobra.Command{
 	Use:   "write-checkpoint <task-id>",
-	Short: "Write pre-execution checkpoint before submitting for review",
-	Long: `Record implementation intent, validation plan, and scope before submission.
+	Short: "Write the checkpoint each iteration needs before its first edit",
+	Long: `Record implementation intent, validation plan, and scope before the first
+edit of every iteration, uncommitted drafts included. A checkpoint covers the
+claim it was written under; a rejection, reclaim or new attempt needs a new one.
 
 Requirements:
   - Agent ID must be provided (via --agent-id flag or ` + brand.EnvName("AGENT_ID") + ` env var)
@@ -317,7 +319,7 @@ func registerTaskRecordCommands() {
 	addAgentIDFlag(writeCheckpointCmd)
 	writeCheckpointCmd.Flags().String("intent", "", "specific, observable intent of implementation (required)")
 	writeCheckpointCmd.Flags().String("validation-plan", "", "concrete validation command and expected output (required)")
-	writeCheckpointCmd.Flags().StringSlice("files-to-modify", nil, "files that will be modified (omit for read-only analysis tasks)")
+	writeCheckpointCmd.Flags().StringSlice("files-to-modify", nil, "every file that will be changed or created (omit only when the task writes no file)")
 	writeCheckpointCmd.Flags().StringSlice("assumptions", nil, "tagged assumptions")
 	writeCheckpointCmd.Flags().String("risks", "", "identified risks")
 	writeCheckpointCmd.Flags().String("tdd-not-required", "", "justification for skipping new test files")

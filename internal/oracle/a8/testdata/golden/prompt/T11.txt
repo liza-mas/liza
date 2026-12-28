@@ -174,15 +174,16 @@ A terminal/stop outcome or exhausted retry policy ends waiting. Never duplicate 
     submission time, and `timeout_seconds` is reported for visibility only.
   - `TIMEOUT`: stop waiting and exit normally; the overall budget is exhausted.
   - `PAUSED`: exit normally; preserve the submitted work and tell the operator to resume the system.
-  - REJECTED: if escalated to BLOCKED (including the rejection-RCA gate), stop; otherwise read rejection reason, fix, resubmit
+  - REJECTED: if escalated to BLOCKED (including the rejection-RCA gate), stop; otherwise read rejection reason, write a new checkpoint, fix, resubmit
   - APPROVED, TERMINAL, or ALREADY_TRANSITIONED with safe_action=stop: exit normally
   - NEW_ATTEMPT or ABORTED: exit normally
   - Budget error: exit normally
   Do NOT poll liza get, cat /tmp, or any other command to check for verdict arrival between calls.
   Do NOT wrap in custom polling or background execution; await-verdict is the sole polling primitive.
   Do NOT run more worktree commands after APPROVED, TERMINAL, or ALREADY_TRANSITIONED with safe_action=stop; Liza may already have merged the task and cleaned up the worktree.
-- liza write-checkpoint — Write pre-execution checkpoint (REQUIRED before submission)
+- liza write-checkpoint — Declare this iteration's work (REQUIRED before its first edit, uncommitted drafts included)
   liza write-checkpoint task --agent-id code-planner-1 --intent "<what>" --validation-plan "<how to verify>" --files-to-modify "<file1>" --json
+  An earlier iteration's or claim's checkpoint does not count. List every file you will change or create, your plan or report included; write another before touching any other path, from the shell too. Reading, checks, git-ignored output and scratch files outside the worktree need none. If refused over undeclared changes, follow the recovery it names; never discard them.
 - liza set-task-output — Persist structured task definitions for downstream task creation
   liza set-task-output task --output <ROOT>/project/specs/plans/goal/TIMESTAMP-task-output.json --agent-id code-planner-1 --json
   Preflight the same --output file first: liza validate-payload set-task-output --payload <output-file> --json

@@ -8,7 +8,8 @@ Resolve the conflicts, verify tests pass, then submit.
 
 WORKFLOW:
 
-1. FETCH AND REBASE
+1. CHECKPOINT, THEN FETCH AND REBASE
+   Declare the files this task changes (git -C {{.Worktree}} diff --name-only {{.IntegrationBranch}}...HEAD) with {{binaryName}} write-checkpoint before the rebase.
    git -C {{.Worktree}} fetch {{.ProjectRoot}} {{.IntegrationBranch}}
    git -C {{.Worktree}} rebase FETCH_HEAD
 

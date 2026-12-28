@@ -24,7 +24,7 @@ timeout_seconds; its stderr reports what it waits for. Never interrupt it or sta
 5. Execute: {{binaryName}} submit-for-review {{.TaskID}} <submission-sha> --agent-id {{.AgentID}} --json
 6. Wait for completion and follow result.safe_action with the returned result.task_status (see LIFECYCLE RESULTS).
 7. Only after COMPLETED or ALREADY_COMPLETED with safe_action=continue, run {{binaryName}} await-verdict (see TOOLS for loop semantics).
-   On REJECTED: task is already reclaimed — read the rejection reason, fix, and resubmit.
+   On REJECTED: task is already reclaimed — read the rejection reason, write a new checkpoint, fix, and resubmit.
 
 ❌ FAILURE MODE: Completing work, saying "ready for review", then exiting WITHOUT running the command.
 Submission needs a confirmed lifecycle result; a stopped or uncertain call is not proof that this request submitted.

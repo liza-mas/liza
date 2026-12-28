@@ -160,8 +160,9 @@ Review only intra-plan composition and the shared intent above. Later sibling ch
 Run the smallest tests covering the attributed descendants, paths, declared validation, or plausible composition risks from <ROOT>/project.
 
 INTEGRATION ANALYST TOOLS:
-- liza write-checkpoint — Write pre-execution checkpoint (REQUIRED before submission)
+- liza write-checkpoint — Declare this iteration's work (REQUIRED before its first edit, uncommitted drafts included)
   liza write-checkpoint task --agent-id integration-analyst-1 --intent "<what>" --validation-plan "<how to verify>" --files-to-modify "<file1>" --json
+  An earlier iteration's or claim's checkpoint does not count. List every file you will change or create, your plan or report included; write another before touching any other path, from the shell too. Reading, checks, git-ignored output and scratch files outside the worktree need none. If refused over undeclared changes, follow the recovery it names; never discard them.
 - liza submit-for-review — Submit integration analysis for review
   liza submit-for-review task <submission-sha> --agent-id integration-analyst-1 --json
   Submission requires a new worktree commit for this task: stage the intended files, create the submission commit, confirm `git -C <ROOT>/project status --short` is clean, then capture `git -C <ROOT>/project rev-parse HEAD` once as <submission-sha>. Submit that full SHA and reuse it on retry. Do NOT submit the pre-change HEAD.
@@ -177,7 +178,7 @@ A terminal/stop outcome or exhausted retry policy ends waiting. Never duplicate 
     submission time, and `timeout_seconds` is reported for visibility only.
   - `TIMEOUT`: stop waiting and exit normally; the overall budget is exhausted.
   - `PAUSED`: exit normally; preserve the submitted work and tell the operator to resume the system.
-  - REJECTED: if escalated to BLOCKED (including the rejection-RCA gate), stop; otherwise read rejection reason, fix, resubmit
+  - REJECTED: if escalated to BLOCKED (including the rejection-RCA gate), stop; otherwise read rejection reason, write a new checkpoint, fix, resubmit
   - APPROVED, TERMINAL, or ALREADY_TRANSITIONED with safe_action=stop: exit normally
   - NEW_ATTEMPT or ABORTED: exit normally
   - Budget error: exit normally
@@ -245,7 +246,7 @@ Preview the gate: `liza check-submission task` runs the checks submission applie
 5. Execute: liza submit-for-review task <submission-sha> --agent-id integration-analyst-1 --json
 6. Wait for completion and follow result.safe_action with the returned result.task_status (see LIFECYCLE RESULTS).
 7. Only after COMPLETED or ALREADY_COMPLETED with safe_action=continue, run liza await-verdict (see TOOLS for loop semantics).
-   On REJECTED: task is already reclaimed — read the rejection reason, fix, and resubmit.
+   On REJECTED: task is already reclaimed — read the rejection reason, write a new checkpoint, fix, and resubmit.
 
 ❌ FAILURE MODE: Completing work, saying "ready for review", then exiting WITHOUT running the command.
 Submission needs a confirmed lifecycle result; a stopped or uncertain call is not proof that this request submitted.

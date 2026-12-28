@@ -52,9 +52,10 @@ Violating role boundaries is a Tier 1 violation — process integrity, not data/
 
 ## Pre-Execution Checkpoint
 
-Before implementation, write a checkpoint via `§BRAND_BINARY_NAME§ write-checkpoint`:
-intent, assumptions, risks, validation plan, files to modify.
-Submission is rejected without a checkpoint. The reviewer verifies
+Before the first worktree edit of every iteration, uncommitted drafts included, write a checkpoint
+via `§BRAND_BINARY_NAME§ write-checkpoint`: intent, assumptions, risks, validation plan, files to modify.
+It covers the current claim only. Until one declares a path, writing it is refused, and so are a later
+claim, checkpoint or submission that finds it changed. The reviewer verifies
 implementation matches checkpoint intent.
 
 ---
@@ -123,7 +124,7 @@ Iteration and review cycle limits are enforced by the blackboard (see `config.ma
 
 **On Rejection:**
 1. Read rejection feedback from task
-2. Update checkpoint with new approach
+2. Write a new checkpoint with the new approach
 3. Implement fix
 4. Re-submit for review
 
@@ -171,7 +172,7 @@ Example: `app greet` prints "Hello, World!", `app greet --name Alice` prints "He
 unless the checkpoint declares `tdd_not_required` with justification (e.g. non-behavioral
 documentation/config/spec-only or cosmetic change).
 The reviewer verifies the justification.
-If a later checkpoint is written before submission, repeat the waiver if it still applies.
+Repeat the waiver in each later checkpoint while it applies.
 
 **scope Defines Boundaries:**
 IN-scope items specify what may be touched. Touching OUT-scope files is a violation.

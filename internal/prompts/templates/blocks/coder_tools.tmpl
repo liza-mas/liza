@@ -13,8 +13,7 @@ CODER TOOLS:
   Add --depends-on "<task-id>" only when another concrete task blocks this task.
   If a command failure is the blocker, `--reason` MUST include the exact failing command and stderr/error text. Do NOT infer root cause without a captured failure.
   For dependency-graph repair, pass a command-free `apply-dependency-repair` JSON request through --repair-request-file; do not encode dependency repairs as command sequences. Use individual --repair-* fields only for other repairs.
-- {{binaryName}} write-checkpoint — Write pre-execution checkpoint (REQUIRED before submission)
-  {{binaryName}} write-checkpoint {{.TaskID}} --agent-id {{.AgentID}} --intent "<what>" --validation-plan "<how to verify>" --files-to-modify "<file1>" --json
+{{template "write-checkpoint" .}}
   Optional: --assumptions, --risks, --tdd-not-required, --scope-extensions
   scope_extensions: [{"file": "<path>", "justification": "<why this out-of-scope file must change>"}]
   If you need to modify a file outside the task scope, declare it as a scope_extension — not as an assumption.

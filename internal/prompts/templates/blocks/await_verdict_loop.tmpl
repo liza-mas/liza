@@ -8,7 +8,7 @@
     submission time, and `timeout_seconds` is reported for visibility only.
   - `TIMEOUT`: stop waiting and exit normally; the overall budget is exhausted.
   - `PAUSED`: exit normally; preserve the submitted work and tell the operator to resume the system.
-  - REJECTED: if escalated to BLOCKED (including the rejection-RCA gate), stop; otherwise read rejection reason, fix, resubmit
+  - REJECTED: if escalated to BLOCKED (including the rejection-RCA gate), stop; otherwise read rejection reason, write a new checkpoint, fix, resubmit
   - APPROVED, TERMINAL, or ALREADY_TRANSITIONED with safe_action=stop: exit normally
   - NEW_ATTEMPT or ABORTED: exit normally
   - Budget error: exit normally

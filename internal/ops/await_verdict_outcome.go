@@ -238,11 +238,12 @@ func (r awaitVerdictRun) finishNonAwaitable(task *models.Task) (*AwaitVerdictRes
 func buildRejectionGuidance(reason string, task *models.Task) string {
 	var b strings.Builder
 	b.WriteString("## Rejection Feedback\n\n")
+	fmt.Fprintf(&b, "Before the first edit of this iteration, write a new checkpoint with `%s`: the rejected iteration's checkpoint does not cover it.\n\n", brand.Command("write-checkpoint", task.ID))
 	b.WriteString("You MUST ADDRESS the following rejection feedback before resubmitting:\n\n")
 	b.WriteString(reason)
 	b.WriteString("\n\n")
 	if task.Scope != "" {
-		b.WriteString("If the fix requires changes outside your declared scope, use scope_extensions in your checkpoint.\n\n")
+		b.WriteString("If the fix requires changes outside your declared scope, use scope_extensions in that checkpoint.\n\n")
 	}
 	fmt.Fprintf(&b, "Current iteration: %d\n", task.Iteration)
 	return b.String()
