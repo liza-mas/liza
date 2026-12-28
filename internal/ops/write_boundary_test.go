@@ -138,11 +138,6 @@ func (f *boundaryFixture) setup(command string) {
 	}
 }
 
-// registered is the authority of a session testhelpers registered.
-func registered(agent string) models.AgentAuthority {
-	return models.AgentAuthority{ID: agent, Generation: testhelpers.TestAgentGeneration}
-}
-
 // interrupt releases the doer's claim as the supervisor does when its session
 // ends, keeping the worktree.
 func (f *boundaryFixture) interrupt() {

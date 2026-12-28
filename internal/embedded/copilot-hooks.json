@@ -32,6 +32,13 @@
       },
       {
         "type": "command",
+        "matcher": "Bash|Write|Edit|MultiEdit",
+        "bash": "__BRAND_BINARY_NAME__ hook-write-gate copilot",
+        "powershell": "$input | __BRAND_BINARY_NAME__ hook-write-gate copilot",
+        "timeoutSec": 10
+      },
+      {
+        "type": "command",
         "matcher": "Read|Write|Edit|MultiEdit",
         "bash": "common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0; root=$(dirname \"$common\"); script=\"$root/.copilot/hooks/worktree-path-guard.sh\"; [ -f \"$script\" ] || exit 0; bash \"$script\" copilot",
         "powershell": "$c = git rev-parse --path-format=absolute --git-common-dir 2>$null; if (-not $c) { exit 0 }; $s = Join-Path (Split-Path $c -Parent) '.copilot/hooks/worktree-path-guard.sh'; if (-not (Test-Path $s)) { exit 0 }; try { $input | bash ($s -replace '\\\\','/') copilot; exit $LASTEXITCODE } catch { exit 0 }",

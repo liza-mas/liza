@@ -329,9 +329,12 @@ Code submission requires test files — mechanically enforced across 8 languages
 not instructional. No test files = automatic rejection, with a waiver path requiring
 justification that the reviewer (not the coder) verifies.
 
-Before implementation, agents must write a pre-execution checkpoint: intent, validation plan,
-and files-to-modify. This is the non-HITL counterpart of pairing mode's approval gate —
+Before the first edit of every iteration, agents must write a pre-execution checkpoint: intent,
+validation plan, and files-to-modify. This is the non-HITL counterpart of pairing mode's approval gate —
 the agent records its plan before acting so reviewers can compare it with the result.
+A checkpoint counts only for the claim it was written in. A change no current checkpoint declares
+is refused at the next claim, checkpoint and submission, and where the provider has pre-tool hooks,
+the edit itself is refused ([Write Gate Hook](#write-gate-hook)).
 
 ### Lease System
 
@@ -392,6 +395,17 @@ A PreToolUse hook (`git-guard.sh`) blocks destructive git operations for Liza ag
 
 Active only for Liza agents (detected via `LIZA_AGENT_ID` env var).
 Pairing sessions are exempt (human already in the loop).
+
+### Write Gate Hook
+
+A PreToolUse hook (`hook-write-gate`, a hidden CLI subcommand) refuses a doer's edit, patch or
+shell write inside a task worktree until a checkpoint of its current claim declares the file, and
+any write to a worktree the agent does not hold or by a session that was replaced. Claude Code, Codex and Copilot run it.
+
+Bounds: it judges what a command shows. A script that writes by itself, or a path the shell
+computes, runs, and so does everything on a provider without pre-tool hooks; the engine then
+refuses the surviving change ([ADR-0268](../specs/architecture/ADR/0268-bind-writes-to-a-checkpoint-of-the-current-claim.md)).
+Reviewers, orchestrators and interactive Pairing sessions are not judged.
 
 ### Background-Job Stop Guard
 

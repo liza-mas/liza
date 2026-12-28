@@ -1129,7 +1129,7 @@ post-merge handling.
 | Aspect | Pairing Mode | Multi-Agent Mode |
 |--------|--------------|------------------|
 | Approval | Human approves | Peer agent approves |
-| Gates | Approval request → wait | Pre-execution checkpoint → proceed |
+| Gates | Approval request → wait | Checkpoint before the first edit of each iteration → proceed |
 | Communication | Conversation | Blackboard |
 | Iteration | Human feedback | Reviewer agent feedback |
 | Debugging | Debugging skill | Log anomaly, BLOCKED |

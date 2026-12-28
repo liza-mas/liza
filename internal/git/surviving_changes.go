@@ -3,6 +3,7 @@ package git
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -257,6 +258,18 @@ func (g *Git) DirtyDigests(wtPath string, limit int) (map[string]string, error) 
 		}
 	}
 	return digests, nil
+}
+
+// IsIgnored reports whether path, relative to the worktree, is untracked and
+// git-ignored. A path that does not exist yet may become a directory, which a
+// rule such as build/ ignores. A failed query reports false.
+func (g *Git) IsIgnored(wtPath, path string) bool {
+	args := []string{"check-ignore", "--quiet", "--", path}
+	if _, err := os.Lstat(filepath.Join(wtPath, filepath.FromSlash(path))); errors.Is(err, os.ErrNotExist) {
+		args = []string{"check-ignore", "--", path, path + "/"}
+	}
+	_, err := gitenv.Output(wtPath, args...)
+	return err == nil
 }
 
 // HashFileAs returns the object ID the file at file would have if it were added

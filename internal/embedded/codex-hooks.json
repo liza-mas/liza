@@ -36,6 +36,17 @@
         ]
       },
       {
+        "matcher": "^Bash$|^apply_patch$|^mcp__filesystem__|^mcp__morph-mcp__edit_file$",
+        "hooks": [
+          {
+            "command": "__BRAND_BINARY_NAME__ hook-write-gate",
+            "statusMessage": "Checking the claim's checkpoint",
+            "timeout": 10,
+            "type": "command"
+          }
+        ]
+      },
+      {
         "matcher": "^apply_patch$|^mcp__filesystem__|^mcp__morph-mcp__edit_file$",
         "hooks": [
           {

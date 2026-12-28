@@ -1799,6 +1799,28 @@ full reads. No skipped content was observed (DEV-1294).
 **Payback trigger:** an agent observed skipping required contract content after a
 partial read.
 
+## Some undeclared worktree writes are detected, not prevented
+
+**What:** the write gate ([ADR-0268](specs/architecture/ADR/0268-bind-writes-to-a-checkpoint-of-the-current-claim.md))
+judges what a tool call shows. Three cases pass it, and the engine refuses the
+surviving change at the next checkpoint, claim or submission: a script that writes
+by itself, a path the shell computes, and any write on a provider without the hook.
+A git command that names no file, such as a rebase or an applied patch, is let
+through on any current checkpoint and detected the same way. Accepted by the human
+on 2026-12-28 (DEV-1314).
+
+Two cases are seen by neither: a change made and undone within the session by such
+a write, and a claim without a stored boundary (a replacement task built on a
+preserved base until its first claim completes, or a task last claimed by an
+earlier version). The second ends with that claim.
+
+**Why deferred:** closing them needs a sandbox that owns the worktree's files, on
+every provider.
+
+**Payback trigger:** a run whose `write_evidence` shows undeclared changes that the
+hook let through on a provider that runs it, or a provider without hooks used for
+doers in regular runs.
+
 ## Task sessions start outside their worktree
 
 **What:** every provider session starts in the project root

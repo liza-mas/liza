@@ -1,7 +1,7 @@
 + .codex directory 0755 -
 + .codex/config.toml file 0644 d37497c3278121598a663564ab38b53f658969717f78decb661ddd11c66551ea
 + .codex/hooks directory 0755 -
-+ .codex/hooks.json file 0644 373e28dfa636ed8277eca5cef8b80845533e31e82f1efdcdb6b7ff0ffda4872a
++ .codex/hooks.json file 0644 e75ee6e3844c39efc3ee792db068fb2ac1ec96c193ec9769930bf5bd3d61131b
 + .codex/hooks/enforce-init.sh file 0755 3accbbd6e7ca55d6c2fa7c07d648a329f244fc1525baeb039ab04ceca59f3727
 + .codex/hooks/git-guard.sh file 0755 75c191c972e3305b300f4d23571499127b29cb7ce9f807102953f3b80525bf6a
 + .codex/hooks/session-context.sh file 0755 3505f8aad828f19be162c1806715105921929cb5711c71c9b6c6eafe278d464c

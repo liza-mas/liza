@@ -143,7 +143,8 @@ Depending on selected providers and options, `§BRAND_BINARY_NAME§ init` writes
   `.codex/` hook configuration, and standalone `bash-policy` provider hooks
 - `.claude/hooks/` and `.codex/hooks/` scripts that enforce session
   initialization, inject project context, guard Git usage, route RTK, and catch
-  wrong-worktree paths for providers that support hooks
+  wrong-worktree paths for providers that support hooks; a hook of the binary itself
+  refuses a doer's worktree write that no checkpoint of its current claim declares
 - `.codex/config.toml` and `.codex/hooks.json` for project-local Codex hook
   activation
 - global `~/.codex/config.toml` entries for Codex's project root, project `.git`
@@ -1498,6 +1499,7 @@ Worktrees are bare checkouts — they lack build artifacts like `node_modules/`,
 
 - **After merge:** If `post_worktree_cmd` is still unset and a successful merge introduces an unambiguous Node project layout on the integration branch, `§BRAND_BINARY_NAME§ wt-merge` auto-populates the same detected command. Ambiguous layouts still require manual configuration.
 - **After init:** Read with `§BRAND_BINARY_NAME§ config get config.post_worktree_cmd --json`; set with `§BRAND_BINARY_NAME§ config set config.post_worktree_cmd "your command" --json`. The general `get config.post_worktree_cmd` query remains supported. An identical value is a no-op; replacing a different value requires `--replace --reason "..."`. Comparison and mutation are atomic, so merge detection cannot overwrite an operator value committed first. The setter stores the command without running it and does not restart existing sessions. See [Changing worktree setup during a run](SUPPORT.md#changing-worktree-setup-during-a-run) for validation, authority, concurrency, and process-log-only audit semantics.
+- **Ignore what it generates:** a claim is refused when setup leaves more than 500 uncommitted files that git does not ignore. Add a rule to `.gitignore`, or to `.git/info/exclude` to keep it out of the repository, then retry.
 - **Timeout:** each setup call is bounded by `post_worktree_cmd_timeout_seconds` (default 1800 s), counted once the call holds the worktree and covering the retry. A setup that exceeds it is killed with the processes it started (on Windows, only while its shell lives) and fails closed with a `timed out after` diagnostic. Raise it for slow cold setups; lower it where a hanging network fetch is the likely failure. Set it by editing state.yaml.
 - **Missing-command warning:** When `--post-worktree-cmd` is not provided and auto-detection cannot select one command—because no Node layout exists or multiple Node projects are present—`§BRAND_BINARY_NAME§ init` explains the risk (task worktrees are fresh checkouts with no dependencies or build artifacts) and asks for confirmation before creating the workspace. Answering anything but `y` cancels initialization before any workspace data is written. `--yes` auto-confirms; scripted callers with no answerable input get the warning and continue.
 

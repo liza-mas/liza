@@ -2,14 +2,17 @@ package ops
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/git"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
+	"github.com/liza-mas/liza/internal/shellwrite"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
@@ -160,6 +163,50 @@ func TestClaimTask_CompetingFirstClaimsWithUnrelatedMergeKeepOneOwner(t *testing
 	if err := git.New(f.root).ValidateWorktreeHealth(f.taskID); err != nil {
 		t.Fatalf("the winner's worktree: %v", err)
 	}
+}
+
+// A first claim that loses the race and is retried starts without a checkpoint:
+// one from an earlier claim authorizes no write, before, between or after.
+func TestClaimTask_RetriedFirstClaimNeedsItsOwnCheckpoint(t *testing.T) {
+	f := newFirstStrictClaim(t)
+	edit := func() string {
+		return CheckWorktreeWrite(f.root, WorktreeWriteAttempt{Authority: registered(f.agentID), Tool: "Edit",
+			Writes: []shellwrite.Write{{Path: filepath.Join(git.New(f.root).GetWorktreePath(f.taskID), "a.txt")}}})
+	}
+	modifyAcceptanceState(t, f.bb, func(state *models.State) {
+		task, earlier := state.FindTask(f.taskID), time.Now().UTC().Add(-time.Hour)
+		task.History = append(task.History,
+			models.TaskHistoryEntry{Time: earlier, Event: models.TaskEventClaimed, Agent: &f.agentID},
+			models.TaskHistoryEntry{Time: earlier.Add(time.Minute), Event: models.TaskEventPreExecutionCheckpoint, Agent: &f.agentID,
+				Extra: map[string]any{"files_to_modify": []string{"a.txt"}}})
+	})
+	if !HasCurrentCheckpoint(f.task(t).History, f.agentID) {
+		t.Fatal("fixture's earlier checkpoint was never in force")
+	}
+	f.duringSetup(t, func() {
+		f.mergeUnrelated(t, "unrelated.txt")
+		reviewed := f.head(t)
+		modifyAcceptanceState(t, f.bb, func(state *models.State) {
+			parent := state.FindTask("acceptance-parent")
+			parent.ReviewCommit, parent.MergeCommit = &reviewed, &reviewed
+		})
+	})
+
+	if _, err := ClaimTaskWithAuthority(f.root, f.taskID, acceptanceCoderAuthority(f.agentID)); err == nil {
+		t.Fatal("the first claim was meant to be refused")
+	}
+	requireRefused(t, "write after the refused claim", edit(), "do not currently hold")
+
+	if _, err := ClaimTaskWithAuthority(f.root, f.taskID, acceptanceCoderAuthority(f.agentID)); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	requireRefused(t, "write after the retry", edit(), noCheckpoint)
+
+	if err := WriteCheckpointWithAuthority(f.root, &WriteCheckpointInput{TaskID: f.taskID, AgentID: f.agentID, Intent: "x",
+		ValidationPlan: "check", FilesToModify: []string{"a.txt"}}, acceptanceCoderAuthority(f.agentID)); err != nil {
+		t.Fatal(err)
+	}
+	requireAllowed(t, "write after the claim's own checkpoint", edit())
 }
 
 // What the first claim was judged on still fences it: only the integration

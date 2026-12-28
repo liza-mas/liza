@@ -103,6 +103,20 @@ func versionsOf(paths []string, output []byte, version func(fields []string) str
 	return versions, nil
 }
 
+// NamesRevision reports whether git checkout, run in dir, takes operand for a
+// revision: one that resolves, a merge base, the previous branch, or a branch
+// only a remote has. An operand it cannot read is not one.
+func (g *Git) NamesRevision(dir, operand string) bool {
+	if operand == "-" || strings.Contains(operand, "...") {
+		return true
+	}
+	if _, err := gitenv.Output(dir, "rev-parse", "--verify", "--quiet", "--end-of-options", operand+"^{tree}"); err == nil {
+		return true
+	}
+	remote, err := gitenv.Output(dir, "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes/*/"+operand)
+	return err == nil && len(remote) > 0
+}
+
 func workingVersions(wtPath string, paths []string, index map[string]string) (map[string]string, error) {
 	entries, err := dirtyEntries(wtPath)
 	if err != nil {

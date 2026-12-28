@@ -29,6 +29,7 @@ var areaA2 = Area{
 		{Package: "internal/secretmask", Layer: layerInfrastructure},
 		{Package: "internal/semble", Layer: layerInfrastructure},
 		{Package: "internal/sessionvalidation", Layer: layerInfrastructure},
+		{Package: "internal/shellwrite", Layer: layerInfrastructure},
 		{Package: "internal/stacklit", Layer: layerInfrastructure},
 		{Package: "internal/subprocess", Layer: layerInfrastructure},
 		{Package: "internal/termutil", Layer: layerInfrastructure},

@@ -7,4 +7,4 @@
 + .copilot/hooks/worktree-path-guard.sh file 0755 81fa9c681afdcf2b95b20f7924eb2fd3d9f36cc2a1d7425ada967179e4736393
 + .github directory 0755 -
 + .github/hooks directory 0755 -
-+ .github/hooks/liza.json file 0644 bb415fe042b098999e4ee04e9ec08d0bbb2803d24aa68036b338c3819bf332f9
++ .github/hooks/liza.json file 0644 b85d667327da591ea0be7d57b676b639f56027493ec4c416229794b961be77c2

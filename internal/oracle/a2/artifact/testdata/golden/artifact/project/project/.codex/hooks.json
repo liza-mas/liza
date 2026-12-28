@@ -25,6 +25,17 @@
       {
         "hooks": [
           {
+            "command": "liza hook-write-gate",
+            "statusMessage": "Checking the claim's checkpoint",
+            "timeout": 10,
+            "type": "command"
+          }
+        ],
+        "matcher": "^Bash$|^apply_patch$|^mcp__filesystem__|^mcp__morph-mcp__edit_file$"
+      },
+      {
+        "hooks": [
+          {
             "command": "root=$(git rev-parse --show-toplevel 2\u003e/dev/null) || exit 0; bash \"$root/.codex/hooks/worktree-path-guard.sh\"",
             "statusMessage": "Checking worktree paths",
             "timeout": 5,

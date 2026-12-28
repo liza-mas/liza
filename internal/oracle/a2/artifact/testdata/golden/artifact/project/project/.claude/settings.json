@@ -34,6 +34,16 @@
       {
         "hooks": [
           {
+            "command": "liza hook-write-gate",
+            "timeout": 10,
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*__(edit_file|write_file|create_directory|move_file|create_new_file|replace_text_in_file)"
+      },
+      {
+        "hooks": [
+          {
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/worktree-path-guard.sh\"",
             "timeout": 5,
             "type": "command"
