@@ -11,10 +11,13 @@ This protocol implements [ADR-0134](../architecture/ADR/0134-acceptance-evidence
 Select the task's `plan_ref`, otherwise `spec_ref`, at a captured integration
 commit. A strict declaration is authoritative only when a direct, independently
 approved MERGED planning or authorized direct-allocation architecture parent reviewed that file and allocated this child's refs and
-ordered validation commands in `output[]`. The reviewed blob must match the
-integration blob. Existing strict Source References continue to own requirement
-meaning; the acceptance declaration allocates those IDs rather than creating a
-second requirement catalogue.
+ordered validation commands in `output[]`. The allocation reviewed there (the
+section the ref names, or the whole file for a ref without a heading) must match
+integration's, and every approved proof must still resolve to the reviewed content
+or to a content transition an orchestrator reaffirmed.
+Existing strict Source References continue to own requirement meaning; the
+acceptance declaration allocates those IDs rather than creating a second
+requirement catalogue.
 
 Independent approval compares the reviewer with the planning author. A released
 live assignment does not erase authorship: retained `submitted_for_review` history
@@ -25,8 +28,13 @@ history cannot stand in for the reviewed boundary.
 
 Claim records `acceptance_source`: ref, commit, blob, parent task and parent review
 commit. Claim/reclaim checks parent evidence and allocation again in the final
-transaction. Reviewed upstream corrections can refresh this snapshot and clear
-the receipt; an adopted source cannot lose its marker to become legacy. Strict
+transaction. That recheck, which submit and the review-boundary repairs share, keeps
+the source commit captured before it when integration only advanced and every approved
+proof resolves alike at both commits: an unrelated merge neither refuses a first
+adoption nor moves its source. Any other difference refuses, including a proof
+reaffirmed meanwhile and a captured commit no longer in integration's ancestry.
+Reviewed upstream corrections can refresh this snapshot and clear the receipt; an
+adopted source cannot lose its marker to become legacy. Strict
 sources discovered on an already executing task undergo the same checks at submit.
 An unchanged independently reviewed historical parent source may remain adopted after a
 strict contract correction only when ordered ancestry, the allocation and resolved proofs

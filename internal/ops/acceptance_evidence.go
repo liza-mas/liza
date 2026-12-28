@@ -419,6 +419,9 @@ func recheckAcceptanceReceipt(root string, state *models.State, task *models.Tas
 	if err != nil {
 		return err
 	}
+	if onlyIntegrationAdvanced(root, input, current) {
+		current.source.Commit = input.source.Commit
+	}
 	if !reflect.DeepEqual(current, input) {
 		return acceptanceError(task.ID, "acceptance.source", "allocation or reviewed source changed during validation")
 	}
@@ -438,6 +441,27 @@ func recheckAcceptanceReceipt(root string, state *models.State, task *models.Tas
 		return acceptanceError(task.ID, "acceptance.receipt", "candidate manifest changed during validation")
 	}
 	return checkAcceptanceWorktree(root, task.ID, receipt.ReviewCommit)
+}
+
+// onlyIntegrationAdvanced reports whether the source commits of the captured
+// and current input differ only by integration work that leaves the reviewed
+// evidence alone. A source no task has adopted yet takes the commit it was read
+// at, so an unrelated merge moves it; the caller then keeps the captured commit,
+// as keepAdoptedSourceCommit does for an adopted one, and compares the rest.
+//
+// The approved proofs are compared between the two commits without the recorded
+// reaffirmations: one granted meanwhile makes the current input valid, but does
+// not make the captured one current.
+func onlyIntegrationAdvanced(root string, captured, current *acceptanceInput) bool {
+	if captured == nil || current == nil || captured.source.Commit == current.source.Commit {
+		return false
+	}
+	ancestor, err := git.New(root).IsAncestor(captured.source.Commit, current.source.Commit)
+	if err != nil || !ancestor {
+		return false
+	}
+	path, heading, _ := strings.Cut(current.source.Ref, referenceAnchorSeparator)
+	return reviewedReferencesResolveAlike(nil, current.source.ParentTask, root, captured.source.Commit, current.source.Commit, path, heading, current.contract)
 }
 
 func validateAcceptanceForAssignment(root string, state *models.State, task *models.Task) error {

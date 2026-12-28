@@ -437,6 +437,37 @@ func TestAcceptanceProvenance_ConcurrentAllocationChange(t *testing.T) {
 	requireAcceptancePreparationRetired(t, bb, competingState, taskID)
 }
 
+// A submit that adopts its source for the first time keeps the commit it was
+// judged at when an unrelated merge lands before the final transaction.
+func TestAcceptanceProvenance_UnrelatedMergeDuringAdoptingSubmit(t *testing.T) {
+	root, taskID, commit, agentID, bb := completeAcceptanceScenario(t)
+	if source := readAcceptanceState(t, bb).FindTask(taskID).AcceptanceSource; source != nil {
+		t.Fatalf("fixture already adopted a source: %+v", source)
+	}
+	captured := testhelpers.MustGit(t, root, "rev-parse", "integration")
+	previousHook := submitReviewBeforeModifyTestHook
+	submitReviewBeforeModifyTestHook = func() {
+		writeAndCommit(t, root, "unrelated.txt", "unrelated\n", "test: unrelated merge")
+	}
+	t.Cleanup(func() { submitReviewBeforeModifyTestHook = previousHook })
+
+	if _, err := SubmitForReview(root, taskID, commit, agentID); err != nil {
+		t.Fatalf("SubmitForReview: %v", err)
+	}
+
+	if testhelpers.MustGit(t, root, "rev-parse", "integration") == captured {
+		t.Fatal("integration did not move before the final transaction")
+	}
+	state := readAcceptanceState(t, bb)
+	task := state.FindTask(taskID)
+	if task.AcceptanceSource == nil || task.AcceptanceSource.Commit != captured || task.AcceptanceReceipt == nil || task.AcceptanceReceipt.Source != *task.AcceptanceSource {
+		t.Fatalf("source=%+v receipt=%+v, want both at %s", task.AcceptanceSource, task.AcceptanceReceipt, captured)
+	}
+	if err := validateAcceptanceForAssignment(root, state, task); err != nil {
+		t.Fatalf("reviewer assignment refuses the receipt: %v", err)
+	}
+}
+
 func TestAcceptanceProvenance_ConcurrentMatchingSpecRefChange(t *testing.T) {
 	root, taskID, commit, agentID, bb := completeAcceptanceScenario(t)
 	var competingState *models.State
