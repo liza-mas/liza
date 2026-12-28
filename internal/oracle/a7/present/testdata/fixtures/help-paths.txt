@@ -101,6 +101,7 @@ stop
 submit-for-review
 submit-verdict
 supersede-task
+switch-provider
 tool-result
 tool-result acp-proxy
 tool-result claude-hook

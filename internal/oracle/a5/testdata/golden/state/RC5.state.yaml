@@ -293,6 +293,11 @@ tasks:
         - time: <TIME>
           event: claimed
           agent: code-plan-reviewer-1
+          review_claim:
+            role: code-plan-reviewer
+            provider: claude
+            slot: 2
+            assigned_at: <TIME>
     - id: task-2
       type: planning
       role_pair: code-planning-main-pair

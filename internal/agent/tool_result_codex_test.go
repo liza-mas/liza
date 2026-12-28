@@ -28,7 +28,7 @@ func TestCodexToolResultLaunchWrapperRunsWithoutGlobalWrites(t *testing.T) {
 	if err := os.WriteFile(codex, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	launch, err := prepareCodexToolResultLaunch(dir, filepath.Join(dir, "engine ' executable"), codex)
+	launch, err := prepareCodexToolResultLaunch(dir, filepath.Join(dir, "engine ' executable"), codex, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestCodexToolResultLaunchWrapperRunsWithoutGlobalWrites(t *testing.T) {
 	if _, err = os.Stat(launch.Wrapper); err != nil {
 		t.Fatalf("ACP wrapper did not survive prompt cleanup: %v", err)
 	}
-	repeated, err := prepareCodexToolResultLaunch(dir, filepath.Join(dir, "engine ' executable"), codex)
+	repeated, err := prepareCodexToolResultLaunch(dir, filepath.Join(dir, "engine ' executable"), codex, os.Environ())
 	if err != nil || repeated.Wrapper != launch.Wrapper {
 		t.Fatalf("wrapper not content addressed: %#v %v", repeated, err)
 	}
@@ -78,7 +78,11 @@ func TestCodexToolResultLaunchConcurrentPublication(t *testing.T) {
 	errs := make(chan error, 16)
 	for i := 0; i < 16; i++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); _, err := prepareCodexToolResultLaunch(dir, "/engine", codex); errs <- err }()
+		go func() {
+			defer wg.Done()
+			_, err := prepareCodexToolResultLaunch(dir, "/engine", codex, os.Environ())
+			errs <- err
+		}()
 	}
 	wg.Wait()
 	close(errs)
@@ -99,7 +103,7 @@ func TestCodexToolResultLaunchResolvesPathExecutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	launch, err := prepareCodexToolResultLaunch(t.TempDir(), os.Args[0], "codex")
+	launch, err := prepareCodexToolResultLaunch(t.TempDir(), os.Args[0], "codex", os.Environ())
 	if err != nil || !filepath.IsAbs(launch.Wrapper) {
 		t.Fatalf("launch=%+v err=%v", launch, err)
 	}
@@ -109,7 +113,7 @@ func TestCodexToolResultLaunchDegradesOnWindows(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows-only native launch degradation")
 	}
-	launch, err := prepareCodexToolResultLaunch(`C:\project`, `C:\engine.exe`, `C:\codex.exe`)
+	launch, err := prepareCodexToolResultLaunch(`C:\project`, `C:\engine.exe`, `C:\codex.exe`, os.Environ())
 	if err != nil {
 		t.Fatalf("Windows must degrade without error, got %v", err)
 	}

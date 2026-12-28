@@ -1688,7 +1688,7 @@ as an auto-summary failure and change nothing else.
 
 ## Supported CLIs
 
-The `--cli` flag on `§BRAND_BINARY_NAME§ agent` and `§BRAND_BINARY_NAME§ repair-agent-pool` selects which coding agent to invoke. When omitted, the role's [`models.yaml`](#per-role-models) entry applies; otherwise §BRAND_NAME_TITLE§ applies the selected structured profile, then falls back to role-specific config (`config.default_doer_cli` for doers and orchestrators, `config.default_reviewer_cli` for reviewers), role-specific env (`§BRAND_ENV_PREFIX§_DEFAULT_DOER_CLI` for doers and orchestrators, `§BRAND_ENV_PREFIX§_DEFAULT_REVIEWER_CLI` for reviewers), `config.default_cli`, `§BRAND_ENV_PREFIX§_DEFAULT_CLI`, then `claude`. Set built-in defaults at init time with `§BRAND_BINARY_NAME§ init --default-cli <cli>`, `§BRAND_BINARY_NAME§ init --default-doer-cli <cli>`, or `§BRAND_BINARY_NAME§ init --default-reviewer-cli <cli>`; they seed `models.yaml`. Init refuses a CLI whose executable is not on `PATH`, since every agent started with it would fail.
+The `--cli` flag on `§BRAND_BINARY_NAME§ agent` and `§BRAND_BINARY_NAME§ repair-agent-pool` selects which coding agent to invoke. When omitted, the role's [`models.yaml`](#per-role-models) entry applies; otherwise §BRAND_NAME_TITLE§ applies the selected structured profile, then falls back to role-specific config (`config.default_doer_cli` for doers and orchestrators, `config.default_reviewer_cli` for reviewers), role-specific env (`§BRAND_ENV_PREFIX§_DEFAULT_DOER_CLI` for doers and orchestrators, `§BRAND_ENV_PREFIX§_DEFAULT_REVIEWER_CLI` for reviewers), `config.default_cli`, `§BRAND_ENV_PREFIX§_DEFAULT_CLI`, then `claude`. Set built-in defaults at init time with `§BRAND_BINARY_NAME§ init --default-cli <cli>`, `§BRAND_BINARY_NAME§ init --default-doer-cli <cli>`, or `§BRAND_BINARY_NAME§ init --default-reviewer-cli <cli>`; they seed `models.yaml`. Init refuses a CLI whose executable is not on `PATH`, since every agent started with it would fail. `§BRAND_BINARY_NAME§ repair-agent-pool --cli` runs the [`switch-provider`](#per-role-models) checks first when the CLI is not the one the role selects, and starts no agent if one fails.
 
 Use `agent_tools` for project-local custom launch definitions. §BRAND_NAME_TITLE§ executes these as structured argv through `exec.Command`; values are not shell-split. `prompt_transport` is `stdin`, `arg`, or `file`. `contract_key` may reuse a known setup provider such as `codex`, or use `none` when §BRAND_NAME_TITLE§ should not suggest a setup command for the custom tool.
 
@@ -1738,6 +1738,17 @@ roles:
 ```
 
 An unreadable file stops reviewer claims until it is fixed.
+
+To change a provider during a run, use the command rather than an editor:
+
+```bash
+§BRAND_BINARY_NAME§ switch-provider reviewer --cli codex --reason "claude quota used up"
+§BRAND_BINARY_NAME§ switch-provider code-reviewer --item 2 --cli claude --model <model> --reason "diversity"
+```
+
+The target is a role, or `doer` or `reviewer` for that default; an entry list needs `--item`. Before it changes anything, the command checks the new provider on this host, in this order: launch environment, executables, no block on the provider, sign-in, and one minimal call (a few tokens, three minutes at most). If a check fails, it names the check and the role keeps its provider. The provider's output is neither shown nor stored. A successful switch changes only that entry, keeps the file's comments, and is recorded with its reason in `log.yaml`. Agents already running keep their provider until they exit. Agent sessions cannot use the command.
+
+The watcher follows a reviewer switch, made by the command or by an edit, until the new provider has claimed a review and answered a session. `SWITCHED PROVIDER NOT CLAIMING` means work waited one reviewer poll interval (`reviewer_poll_interval`, else the role's pipeline `poll-interval`, 30 seconds by default) without a claim since the switch. `SWITCHED PROVIDER FAILING` means a session of the new provider failed and none was answered yet. See [Troubleshooting](TROUBLESHOOTING.md#switched-provider-alerts).
 
 An agent start resolves its CLI, model and profile together; the first matching row applies:
 

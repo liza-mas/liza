@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,9 +57,19 @@ const (
 // tool-result hooks the runtime depends on.
 const toolResultVersionProbeTimeout = 5 * time.Second
 
+// toolResultVersionProbe builds such a probe. It runs in the session's own
+// environment: the operator's may hold variables that are withheld from every
+// provider process.
+func toolResultVersionProbe(ctx context.Context, executable string, env []string, prefix ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, executable, append(slices.Clone(prefix), "--version")...)
+	// Never nil: a nil Env would inherit the operator's.
+	cmd.Env = append([]string{}, env...)
+	return cmd
+}
+
 // validateClaudeToolResultBoundary refuses versions that silently ignore native
 // rewrites and startup settings that would suppress the mandatory hook overlay.
-func validateClaudeToolResultBoundary(ctx context.Context, executable, projectRoot string, args []string) error {
+func validateClaudeToolResultBoundary(ctx context.Context, executable, projectRoot string, env, args []string) error {
 	for _, arg := range args {
 		if arg == "--bare" || arg == "--settings" || strings.HasPrefix(arg, "--settings=") {
 			return fmt.Errorf("claude tool-result boundary cannot safely combine with startup hook-overriding settings")
@@ -66,7 +77,7 @@ func validateClaudeToolResultBoundary(ctx context.Context, executable, projectRo
 	}
 	versionCtx, cancel := context.WithTimeout(ctx, toolResultVersionProbeTimeout)
 	defer cancel()
-	output, err := exec.CommandContext(versionCtx, executable, "--version").Output()
+	output, err := toolResultVersionProbe(versionCtx, executable, env).Output()
 	if err != nil {
 		return fmt.Errorf("cannot verify Claude tool-result hook support")
 	}

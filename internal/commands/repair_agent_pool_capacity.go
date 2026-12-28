@@ -70,7 +70,7 @@ func blockedOrchestratorWork(roleWork MissingRoleWork, repairCLI RepairCLI, stat
 	if !isBlocked {
 		return ProviderBlockedRoleWork{}, false
 	}
-	return ProviderBlockedRoleWork{Role: roleWork.Role, CLI: cli, Until: until, TaskIDs: roleWork.TaskIDs, Reason: roleWork.Reason}, true
+	return ProviderBlockedRoleWork{Role: roleWork.Role, CLI: cli, Until: until, TaskIDs: roleWork.TaskIDs, Reason: roleWork.Reason, remedy: repairCLI.remedy(pr, roleWork.Role, 0)}, true
 }
 
 // matchIdleReviewer assigns task to the first unmatched idle reviewer that
@@ -426,7 +426,7 @@ func (d *capacityDemand) setAside(kind startKind, cli, taskID string) bool {
 		return false
 	}
 	d.blockedTasks[kind] = append(d.blockedTasks[kind], taskID)
-	d.blockedStarts[kind] = ProviderBlockedRoleWork{Role: kind.role, CLI: cli, Item: kind.item, Until: until}
+	d.blockedStarts[kind] = ProviderBlockedRoleWork{Role: kind.role, CLI: cli, Item: kind.item, Until: until, remedy: d.repairCLI.remedy(d.pr, kind.role, kind.item)}
 	return true
 }
 
@@ -603,12 +603,17 @@ func (d *capacityDemand) unservableRoleWork() []UnservableRoleWork {
 	for _, kind := range slices.SortedFunc(maps.Keys(d.unservable), compareStartKinds) {
 		taskIDs := d.unservable[kind]
 		sort.Strings(taskIDs)
+		remedy := ""
+		if kind.item > 0 {
+			remedy = d.repairCLI.remedy(d.pr, kind.role, kind.item)
+		}
 		notServable = append(notServable, UnservableRoleWork{
 			Role:    kind.role,
 			CLI:     d.unservableCLI[kind],
 			Item:    kind.item,
 			TaskIDs: taskIDs,
 			Reason:  "no reviewer this CLI could start would be allowed to claim these tasks (provider diversity, claim cooldown or " + paths.ModelsFileName + " slot); they wait for an eligible reviewer",
+			remedy:  remedy,
 		})
 	}
 	return notServable

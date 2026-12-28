@@ -230,10 +230,15 @@ tasks:
         - time: <T9:fZ>
           event: claimed
           agent: code-reviewer-1
-        - time: <T10:fZ>
+          review_claim:
+            role: code-reviewer
+            provider: claude
+            slot: 1
+            assigned_at: <T10:fZ>
+        - time: <T11:fZ>
           event: worktree_recovered
           agent: code-reviewer-1
-        - time: <T11:fZ>
+        - time: <T12:fZ>
           event: claim_released
           agent: code-reviewer-1
           reason: agent interrupted
@@ -288,5 +293,5 @@ config:
     reviewer_max_wait: 0
     integration_branch: integration
     mode: STOPPED
-    mode_changed_at: <T12:fO>
+    mode_changed_at: <T13:fO>
     mode_changed_by: code-reviewer-1

@@ -87,6 +87,7 @@ stop Stop the Liza system
 submit-for-review Submit a task for review
 submit-verdict Submit a review verdict
 supersede-task Mark a task as SUPERSEDED, optionally by replacement tasks
+switch-provider Change a role's provider after checking it works on this host
 tool-result Budget tool results and retrieve sanitized artifacts
 toolchain Install and configure optional Liza support tools
 tui Interactive TUI dashboard for monitoring Liza

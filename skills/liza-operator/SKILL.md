@@ -32,8 +32,8 @@ version-specific guidance "(as of <build/date>; verify)".
 4. **Authority** — rebuild the standing grants from the notes (trigger, permitted action, exclusions, rollback,
    revocation) and apply them across rounds and restarts; record new grants the same way. The standing
    delegation for rulings applies unless the notes narrow or revoke it. Typical grants:
-   clearing a hold whose input the reviewed plan already gates downstream; switching to a pre-validated provider
-   configuration during a quota outage (reviewer lists are quorum slots, not fallbacks; restore it afterwards).
+   clearing a hold whose input the reviewed plan already gates downstream; switching provider with
+   `§BRAND_BINARY_NAME§ switch-provider` during a quota outage (reviewer lists are quorum slots, not fallbacks; restore it afterwards).
 5. **Start the default watch** — use the human's latest requested interval for the rest of the session;
    otherwise default to ten minutes (`/loop` or the available recurring mechanism). Use on-call reporting
    only when explicitly requested. Keep running rounds until the human stops the watch, the run reaches a

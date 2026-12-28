@@ -119,16 +119,32 @@ const (
 
 // TaskHistoryEntry represents a single event in a task's history
 type TaskHistoryEntry struct {
-	Time                  time.Time      `yaml:"time"`
-	Event                 TaskEventName  `yaml:"event"`
-	Agent                 *string        `yaml:"agent,omitempty"`
-	PreviousAssignee      *string        `yaml:"previous_assignee,omitempty"`
-	Reason                *string        `yaml:"reason,omitempty"`
-	Commit                *string        `yaml:"commit,omitempty"`
-	Note                  *string        `yaml:"note,omitempty"`
-	SubmissionInputCommit string         `yaml:"submission_input_commit,omitempty" json:"submission_input_commit,omitempty"`
-	SubmissionAttempt     int            `yaml:"submission_attempt,omitempty" json:"submission_attempt,omitempty"`
-	Extra                 map[string]any `yaml:",inline"`
+	Time                  time.Time     `yaml:"time"`
+	Event                 TaskEventName `yaml:"event"`
+	Agent                 *string       `yaml:"agent,omitempty"`
+	PreviousAssignee      *string       `yaml:"previous_assignee,omitempty"`
+	Reason                *string       `yaml:"reason,omitempty"`
+	Commit                *string       `yaml:"commit,omitempty"`
+	Note                  *string       `yaml:"note,omitempty"`
+	SubmissionInputCommit string        `yaml:"submission_input_commit,omitempty" json:"submission_input_commit,omitempty"`
+	SubmissionAttempt     int           `yaml:"submission_attempt,omitempty" json:"submission_attempt,omitempty"`
+	// ReviewClaim is who a "claimed" event assigned the review to. Entries
+	// written before it existed have none and prove nothing about a provider.
+	ReviewClaim *ReviewClaim   `yaml:"review_claim,omitempty" json:"review_claim,omitempty"`
+	Extra       map[string]any `yaml:",inline"`
+}
+
+// ReviewClaim is the provenance of one review assignment: the claimer's role,
+// provider and model as registered, and the review slot the claim takes.
+type ReviewClaim struct {
+	Role     string `yaml:"role" json:"role"`
+	Provider string `yaml:"provider,omitempty" json:"provider,omitempty"`
+	Model    string `yaml:"model,omitempty" json:"model,omitempty"`
+	// Slot is 1 for the first review, 2 for the second approval, and so on.
+	Slot int `yaml:"slot" json:"slot"`
+	// AssignedAt is sampled when the review is assigned. The event's own time
+	// is taken before the claim waits for locks and validation.
+	AssignedAt time.Time `yaml:"assigned_at" json:"assigned_at"`
 }
 
 // Discovery represents a finding by an agent during work

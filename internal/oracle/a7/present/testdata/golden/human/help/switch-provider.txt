@@ -1,0 +1,34 @@
+exit 0
+--- stdout
+Change the CLI, and optionally the model, that models.yaml selects for one role, or
+for every role of a type without its own entry (doer, which also covers the
+orchestrator, or reviewer).
+The new provider must first pass a preflight on this host: its launch
+environment, its executables, no block on the provider, its sign-in, and one
+minimal call, which uses a few tokens and can take up to three minutes. If a check
+fails, the command names it and the role keeps its provider.
+Only agents started afterwards use the new provider. Running agents keep theirs
+until they exit; stop them to replace them sooner. For a reviewer switch, the
+watcher then alerts if no reviewer on the new provider claims the waiting work,
+or if its sessions fail.
+A reviewer entry list needs --item. Without --model the entry uses the CLI's
+default model. Comments in the file are kept. Identified agent sessions cannot
+use this command.
+Examples:
+liza switch-provider reviewer --cli codex --reason "claude quota used up"
+liza switch-provider code-reviewer --item 2 --cli claude --model <model> --reason "diversity"
+Usage:
+liza switch-provider <role|doer|reviewer> --cli <cli> --reason <why> [flags]
+Flags:
+--cli string CLI to switch to
+-h, --help help for switch-provider
+--item int Item of a reviewer entry list to change, from 1
+--json output result as structured JSON
+--model string Model to run on it (default: the CLI's own default)
+--reason string Reason for the change, kept in the activity log
+Global Flags:
+--check-update check for a Liza update before running
+-C, --project-root string Liza project root for state commands
+--update-channel string update check channel: stable or main (default "stable")
+-v, --verbose verbose output
+--- stderr

@@ -34,7 +34,7 @@ func TestClaudeToolResultNativeBoundary(t *testing.T) {
 	for _, sample := range []struct{ name, script string }{{"native", claudeNativeProbeScript}, {"mcp", claudeMCPProbeScript}, {"mcp_failure", claudeMCPProbeScript}} {
 		t.Run(sample.name, func(t *testing.T) {
 			root := t.TempDir()
-			if err := validateClaudeToolResultBoundary(context.Background(), "claude", root, nil); err != nil {
+			if err := validateClaudeToolResultBoundary(context.Background(), "claude", root, os.Environ(), nil); err != nil {
 				t.Fatal(err)
 			}
 			settings, err := ClaudeToolResultSettings(binary, root)

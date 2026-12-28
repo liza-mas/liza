@@ -2,19 +2,24 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/paths"
 	"github.com/liza-mas/liza/internal/procscan"
 	"github.com/liza-mas/liza/internal/providersignal"
+	"github.com/liza-mas/liza/internal/rolemodels"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
@@ -106,7 +111,7 @@ func TestRunAutoRepairAgentPool_QuotaBlockedRoleIsReportedNotStarted(t *testing.
 	if blocked[0].Level != AlertLevelCritical {
 		t.Errorf("alert level = %q, want critical", blocked[0].Level)
 	}
-	for _, want := range []string{"coder", "task-a", "codex", until, paths.ModelsFileName, "delete " + quotaSignalFile("codex")} {
+	for _, want := range []string{"coder", "task-a", "codex", until, "switch-provider coder --cli", "delete " + quotaSignalFile("codex")} {
 		if !strings.Contains(blocked[0].Message, want) {
 			t.Errorf("alert message missing %q: %s", want, blocked[0].Message)
 		}
@@ -328,5 +333,163 @@ func TestRepairAgentPool_BlockedItemDoesNotTakeTheFreeSlot(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "no usable provider") || !strings.Contains(blockedLine, "review-fresh") || strings.Contains(blockedLine, "review-second") {
 		t.Fatalf("output must report only review-fresh against blocked item 1:\n%s", stdout)
+	}
+}
+
+// GIVEN coder demand, and codex only in the reviewers' default list
+// WHEN the repair command is told to start agents on codex
+// THEN the coder is checked first, as codex is not its own selection's CLI,
+// and a failed check starts nothing; its own CLI needs no check.
+func TestRepairAgentPool_ExplicitCLIIsCheckedAgainstTheRolesOwnSelection(t *testing.T) {
+	for cli, wantChecked := range map[string]bool{"codex": true, "claude": false} {
+		t.Run(cli, func(t *testing.T) {
+			root := writeRepairAgentPoolState(t, coderDemand(1))
+			writeModelsFile(t, root, "defaults:\n  doer: {cli: claude}\n  reviewer:\n    - {cli: codex}\n")
+			var calls []spawnedAgentCall
+			withFakeRepairSpawner(t, &calls, nil)
+			var checked []string
+
+			_, err := RepairAgentPool(RepairAgentPoolOptions{
+				ProjectRoot: root, Missing: true, Roles: []string{"coder"}, CLI: cli,
+				Preflight: func(role string, entry rolemodels.Entry) error {
+					checked = append(checked, role+" "+entry.CLI)
+					return errors.New("sign-in check failed")
+				},
+			})
+
+			if wantChecked {
+				if err == nil || !slices.Equal(checked, []string{"coder codex"}) || len(calls) != 0 {
+					t.Fatalf("err = %v, checked = %v, starts = %+v; want a refusal and nothing started", err, checked, calls)
+				}
+				return
+			}
+			if err != nil || len(checked) != 0 || len(calls) != 1 || calls[0].cli != cli {
+				t.Fatalf("err = %v, checked = %v, starts = %+v; want one start and no check", err, checked, calls)
+			}
+		})
+	}
+}
+
+// offeredSwitch matches the switch command a remedy offers.
+var offeredSwitch = regexp.MustCompile("`" + brand.BinaryName + " " + switchProviderCommandName + ` (\S+)(?: --item (\d+))? --cli <other-cli>`)
+
+// runOfferedSwitch runs the switch command text offers, on codex-acp, and
+// returns its target and item.
+func runOfferedSwitch(t *testing.T, root, text string) string {
+	t.Helper()
+	match := offeredSwitch.FindStringSubmatch(text)
+	if match == nil {
+		t.Fatalf("no switch command in %q", text)
+	}
+	item, _ := strconv.Atoi(match[2])
+	if _, err := SwitchProvider(SwitchProviderOptions{
+		ProjectRoot: root, Target: match[1], Item: item, CLI: "codex-acp", Reason: "test",
+		Preflight: func(string, rolemodels.Entry) error { return nil },
+	}); err != nil {
+		t.Errorf("the offered command is refused: %v", err)
+	}
+	return strings.TrimSpace(match[1] + " " + match[2])
+}
+
+func writeModelsFile(t *testing.T, root, content string) {
+	t.Helper()
+	if err := os.WriteFile(paths.New(root).ModelsPath(), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The remedy for blocked work names the value that holds the blocked entry, and
+// the command it offers is accepted.
+func TestProviderBlockedRemedyIsAccepted(t *testing.T) {
+	const items = "\n    - {cli: claude, model: m1}\n    - {cli: codex, model: m2}\n"
+	now := time.Now().UTC()
+	fresh := testhelpers.BuildTaskByStatus("review-fresh", models.TaskStatusReadyForReview, now)
+	for name, tc := range map[string]struct {
+		models string
+		tasks  []models.Task
+		want   string
+	}{
+		"inherited list, first item":  {"defaults:\n  reviewer:" + items, []models.Task{fresh}, "reviewer 1"},
+		"inherited list, second item": {"defaults:\n  reviewer:" + strings.ReplaceAll(strings.ReplaceAll(items, "claude, model: m1", "gemini"), "codex, model: m2", "claude"), []models.Task{secondReviewTask("review-second", now)}, "reviewer 2"},
+		"own list":                    {"roles:\n  code-reviewer:" + items, []models.Task{fresh}, "code-reviewer 1"},
+		"single default":              {"defaults:\n  reviewer: {cli: claude}\n", []models.Task{fresh}, "code-reviewer"},
+		"doer beside a reviewer list": {"defaults:\n  doer: {cli: claude}\n  reviewer:" + items, readyTasks(now, "task-a"), "coder"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state := testhelpers.CreateValidState()
+			state.Agents = map[string]models.Agent{}
+			state.Tasks = tc.tasks
+			root := writeSlotRepairProject(t, state)
+			writeModelsFile(t, root, tc.models)
+			blockProviderQuota(t, root, "claude")
+
+			result, err := RepairAgentPool(RepairAgentPoolOptions{ProjectRoot: root, Missing: true, DryRun: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result.ProviderBlocked = slices.DeleteFunc(result.ProviderBlocked, func(w ProviderBlockedRoleWork) bool { return w.Role == "orchestrator" })
+			if len(result.ProviderBlocked) != 1 {
+				t.Fatalf("provider blocked = %+v, want one role's work", result.ProviderBlocked)
+			}
+			_, hint := result.ProviderBlocked[0].describe()
+			if got := runOfferedSwitch(t, root, hint); got != tc.want {
+				t.Errorf("offered target = %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("explicit CLI", func(t *testing.T) {
+		state := testhelpers.CreateValidState()
+		state.Agents = map[string]models.Agent{}
+		state.Tasks = []models.Task{fresh}
+		root := writeSlotRepairProject(t, state)
+		writeModelsFile(t, root, "defaults:\n  reviewer:"+items)
+		blockProviderQuota(t, root, "claude")
+		result, err := RepairAgentPool(RepairAgentPoolOptions{ProjectRoot: root, Missing: true, DryRun: true, CLI: "claude", Roles: []string{"code-reviewer"}})
+		if err != nil || len(result.ProviderBlocked) != 1 {
+			t.Fatalf("result = %+v, %v; want the review work blocked", result, err)
+		}
+		if _, hint := result.ProviderBlocked[0].describe(); offeredSwitch.MatchString(hint) || !strings.Contains(hint, "another `--cli`") {
+			t.Errorf("hint = %q, want another --cli: the models file did not choose this one", hint)
+		}
+	})
+}
+
+// The remedy for an item no reviewer could claim with names the list that holds
+// the item, and the command it offers is accepted.
+func TestUnservableItemRemedyIsAccepted(t *testing.T) {
+	const items = "\n    - {cli: claude, model: m1}\n    - {cli: claude, model: m2}\n"
+	now := time.Now().UTC()
+	for name, tc := range map[string]struct{ models, want string }{
+		"inherited list": {"defaults:\n  reviewer:" + items, "reviewer 2"},
+		"own list":       {"roles:\n  code-reviewer:" + items, "code-reviewer 2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := writeSlotRepairProject(t, testhelpers.CreateValidState())
+			writeModelsFile(t, root, tc.models)
+			file, err := rolemodels.Parse([]byte(tc.models))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pr, err := ops.LoadResolverForModels(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			kind := startKind{"code-reviewer", 2}
+			demand := &capacityDemand{
+				pr: pr, repairCLI: RepairCLI{RoleModels: file},
+				unservable:    map[startKind][]string{kind: {"review-second"}},
+				unservableCLI: map[startKind]string{kind: "claude"},
+			}
+			unservable := demand.unservableRoleWork()
+			alerts := autoRepairUnservableAlerts(unservable, map[string]time.Time{}, now)
+			if len(alerts) != 1 {
+				t.Fatalf("unservable = %+v, alerts = %+v; want one alert", unservable, alerts)
+			}
+			if got := runOfferedSwitch(t, root, alerts[0].Message); got != tc.want {
+				t.Errorf("offered target = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

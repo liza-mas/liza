@@ -22,8 +22,8 @@ import (
 
 // Entry selects the CLI, and optionally the model, an agent launches with.
 type Entry struct {
-	CLI   string `yaml:"cli"`
-	Model string `yaml:"model,omitempty"`
+	CLI   string `yaml:"cli" json:"cli"`
+	Model string `yaml:"model,omitempty" json:"model,omitempty"`
 }
 
 // Matches reports whether an agent registered with provider and model runs

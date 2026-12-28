@@ -502,8 +502,8 @@ func autoRepairUnservableAlerts(unservable []UnservableRoleWork, cache map[strin
 		}
 		cache[key] = now
 		remedy := fmt.Sprintf("start one with `%s`", brand.Command("agent", work.Role, "--cli", "<other-cli>"))
-		if work.Item > 0 {
-			remedy = "change that item in " + paths.ModelsFileName
+		if work.remedy != "" {
+			remedy = work.remedy
 		}
 		out = append(out, Alert{
 			Timestamp: now,

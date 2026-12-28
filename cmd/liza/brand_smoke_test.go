@@ -163,6 +163,9 @@ func TestNonDefaultBrandAdmissionLimitHelp(t *testing.T) {
 	help = runBrandSmokeCommand(t, bin, "admission-limit", "set", "--help")
 	assertContains(t, help, "acme-agent admission-limit set db-suite")
 	assertNoDefaultBrandLeaks(t, "admission-limit set help", help)
+	help = runBrandSmokeCommand(t, bin, "switch-provider", "--help")
+	assertContains(t, help, "acme-agent switch-provider reviewer --cli codex")
+	assertNoDefaultBrandLeaks(t, "switch-provider help", help)
 }
 
 func TestNonDefaultBrandAdmitHelp(t *testing.T) {

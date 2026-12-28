@@ -451,6 +451,14 @@ Avoid running multiple `§BRAND_BINARY_NAME§ tui --headless` processes for the 
 
 **Fix:** Usually none: the task waits for the eligible reviewer already registered. To add capacity now, start a reviewer on another provider with `§BRAND_BINARY_NAME§ agent <role> --cli <other-cli>`, or set `config.default_reviewer_cli`. `§BRAND_BINARY_NAME§ repair-agent-pool --dry-run` lists these tasks under "Reviewer work a new agent could not claim".
 
+### Switched provider alerts
+
+**Error:** `⚠️ SWITCHED PROVIDER NOT CLAIMING: code-reviewer on codex: no claim since the switch while 2 review(s) waited 40s (task-7, task-9); no agent of this provider is registered; …` or `⚠️ SWITCHED PROVIDER FAILING: code-reviewer on codex: its reviewer sessions fail and none was answered since the switch; …`
+
+**Cause:** The reviewers' CLI or model in `§BRAND_PROJECT_DIRNAME§/models.yaml` changed during the run, and the new provider has not taken the waiting reviews, or its sessions fail. The alert states separately when the switch was made, whether the provider passed the preflight, and its last failed launch.
+
+**Fix:** Run the `§BRAND_BINARY_NAME§ switch-provider` command at the end of the alert to go back, or repair what the alert names (install the CLI, sign in, stop the agents holding the role's slots). Change providers with `§BRAND_BINARY_NAME§ switch-provider` instead of editing the file: it refuses a provider that cannot work on this host. See [Per-role models](CONFIGURATION.md#per-role-models).
+
 ### ORCHESTRATOR MISSING alert
 
 **Error:** `🚨 ORCHESTRATOR MISSING: no live orchestrator agent while goal is IN_PROGRESS (absent since …)`

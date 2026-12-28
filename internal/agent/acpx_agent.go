@@ -220,7 +220,7 @@ func (a *ACPXAgent) startACPXPrompt(ctx context.Context, req LLMAgentRunRequest,
 			SessionID:   plan.ACPXSessionName,
 		},
 	}
-	if a.outputsDir != "" {
+	if a.outputsDir != "" && !req.Quiet {
 		process.stdoutLog, process.stderrLog = newAgentOutputLogs(a.outputsDir, req.AgentID, a.masker)
 		process.stdoutLogWriter = process.stdoutLog
 		process.stderrLogWriter = process.stderrLog

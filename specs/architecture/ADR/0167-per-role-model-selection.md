@@ -2,7 +2,8 @@
 
 ## Status
 
-ACCEPTED — 2026-09-30. Steps 1 and 2 implemented.
+ACCEPTED — 2026-09-30. Steps 1 and 2 implemented. Extended by ADR-0269 (changing
+an entry during a run).
 
 ## Context
 

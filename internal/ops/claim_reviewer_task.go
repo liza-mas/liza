@@ -333,6 +333,10 @@ func (c *reviewerClaim) assign(state *models.State, task *models.Task, request L
 		Time:  c.now,
 		Event: models.TaskEventClaimed,
 		Agent: &c.input.AgentID,
+		ReviewClaim: &models.ReviewClaim{
+			Role: c.role, Provider: agent.Provider, Model: agent.Model,
+			Slot: len(task.Approvals) + 1, AssignedAt: time.Now().UTC(),
+		},
 	})
 
 	agent.Status = models.AgentStatusReviewing

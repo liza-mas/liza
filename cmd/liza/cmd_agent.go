@@ -499,6 +499,9 @@ The --missing flag is kept as an explicit spelling of the default behavior.
 Use --cli to choose the backend for newly spawned agents. When omitted, the CLI
 defaults to role-specific config, role-specific env, config.default_cli,
 %s, then claude.
+A --cli that a role's own selection does not name must first pass a preflight on
+this host (environment, executable, provider block, sign-in, one minimal call);
+if it fails, no agent is started.
 
 Examples:
   %s repair-agent-pool --dry-run
@@ -517,6 +520,7 @@ Examples:
 			Missing:     missing,
 			CLI:         cli,
 			DryRun:      dryRun,
+			Preflight:   providerPreflight(cmd.Context(), projectRoot),
 		})
 	},
 }

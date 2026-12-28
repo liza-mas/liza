@@ -14,6 +14,7 @@ import (
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/rolemodels"
+	"github.com/liza-mas/liza/internal/roles"
 )
 
 // Flags of the agent command that pool repair starts agents with.
@@ -30,6 +31,33 @@ type RepairCLI struct {
 	// RoleModels is the models.yaml selection, used when Explicit is empty.
 	// Its reviewer lists bind review slots even then, as claims read it.
 	RoleModels rolemodels.File
+}
+
+// entryList returns the entry list role starts with. Only a reviewer role can
+// have one: a doer never takes the reviewers' default.
+func entryList(file rolemodels.File, pr models.PipelineResolver, role string) (rolemodels.Selection, bool) {
+	if !slices.Contains(reviewerRoles(pr), role) {
+		return rolemodels.Selection{}, false
+	}
+	return file.ReviewSlots(role)
+}
+
+// remedy is what gives role's starts another provider, at list item for a start
+// that picked one. It names the value that holds the entry: a list a role takes
+// from the reviewers' default is changed there.
+func (c RepairCLI) remedy(pr models.PipelineResolver, role string, item int) string {
+	if c.Explicit != "" {
+		return "start them with another `" + agentFlagCLI + "`"
+	}
+	target := role
+	if _, list := entryList(c.RoleModels, pr, role); list {
+		// A start that picked no item runs the first.
+		item = max(item, 1)
+		if _, own := c.RoleModels.Roles[role]; !own {
+			target = string(roles.RoleTypeReviewer)
+		}
+	}
+	return fmt.Sprintf("switch the role's provider with `%s`", switchProviderCommand(target, item, otherCLI))
 }
 
 // resolveRepairCLI returns the CLI an agent of role will run, and the --cli

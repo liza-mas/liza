@@ -64,7 +64,7 @@ func TestClaudeVersionAndHookActivationGate(t *testing.T) {
 			if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '%s\\n' '"+version+" (Claude Code)'\n"), 0755); err != nil {
 				t.Fatal(err)
 			}
-			err := validateClaudeToolResultBoundary(context.Background(), binary, root, nil)
+			err := validateClaudeToolResultBoundary(context.Background(), binary, root, os.Environ(), nil)
 			allowed := version == "2.1.267" || version == "3.0.0"
 			if allowed != (err == nil) {
 				t.Fatalf("version %s error=%v", version, err)
@@ -76,14 +76,14 @@ func TestClaudeVersionAndHookActivationGate(t *testing.T) {
 				if err := os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte(`{"disableAllHooks":true}`), 0600); err != nil {
 					t.Fatal(err)
 				}
-				if err := validateClaudeToolResultBoundary(context.Background(), binary, root, nil); err == nil {
+				if err := validateClaudeToolResultBoundary(context.Background(), binary, root, os.Environ(), nil); err == nil {
 					t.Fatal("disabled hooks accepted")
 				}
 			}
 		})
 	}
 	for _, arg := range []string{"--bare", "--settings", "--settings={}"} {
-		if err := validateClaudeToolResultBoundary(context.Background(), "not-invoked", t.TempDir(), []string{arg}); err == nil {
+		if err := validateClaudeToolResultBoundary(context.Background(), "not-invoked", t.TempDir(), os.Environ(), []string{arg}); err == nil {
 			t.Fatalf("unsafe argument %s accepted", arg)
 		}
 	}

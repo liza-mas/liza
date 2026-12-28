@@ -11,6 +11,7 @@ import (
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/paths"
 	"github.com/liza-mas/liza/internal/pipeline"
+	"github.com/liza-mas/liza/internal/providersignal"
 	"github.com/liza-mas/liza/internal/rolemodels"
 )
 
@@ -379,6 +380,10 @@ func (s *reviewerStrategy) ClaimTask(config SupervisorConfig, bb *db.Blackboard)
 	session, err := prepareClaimSession(config, bb)
 	if err != nil {
 		return "", "", err
+	}
+	if session.PreparationError != nil {
+		// The claim refuses this session, so no launch would record it.
+		recordReviewerLaunch(config, providersignal.LaunchNotPrepared, false, time.Now())
 	}
 	state, err := bb.ReadSnapshot()
 	if err != nil {

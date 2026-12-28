@@ -77,6 +77,7 @@ func RunChecksWithStateSnapshot(state *models.State, config WatchConfig) AlertSn
 		func() []Alert { return checkStaleDrafts(state) },
 		func() []Alert { return checkImmediateDiscoveries(state) },
 		func() []Alert { return checkMissingRoles(state, pr, roleModels, config.StateCache) },
+		func() []Alert { return checkSwitchedProviders(state, pr, config) },
 		func() []Alert { return checkMissingOrchestrator(state, pr, config.StateCache, time.Now().UTC()) },
 	}
 	for _, check := range checks {

@@ -438,6 +438,15 @@ func TestClaimReviewerTask_RecordsAssignmentStart(t *testing.T) {
 		t.Errorf("task B claim time %v must be newer than task A %v and older doer claim %v", claimB.Time, claimA.Time, olderDoerClaim)
 	}
 
+	// The provenance is dated by the assignment, after the claim's own time.
+	provenance := claimB.ReviewClaim
+	if provenance == nil || provenance.Role != models.RoleCodeReviewer || provenance.Provider != readState.Agents[reviewerID].Provider || provenance.Slot != 1 {
+		t.Fatalf("task B review claim = %+v, want the reviewer's role and provider at slot 1", provenance)
+	}
+	if !provenance.AssignedAt.After(claimB.Time) {
+		t.Errorf("assigned at %v, want later than the claim's start %v", provenance.AssignedAt, claimB.Time)
+	}
+
 	historyLen := len(taskB.History)
 	if _, err := ClaimReviewerTask(ClaimReviewerTaskInput{
 		ProjectRoot: tmpDir,

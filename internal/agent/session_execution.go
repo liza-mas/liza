@@ -35,7 +35,9 @@ type sessionLaunch struct {
 	// sharedCrash is decided once, when the session is settled: the failure is
 	// the provider's fleet's (#185), so it spends none of the task's budgets.
 	sharedCrash bool
-	deepTurnID  string
+	// failure is set when the run shows that the provider could not work.
+	failure    providersignal.LaunchFailureCode
+	deepTurnID string
 }
 
 // gate wraps the checked launch gate: it marks the start attempt no later than
@@ -132,6 +134,7 @@ func executeLaunch(ctx context.Context, config SupervisorConfig, prompt string, 
 			settleDeepReviewTurn(config, launch.deepTurnID, usage.Record{})
 		}
 		runErr = launch.settle(runErr)
+		recordReviewerLaunch(config, launch.failure, launch.providerAnswered, launch.endedAt)
 		if launch.startAttempted {
 			settleSharedCrash(config, launch, output)
 			settleQuotaProbe(config, launch.providerAnswered, output)
@@ -257,6 +260,7 @@ func (s *agentSession) runInteractive(ctx context.Context, additionalDirs []stri
 // observe records what the backend's own result says about the provider.
 func (s *agentSession) observe(run sessionRun) {
 	s.launch.providerAnswered = run.providerAnswered()
+	s.launch.failure = s.launch.launchFailure(run, s.config.CLIName)
 	if run.crashed() {
 		s.launch.crash = &providersignal.SessionCrash{
 			AgentID: s.config.AgentID, TaskID: s.taskID, ExitCode: run.result.ExitCode,

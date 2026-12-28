@@ -25,7 +25,7 @@ type codexToolResultLaunch struct {
 	Cleanup func()
 }
 
-func prepareCodexToolResultLaunch(projectRoot, engineExecutable, codexExecutable string, prefix ...string) (codexToolResultLaunch, error) {
+func prepareCodexToolResultLaunch(projectRoot, engineExecutable, codexExecutable string, env []string, prefix ...string) (codexToolResultLaunch, error) {
 	var result codexToolResultLaunch
 	// The managed boundary rewrites Bash through a POSIX shell wrapper; Windows
 	// has no POSIX sh. Like the maintained ACP path, it therefore degrades to
@@ -48,7 +48,7 @@ func prepareCodexToolResultLaunch(projectRoot, engineExecutable, codexExecutable
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), toolResultVersionProbeTimeout)
 	defer cancel()
-	version, err := exec.CommandContext(ctx, codexExecutable, append(append([]string{}, prefix...), "--version")...).Output()
+	version, err := toolResultVersionProbe(ctx, codexExecutable, env, prefix...).Output()
 	if err != nil || !codexSupportsToolResultHooks(string(version)) {
 		return result, fmt.Errorf("managed tool-result boundary requires Codex CLI 0.154.0 or newer")
 	}

@@ -137,7 +137,7 @@ func newCodexWrapperCommand(ctx context.Context, req LLMAgentRunRequest, plan ag
 	if err != nil {
 		return nil, err
 	}
-	launch, err := prepareCodexToolResultLaunch(req.ProjectRoot, engine, native, base.Args[1:]...)
+	launch, err := prepareCodexToolResultLaunch(req.ProjectRoot, engine, native, cmdEnv, base.Args[1:]...)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +153,7 @@ func newToolCommand(ctx context.Context, req LLMAgentRunRequest, plan agentlaunc
 				executable = resolved
 			}
 		}
-		if err := validateClaudeToolResultBoundary(ctx, executable, req.ProjectRoot, args); err != nil {
+		if err := validateClaudeToolResultBoundary(ctx, executable, req.ProjectRoot, cmdEnv, args); err != nil {
 			return nil, err
 		}
 		engine, err := os.Executable()

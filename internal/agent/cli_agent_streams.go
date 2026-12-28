@@ -45,21 +45,25 @@ type cliRunStreams struct {
 	ready chan struct{}
 }
 
-// attachRunStreams wires the provider's stdout and stderr to the console, the
-// returned-output buffers, the persisted logs (when outputs are kept), the
-// event sink and the progress watchdog.
+// attachRunStreams wires the provider's stdout and stderr to the console (unless
+// the request is quiet), the returned-output buffers, the persisted logs (when
+// outputs are kept and the request is not quiet), the event sink and the progress watchdog.
 func (d *CLIAgent) attachRunStreams(ctx context.Context, cmd *exec.Cmd, req LLMAgentRunRequest, base LLMAgentEvent) *cliRunStreams {
 	s := &cliRunStreams{ready: make(chan struct{})}
 	events := func(stream string) io.Writer {
 		return llmAgentEventWriter{ctx: ctx, sink: req.EventSink, base: base, stream: stream, ready: s.ready}
 	}
-	stdout := []io.Writer{os.Stdout, &s.stdout}
-	stderr := []io.Writer{os.Stderr, &s.stderr}
+	stdout := []io.Writer{&s.stdout}
+	stderr := []io.Writer{&s.stderr}
+	if !req.Quiet {
+		stdout = append([]io.Writer{os.Stdout}, stdout...)
+		stderr = append([]io.Writer{os.Stderr}, stderr...)
+	}
 	var progress []io.Writer
 	if mark := executionProgressCallback(ctx); mark != nil {
 		progress = []io.Writer{progressWriter{mark: mark}}
 	}
-	if d.outputsDir != "" {
+	if d.outputsDir != "" && !req.Quiet {
 		s.stdoutLog, s.stderrLog = newAgentOutputLogs(d.outputsDir, req.AgentID, d.masker)
 		stdout = append(stdout, s.stdoutLog, events(llmAgentStreamStdout))
 		stderr = append(stderr, s.stderrLog, events(llmAgentStreamStderr))

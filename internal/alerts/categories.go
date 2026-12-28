@@ -38,6 +38,10 @@ const (
 	CategoryStaleDraft             Category = "STALE DRAFT"
 	CategoryStaleSentinel          Category = "STALE SENTINEL"
 	CategoryStalled                Category = "STALLED"
+	// CategorySwitchedProviderNotClaiming and CategorySwitchedProviderFailing
+	// are the two ways a provider reviewers were switched to can be unusable.
+	CategorySwitchedProviderFailing     Category = "SWITCHED PROVIDER FAILING"
+	CategorySwitchedProviderNotClaiming Category = "SWITCHED PROVIDER NOT CLAIMING"
 )
 
 // String returns the category as an Alert.Category value.

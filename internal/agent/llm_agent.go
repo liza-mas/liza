@@ -87,6 +87,10 @@ type LLMAgentRunRequest struct {
 	// Nil lets direct adapter callers resolve their environment once.
 	Environment  []string
 	SessionScope string
+	// Quiet keeps the provider's output off this process's own stdout and
+	// stderr and out of the persisted output logs. It is still returned in the
+	// result, and the provider is still invoked as for a logged run.
+	Quiet bool
 }
 
 // LLMAgentRunResult contains the result of an LLM agent execution.

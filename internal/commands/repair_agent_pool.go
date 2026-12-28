@@ -15,6 +15,7 @@ import (
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/paths"
 	"github.com/liza-mas/liza/internal/providersignal"
+	"github.com/liza-mas/liza/internal/rolemodels"
 )
 
 type RepairAgentPoolOptions struct {
@@ -34,6 +35,9 @@ type RepairAgentPoolOptions struct {
 	// state repair reads, which can be newer than the caller's snapshot. A
 	// stop written after that read can still overlap the starts.
 	OnlyWhileRunning bool
+	// Preflight checks an explicit CLI before the first start on it that the
+	// role's own selection does not name. Nil checks nothing.
+	Preflight ProviderPreflight
 }
 
 type MissingRoleWork struct {
@@ -73,6 +77,8 @@ type UnservableRoleWork struct {
 	Item    int      `json:"models_item,omitempty"`
 	TaskIDs []string `json:"task_ids"`
 	Reason  string   `json:"reason"`
+	// remedy switches the item to another provider; empty without an item.
+	remedy string
 }
 
 // startedWith names how a reviewer for this work would be started.
@@ -116,6 +122,8 @@ type ProviderBlockedRoleWork struct {
 	Reason string `json:"reason,omitempty"`
 	// Observed is what a shared-crash block observed; empty for a quota block.
 	Observed string `json:"observed,omitempty"`
+	// remedy gives these starts another provider.
+	remedy string
 }
 
 // withObservedCrashes adds to blocked work what its provider's shared-crash
@@ -139,17 +147,13 @@ func (w ProviderBlockedRoleWork) describe() (summary, hint string) {
 	}
 	summary = fmt.Sprintf("%s: %s and no usable provider: %s is quota-exhausted until %s",
 		w.Role, demand, startedWith(w.CLI, w.Item), until)
-	remedy := fmt.Sprintf("change the role's CLI in %s or start one with `%s`", paths.ModelsFileName, brand.Command("agent", w.Role, "--cli", "<other-cli>"))
-	if w.Item > 0 {
-		remedy = fmt.Sprintf("change item %d in %s", w.Item, paths.ModelsFileName)
-	}
 	hint = fmt.Sprintf("auto repair starts agents after that; to staff earlier, %s, or delete %s once %s has capacity again",
-		remedy, providersignal.QuotaSignalFile(w.CLI), w.CLI)
+		w.remedy, providersignal.QuotaSignalFile(w.CLI), w.CLI)
 	if w.Observed != "" {
 		summary = fmt.Sprintf("%s: %s and no usable provider: %s is held until %s after shared crashes: %s",
 			w.Role, demand, startedWith(w.CLI, w.Item), until, w.Observed)
 		hint = fmt.Sprintf("auto repair starts agents after that, once a probe session is answered; to staff earlier, %s, or delete %s once the failure is fixed",
-			remedy, providersignal.QuotaSignalFile(w.CLI))
+			w.remedy, providersignal.QuotaSignalFile(w.CLI))
 	}
 	return summary, hint
 }
@@ -317,6 +321,9 @@ func RepairAgentPool(opts RepairAgentPoolOptions) (*RepairAgentPoolResult, error
 		return &RepairAgentPoolResult{}, nil
 	}
 	result := assessRepairDemand(opts, in)
+	if err := preflightExplicitCLI(opts, in, result.Missing); err != nil {
+		return nil, err
+	}
 
 	var implicit implicitRoleCLIs
 	for i, roleWork := range result.Missing {
@@ -347,6 +354,40 @@ func RepairAgentPool(opts RepairAgentPoolOptions) (*RepairAgentPoolResult, error
 	}
 
 	return result, nil
+}
+
+// preflightExplicitCLI refuses the whole repair when --cli would put a role on a
+// provider other than its selection's and that provider fails its preflight.
+func preflightExplicitCLI(opts RepairAgentPoolOptions, in repairInputs, missing []MissingRoleWork) error {
+	if opts.CLI == "" || opts.DryRun || opts.Preflight == nil {
+		return nil
+	}
+	for _, roleWork := range missing {
+		if roleWork.SpawnCount <= 0 {
+			continue
+		}
+		selects, err := roleSelectsCLI(in, roleWork.Role, opts.CLI)
+		if err != nil {
+			return err
+		}
+		if selects {
+			continue
+		}
+		if err := opts.Preflight(roleWork.Role, rolemodels.Entry{CLI: opts.CLI}); err != nil {
+			return fmt.Errorf("no agent was started: %w", err)
+		}
+		return nil
+	}
+	return nil
+}
+
+// roleSelectsCLI reports whether role's own selection names cli.
+func roleSelectsCLI(in repairInputs, role, cli string) (bool, error) {
+	if slots, ok := entryList(in.repairCLI.RoleModels, in.pr, role); ok {
+		return slices.ContainsFunc(slots.Items, func(e rolemodels.Entry) bool { return e.CLI == cli }), nil
+	}
+	selected, _, err := resolveRepairCLI(RepairCLI{RoleModels: in.repairCLI.RoleModels}, role, in.state, in.pr)
+	return selected == cli, err
 }
 
 // recordRoleCLI notes the CLI role's starts run, when one CLI runs them all.

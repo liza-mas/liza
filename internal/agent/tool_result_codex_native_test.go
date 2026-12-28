@@ -46,7 +46,7 @@ func TestCodexNativeToolResultBoundary(t *testing.T) {
 	if err = os.WriteFile(source, []byte(payload), 0600); err != nil {
 		t.Fatal(err)
 	}
-	launch, err := prepareCodexToolResultLaunch(root, engine, codex)
+	launch, err := prepareCodexToolResultLaunch(root, engine, codex, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -235,6 +235,11 @@ tasks:
         - time: <T9:fZ>
           event: claimed
           agent: code-reviewer-1
+          review_claim:
+            role: code-reviewer
+            provider: claude
+            slot: 1
+            assigned_at: <T10:fZ>
 agents:
     code-reviewer-1:
         role: code-reviewer
@@ -243,7 +248,7 @@ agents:
         current_task: task-1
         lease_expires: <T8:fZ>
         heartbeat: <T9:fZ>
-        registered_at: <T10:fZ>
+        registered_at: <T11:fZ>
         terminal: terminal-1
         provider: claude
         iterations_total: 0

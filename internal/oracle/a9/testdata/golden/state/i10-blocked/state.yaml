@@ -234,7 +234,12 @@ tasks:
         - time: <T9:fZ>
           event: claimed
           agent: code-reviewer-1
-        - time: <T10:fZ>
+          review_claim:
+            role: code-reviewer
+            provider: claude
+            slot: 1
+            assigned_at: <T10:fZ>
+        - time: <T11:fZ>
           event: blocked
           agent: code-reviewer-1
           reason: worktree and branch both missing — unrecoverable
@@ -289,5 +294,5 @@ config:
     reviewer_max_wait: 0
     integration_branch: integration
     mode: STOPPED
-    mode_changed_at: <T11:fO>
+    mode_changed_at: <T12:fO>
     mode_changed_by: human

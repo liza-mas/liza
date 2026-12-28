@@ -14,6 +14,8 @@
 | `usage/` | Durable provider-turn usage outside `state.yaml`; day-rolled `records-YYYY-MM-DD.jsonl` and numbered size-rotation parts; a missing directory means unavailable, not zero | Append-only JSONL under a leaf day lock; no retention pruning |
 | `alerts.log` | Persistent watcher alerts | Append-only |
 | `archive/` | `sprint-N.yaml` sprint records written at sprint advance; `objects/<sha[0:2]>/<sha>.json` immutable receipt-field and terminal-record objects (see [Archived Task Fields](#archived-task-fields) and [Terminal Task Records](#terminal-task-records)) | Write-once; never rewritten or pruned |
+| `reviewer-providers.json` | Per reviewer role and `models.yaml` list item: the entry it runs, since when, whether a preflight passed, the entry it replaced, and the first claim and answer since; `pending` only while `switch-provider` publishes ([ADR-0269](ADR/0269-check-and-watch-a-provider-switch.md)) | Locked atomic replacement by the watcher and `switch-provider` |
+| `reviewer-launches.json` | Per reviewer role, provider and model: last failed launch (time, fixed code) and last answered session (time) | Locked atomic replacement by supervisors |
 | `circuit_breaker_report.md` | Latest qualifying circuit-breaker response report | Rewritten by `analyze` for each qualifying response |
 | `ESCALATION` | Stale checkpoint notification | Overwrite by watcher |
 
@@ -287,6 +289,14 @@ tasks:
     done_when: "Public endpoints return 429 with Retry-After header when limit exceeded"
     created: 2025-01-17T16:45:00Z
 ```
+
+### Review claim provenance
+
+The `claimed` event of a review assignment carries `review_claim`: the
+reviewer's `role`, `provider` and `model` as registered, the review `slot`
+(1 for the first review, approvals held + 1) and `assigned_at`, sampled when the
+review is assigned. The event's own `time` is the start of the claim, before it
+waits for locks and validation. Older events and doer claims have none.
 
 ### Assessment and replacement history
 

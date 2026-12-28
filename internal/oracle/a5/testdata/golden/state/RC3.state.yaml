@@ -251,6 +251,11 @@ tasks:
         - time: <TIME>
           event: claimed
           agent: code-plan-reviewer-1
+          review_claim:
+            role: code-plan-reviewer
+            provider: test
+            slot: 1
+            assigned_at: <TIME>
 agents:
     code-plan-reviewer-1:
         role: code-plan-reviewer
