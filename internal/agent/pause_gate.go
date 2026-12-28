@@ -19,6 +19,11 @@ import (
 // pending transitions). The supervisor must handle this as a clean exit.
 var errGoalComplete = errors.New("goal complete")
 
+// errSystemStopped is a sentinel error returned by waitWhilePaused when it
+// observes STOPPED. It is neither an open gate, which would let the supervisor
+// start its pre-work, nor a failure: awaitRoleGate turns it into a clean exit.
+var errSystemStopped = errors.New("system stopped")
+
 // checkAbort returns true if system mode is STOPPED
 func checkAbort(projectRoot string) bool {
 	statePath := paths.New(projectRoot).StatePath()
@@ -90,14 +95,11 @@ func logAutoResumeResult(result *ops.ResumeResult) {
 	}
 }
 
-// waitWhilePaused blocks while system is PAUSED, CIRCUIT_BREAKER_TRIPPED,
-// or the current sprint checkpoint blocks this role type. Transition
-// checkpoints gate orchestrator transition execution, but doer/reviewer roles
-// may continue existing claimable/reviewable work.
 // awaitRoleGate blocks on the role-aware PAUSE/CHECKPOINT gate and reports
 // whether the supervisor must stop, with the error to return. Both of
 // RunSupervisor's gate checks share it; a heartbeat failure outranks the gate
-// error, and goal completion is an ordinary exit rather than a failure.
+// error, and goal completion or a stopped system is an ordinary exit rather
+// than a failure.
 func awaitRoleGate(ctx context.Context, projectRoot, roleType string, checkHeartbeat func() error) (bool, error) {
 	err := waitWhilePausedForSupervisor(ctx, projectRoot, roleType)
 	if err == nil {
@@ -110,6 +112,10 @@ func awaitRoleGate(ctx context.Context, projectRoot, roleType string, checkHeart
 		GetLogger().Info("Goal complete, supervisor exiting")
 		return true, nil
 	}
+	if errors.Is(err, errSystemStopped) {
+		GetLogger().Info("System stopped, supervisor exiting")
+		return true, nil
+	}
 	return true, err
 }
 
@@ -117,6 +123,11 @@ func awaitRoleGate(ctx context.Context, projectRoot, roleType string, checkHeart
 // whether the pause was lifted. Overridable in tests.
 var pausePollInterval = 5 * time.Second
 
+// waitWhilePaused blocks while system is PAUSED, CIRCUIT_BREAKER_TRIPPED,
+// or the current sprint checkpoint blocks this role type. Transition
+// checkpoints gate orchestrator transition execution, but doer/reviewer roles
+// may continue existing claimable/reviewable work. STOPPED outranks all of
+// them: it ends the wait with errSystemStopped.
 func waitWhilePaused(ctx context.Context, projectRoot string, roleType string) error {
 	logger := GetLogger()
 	statePath := paths.New(projectRoot).StatePath()
@@ -134,6 +145,11 @@ func waitWhilePaused(ctx context.Context, projectRoot string, roleType string) e
 			if err != nil {
 				pauseReason = fmt.Sprintf("[UNKNOWN] cannot read state: %v", err)
 			} else {
+				// Before the checkpoint's report and any auto-resume: a stopped
+				// run takes no new request, and only a restart lifts STOPPED.
+				if stopped, _ := isSystemStopped(state); stopped {
+					return errSystemStopped
+				}
 				pauseReason = RolePauseReason(state, roleType)
 				isPaused = pauseReason != ""
 				switch {
@@ -149,7 +165,9 @@ func waitWhilePaused(ctx context.Context, projectRoot string, roleType string) e
 					// the TUI, the CLI or the circuit breaker while the
 					// orchestrator is idle is seen here even though no
 					// orchestrator turn follows it.
-					maybeEmitCheckpointSummary(ctx, bb, projectRoot, roleType, state)
+					if maybeEmitCheckpointSummary(ctx, bb, projectRoot, roleType, state) {
+						return errSystemStopped // the stop landed after this poll's read
+					}
 					if state.Config.AutoResume && (!models.IsTransitionCheckpointTrigger(state.Sprint.CheckpointTrigger) || roleType == string(roles.RoleTypeOrchestrator)) {
 						logger.Info("Auto-resuming from CHECKPOINT")
 						if result, resumeErr := resumeCheckpoint(projectRoot, "auto-resume"); resumeErr != nil {

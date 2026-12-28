@@ -112,7 +112,7 @@ When implemented, watcher will post to webhook at 2h and 8h thresholds:
 - Unattended checkpoints are not errors; they're paused work awaiting decision
 
 **Auto-Resume Mode (`config.auto_resume: true`):**
-When enabled, supervisors call `ops.AutoResume` at CHECKPOINT or COMPLETED. Only the orchestrator auto-resumes transition checkpoints (`PLANNING_COMPLETE`, `MANY_TO_ONE_READY`); doers/reviewers continue existing work without consuming the checkpoint. Other checkpoints and sprint completions may be resumed by any role. Each resume logs its executed-transition count, and WARN reports retain partial failures. Use `§BRAND_BINARY_NAME§ pause` for a hard stop (pause is never auto-resumed). Toggle at runtime via TUI `[y] yolo`.
+When enabled, supervisors call `ops.AutoResume` at CHECKPOINT or COMPLETED. Only the orchestrator auto-resumes transition checkpoints (`PLANNING_COMPLETE`, `MANY_TO_ONE_READY`); doers/reviewers continue existing work without consuming the checkpoint. Other checkpoints and sprint completions may be resumed by any role. Each resume logs its executed-transition count, and WARN reports retain partial failures. Use `§BRAND_BINARY_NAME§ pause` for a hard stop (pause is never auto-resumed). STOPPED takes precedence over every checkpoint or completion gate, with or without auto-resume: a waiting supervisor exits without a resume request, and the checkpoint is kept. Toggle at runtime via TUI `[y] yolo`.
 
 **v1 Assumption: Human Availability**
 

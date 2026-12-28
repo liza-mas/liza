@@ -342,25 +342,24 @@ func TestMaybeEmitCheckpointSummary_SurvivesSprintRollover(t *testing.T) {
 // orchestrator will run to pick the obligation up. This drives the real
 // supervisor lifecycle from that state and requires the report before exit.
 func TestRunSupervisor_EmitsPendingCheckpointSummaryBeforeFinalShutdown(t *testing.T) {
-	projectRoot := t.TempDir()
-	testhelpers.SetupTestGitRepo(t, projectRoot)
-	statePath, _ := testhelpers.SetupLizaDir(t, projectRoot)
-
-	at := time.Now().UTC()
-	state := testhelpers.CreateValidState()
 	// The state another role's goal-complete auto-resume leaves behind: the
 	// sprint has rolled past the checkpoint and the system is STOPPED, but the
-	// obligation the checkpoint recorded is still outstanding.
-	state.Config.Mode = models.SystemModeStopped
-	state.Config.CoderPollInterval = 1
-	state.Config.DoerMaxWait = 1
-	state.Sprint.Status = models.SprintStatusInProgress
-	state.Sprint.Timeline.CheckpointAt = nil
-	state.PendingCheckpointSummary = &models.PendingCheckpointSummary{
-		At:      at,
-		Trigger: models.CheckpointTriggerSprintComplete,
+	// obligation the checkpoint recorded is still outstanding. The real
+	// goal-complete stop runs, since an operator stop leaves the obligation.
+	projectRoot := newAgentCleanCompletionProject(t, false)
+	statePath := paths.New(projectRoot).StatePath()
+	if err := db.New(statePath).Modify(func(s *models.State) error {
+		s.PendingCheckpointSummary = &models.PendingCheckpointSummary{
+			At:      time.Now().UTC(),
+			Trigger: models.CheckpointTriggerSprintComplete,
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("record the obligation: %v", err)
 	}
-	testhelpers.WriteInitialState(t, statePath, state)
+	if _, err := ops.StopForGoalCompletion(projectRoot, "goal complete"); err != nil {
+		t.Fatalf("StopForGoalCompletion: %v", err)
+	}
 
 	var calls int
 	withFakeCheckpointSummaryRunner(t, func(context.Context, string, string, string, models.Config) error {

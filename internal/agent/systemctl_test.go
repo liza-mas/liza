@@ -163,10 +163,10 @@ func TestWaitWhilePausedAutoResumePreservesStoppedActiveHalt(t *testing.T) {
 		t.Fatal("active HALT has no report reference")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := waitWhilePaused(ctx, tmpDir, "doer"); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("waitWhilePaused() error = %v, want context deadline while HALT remains blocked", err)
+	if stop, err := awaitRoleGate(ctx, tmpDir, "doer", noHeartbeatFailure); !stop || err != nil {
+		t.Fatalf("awaitRoleGate() = (%v, %v), want a clean stop (true, nil)", stop, err)
 	}
 
 	after, err := db.For(statePath).Read()

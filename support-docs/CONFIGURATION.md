@@ -1437,6 +1437,8 @@ stops the system on goal completion. If the current gate must hold, run
 `§BRAND_BINARY_NAME§ pause` before enabling auto-resume.
 
 Use `§BRAND_BINARY_NAME§ pause` (or `p` in TUI) for a hard stop — pause is never auto-resumed.
+Neither is `§BRAND_BINARY_NAME§ stop`: it takes precedence over a waiting checkpoint or completed
+sprint, so waiting agents exit and the gate stays as it was for the next start.
 
 ### No Follow-Up (`no_follow_up`)
 
@@ -1490,7 +1492,7 @@ a second run must change nothing observable. Git status must stay clean.
 | `CIRCUIT_BREAKER_TRIPPED` | Halt | Yes | `§BRAND_BINARY_NAME§ analyze` on a `HALT` response |
 
 **PAUSED**: Agents stay alive, resume instantly. Use for manual edits.
-**STOPPED**: Agents exit. Must restart manually. Use for end of session.
+**STOPPED**: Agents exit, including those waiting at a pause, a checkpoint or a completed sprint, with or without auto-resume. Must restart manually. Use for end of session.
 
 ```
 RUNNING <-> PAUSED (§BRAND_BINARY_NAME§ pause / §BRAND_BINARY_NAME§ resume)
@@ -1609,6 +1611,8 @@ The orchestrator also drains any outstanding obligation as its supervisor exits,
 a summary already running. This covers the
 run's last checkpoint: another role can auto-resume a terminal checkpoint through sprint
 completion and stop the goal, after which no orchestrator would run again to write the report.
+An operator `§BRAND_BINARY_NAME§ stop` starts no new report: one already running is finished, and a
+pending obligation stays outstanding for the next orchestrator. A goal-complete stop still gets its report.
 The drain is skipped when the supervisor is shutting down on a signal, so an interrupt is not
 delayed by report generation: the signal stops a running CLI, and the obligation simply stays
 outstanding and is honoured by the next orchestrator, or by running the `checkpoint-summary` skill

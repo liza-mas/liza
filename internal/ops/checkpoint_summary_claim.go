@@ -32,14 +32,18 @@ type CheckpointSummaryClaim struct {
 // ClaimCheckpointSummary claims the pending checkpoint-summary obligation: it
 // builds the scope from the locked state and clears the obligation in the same
 // transaction, so one observer claims it. It returns nil when nothing is
-// pending. The claim is unfenced; the in-flight slot and the background
-// emission stay with the caller.
-func ClaimCheckpointSummary(bb *db.Blackboard) (*CheckpointSummaryClaim, error) {
-	var claim *CheckpointSummaryClaim
-	err := bb.Modify(func(s *models.State) error {
+// pending, or when an operator stopped the system: the obligation then waits
+// for the next orchestrator. stopped reports that the locked state is STOPPED,
+// whoever stopped it, so a caller holding an older snapshot does not act on it.
+// It holds with an error too, when the claim read STOPPED but was not written.
+// The claim is unfenced; the in-flight slot and the background emission stay
+// with the caller.
+func ClaimCheckpointSummary(bb *db.Blackboard) (claim *CheckpointSummaryClaim, stopped bool, err error) {
+	err = bb.Modify(func(s *models.State) error {
 		claim = nil
+		stopped = s.Config.Mode == models.SystemModeStopped
 		// Re-read under the lock: another observation may have claimed it.
-		if s.PendingCheckpointSummary == nil {
+		if s.PendingCheckpointSummary == nil || stoppedByOperator(s) {
 			return nil
 		}
 		pending := s.PendingCheckpointSummary
@@ -48,9 +52,24 @@ func ClaimCheckpointSummary(bb *db.Blackboard) (*CheckpointSummaryClaim, error) 
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, stopped, err
 	}
-	return claim, nil
+	return claim, stopped, nil
+}
+
+// stoppedByOperator reports a STOPPED system that goal completion did not stop.
+// After a goal-complete stop no orchestrator runs again, so the run's last
+// report is still due; any other stop, unknown provenance included, starts no
+// new work.
+func stoppedByOperator(s *models.State) bool {
+	if s.Config.Mode != models.SystemModeStopped {
+		return false
+	}
+	if s.Config.ModeChangedBy == nil {
+		return true
+	}
+	_, goalComplete := decodeGoalCompleteStopToken(*s.Config.ModeChangedBy)
+	return !goalComplete
 }
 
 // buildCheckpointSummaryScope selects the tasks whose latest merge falls after

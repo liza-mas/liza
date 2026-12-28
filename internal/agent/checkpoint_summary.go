@@ -123,24 +123,27 @@ func waitForCheckpointSummary() {
 // the caller held the orchestrator for the whole run at every checkpoint
 // (#171). One runs at a time; while it does, a newer obligation is left
 // unclaimed for a later poll.
-func maybeEmitCheckpointSummary(ctx context.Context, bb *db.Blackboard, projectRoot, roleType string, state *models.State) {
+//
+// stopped reports that the claim found the system STOPPED: state is then older
+// than the stop, and the caller must not act on it.
+func maybeEmitCheckpointSummary(ctx context.Context, bb *db.Blackboard, projectRoot, roleType string, state *models.State) (stopped bool) {
 	if roleType != string(roles.RoleTypeOrchestrator) || state == nil || state.PendingCheckpointSummary == nil || bb == nil {
-		return
+		return false
 	}
 	finish, ok := beginCheckpointSummary()
 	if !ok {
-		return
+		return false
 	}
 
-	claim, err := ops.ClaimCheckpointSummary(bb)
+	claim, stopped, err := ops.ClaimCheckpointSummary(bb)
 	if err != nil {
 		finish()
 		GetLogger().Warn("Failed to claim the checkpoint-summary obligation", "error", err)
-		return
+		return stopped
 	}
 	if claim == nil {
 		finish()
-		return
+		return stopped
 	}
 
 	cfg := state.Config
@@ -148,6 +151,7 @@ func maybeEmitCheckpointSummary(ctx context.Context, bb *db.Blackboard, projectR
 		defer finish()
 		emitCheckpointSummary(ctx, projectRoot, claim.Trigger, claim.Scope, cfg)
 	}()
+	return stopped
 }
 
 // emitCheckpointSummary runs the checkpoint-summary skill against the project
@@ -423,8 +427,9 @@ func filterAPIKeyEnv(env []string) []string {
 // obligation as the orchestrator supervisor exits.
 //
 // Registered as a defer by RunSupervisor for the orchestrator role, so it
-// covers every exit — goal complete, STOPPED, wait timeout, ordinary return —
-// in one place rather than adding another in-loop poll.
+// covers every exit — goal complete, wait timeout, ordinary return — in one
+// place rather than adding another in-loop poll. After an operator stop the
+// claim refuses, so the obligation stays for the next orchestrator.
 //
 // The in-loop observation points only run while the supervisor is running.
 // A terminal checkpoint that another role auto-resumes through COMPLETED into

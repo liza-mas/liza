@@ -173,7 +173,7 @@
 + .liza/skills/white-box-red-testing/scripts/discover_targets.py file 0644 4ccfb3e121d97ba6c2e81fd24c165b7936e0fd1f310af4efe6593da07f3a875c
 + .liza/support-docs directory 0755 -
 + .liza/support-docs/ADVERSARIAL_PAIRING.md file 0644 6fc80354a339102286398b0feeb2b5b0f790bb103b122ee5e75482cf2b9f7770
-+ .liza/support-docs/CONFIGURATION.md file 0644 8ec012ada2b92ea2dc0f03a601e438574062979361e8498e971c1c22648fbcde
++ .liza/support-docs/CONFIGURATION.md file 0644 2c1b404ea15e0d54684e74e05ca9aa1991f7f675a0943804fad07c93c7436537
 + .liza/support-docs/CUSTOMIZING_AGENT_TOOLS.md file 0644 94ce9753f1cc06de37f3beee23bfd2535e6c2319e20eb12aac395d8cd824389d
 + .liza/support-docs/SUPPORT.md file 0644 ea28293102067fab1cc9e6515996e958ce730a53f7e85e5b458085679395d4e8
 + .liza/support-docs/TOOLCHAIN.md file 0644 8a813563149821ecb9bf827c99ac881d60ea093f9db0064ca2b74e5f78edf161
