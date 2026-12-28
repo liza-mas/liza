@@ -78,14 +78,6 @@ INSTRUCTIONS:
 {{- if ne .PlanRef ""}}
 - Implementation plan: {{.PlanRef}} — verify against task decomposition and intent context
 {{- end}}
-{{- if .ValidationCommands }}
-
-CANONICAL VALIDATION:
-{{template "canonical-validation-note" .}}
-{{range .ValidationCommands -}}
-- {{.}}
-{{- end }}
-{{- end }}
 {{- if ne .ValidationPlan ""}}
 
 DOER VALIDATION PLAN: {{.ValidationPlan}}
@@ -156,14 +148,6 @@ not repairable by fixing the plan.
 ARCHITECTURE REFERENCE: {{.ArchRef}}
 Verify the code plan is consistent with the architecture document: component boundaries, interfaces, and structural decisions align with the architect's decomposition.
 {{- end}}
-{{- if .ValidationCommands }}
-
-CANONICAL VALIDATION:
-{{template "canonical-validation-note" .}}
-{{range .ValidationCommands -}}
-- {{.}}
-{{- end }}
-{{- end }}
 {{- if ne .ValidationPlan ""}}
 
 DOER VALIDATION PLAN: {{.ValidationPlan}}
@@ -308,14 +292,6 @@ REVIEW PHASE:
 7. Check each user story against the anti-pattern checklist above.
 8. Verify SMARC criteria compliance for every story.
 9. Verify acceptance criteria are testable and user-observable.
-{{- if .ValidationCommands }}
-
-CANONICAL VALIDATION:
-{{template "canonical-validation-note" .}}
-{{range .ValidationCommands -}}
-- {{.}}
-{{- end }}
-{{- end }}
 {{- if ne .ValidationPlan ""}}
 
 DOER VALIDATION PLAN: {{.ValidationPlan}}
@@ -358,14 +334,6 @@ REVIEW CHECKLIST:
 {{- end}}
 {{template "handoff-review-rows"}}
 | Minimal Must mechanism | Must mechanism not separated from optional extensions, or optional features sharing a component promoted with it |
-{{- if .ValidationCommands }}
-
-CANONICAL VALIDATION:
-{{template "canonical-validation-note" .}}
-{{range .ValidationCommands -}}
-- {{.}}
-{{- end }}
-{{- end }}
 {{- if ne .ValidationPlan ""}}
 
 DOER VALIDATION PLAN: {{.ValidationPlan}}

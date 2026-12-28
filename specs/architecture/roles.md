@@ -277,6 +277,7 @@ rejected commit as a reading start; complete rejection obligations remain author
 
 **`validation` vs validation plan:**
 - `validation` is task-declared canonical executable guidance rendered to both doers and reviewers.
+- The task block (`assigned-task`, `review-task`) carries the list and its safety guidance once per prompt, one command per line. `review-instructions` does not repeat them: a custom pipeline that lists it without `review-task` gives its reviewer neither.
 - Check or hook intent lives in durable task text/artifacts (`desc`, `done_when`, plan/epic/architecture/fix artifact), not in reviewer inference from local tooling.
 - A doer's checkpoint validation plan remains narrative evidence of what the doer intended or ran.
 - Reviewers prefer task-declared validation commands when present and do not infer environment-specific tool paths from the worktree.

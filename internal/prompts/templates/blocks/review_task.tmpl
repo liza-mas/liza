@@ -43,14 +43,7 @@ PROVIDER DEPENDENCIES (claim requires provider and selected children MERGED):
 DONE WHEN:
 {{.DoneWhen}}
 {{- if .ValidationNotes }}{{template "validation-notes" .}}{{- end}}
-{{- if .ValidationCommands }}
-
-CANONICAL VALIDATION:
-{{template "canonical-validation-note" .}}
-{{range .ValidationCommands -}}
-- {{.}}
-{{- end }}
-{{- end }}
+{{- if .ValidationCommands }}{{template "canonical-validation" .}}{{- end}}
 {{template "task-decomposition-metadata" .}}
 {{template "resolved-reference-context" .}}
 {{- if eq .Role "code-reviewer"}}
