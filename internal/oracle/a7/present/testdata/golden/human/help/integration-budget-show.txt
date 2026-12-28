@@ -1,0 +1,16 @@
+exit 0
+--- stdout
+Show the run, and for each integration budget its value, default, issued work and
+number of approved changes. HELD names accepted Deep Review reports whose repairs
+the repair-round budget refuses. Read-only.
+Usage:
+liza integration-budget show [flags]
+Flags:
+-h, --help help for show
+--json output result as structured JSON
+Global Flags:
+--check-update check for a Liza update before running
+-C, --project-root string Liza project root for state commands
+--update-channel string update check channel: stable or main (default "stable")
+-v, --verbose verbose output
+--- stderr

@@ -28,6 +28,7 @@
 | `sprint` | Current sprint state | Atomic update |
 | `circuit_breaker` | CB status and history | Atomic update |
 | `pool_reservations` | Run-wide slots held for roles with work and no agent (ADR-0246) | Replaced whole by pool auto-repair only |
+| `integration_budget_changes` | Approved changes to the integration and Deep Review budgets (ADR-0267) | Append-only, in the transaction that changes the budget |
 
 ---
 
@@ -1452,6 +1453,22 @@ pool_reservations:
   - role: code-reviewer
     selected_at: 2025-01-18T17:25:00Z
     until: 2025-01-18T17:30:00Z
+
+# Approved changes to the integration and Deep Review budgets (ADR-0267). Only
+# integration-budget set appends here, together with the config value it sets.
+# number counts the changes of one budget from 1; from equals the previous to;
+# the last to equals the value in force. Never edited.
+integration_budget_changes:
+  - time: 2025-01-18T17:28:00Z
+    run_id: goal-1
+    run_created: 2025-01-17T14:00:00Z  # goal.created: run ids can share a second
+    budget: repair-rounds  # global-generations | deep-review-generations | repair-rounds | integration-rechecks
+    number: 1
+    from: 2
+    to: 3
+    actor: operator
+    approver: Jane Doe
+    reason: one more round for the two findings on the retry path
 
 circuit_breaker:
   last_check: 2025-01-18T17:30:00Z

@@ -39,8 +39,11 @@ type State struct {
 	// no agent, in reservation order. Pool auto-repair is the only writer;
 	// registration and surplus retirement read them (ADR-0246).
 	PoolReservations []PoolReservation `yaml:"pool_reservations,omitempty"`
-	Config           Config            `yaml:"config"`
-	Extra            map[string]any    `yaml:",inline"`
+	// IntegrationBudgetChanges is the append-only record of approved changes to the
+	// integration and Deep Review budgets (ADR-0267).
+	IntegrationBudgetChanges []IntegrationBudgetChange `yaml:"integration_budget_changes,omitempty"`
+	Config                   Config                    `yaml:"config"`
+	Extra                    map[string]any            `yaml:",inline"`
 }
 
 // FindTask returns a pointer to the task with the given ID, or nil if not found.

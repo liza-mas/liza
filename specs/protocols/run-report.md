@@ -124,9 +124,10 @@ own list. A block that is not exactly one task's current list is
 ## Operator interventions
 
 Counted from records with a human or operator actor, notes sent with
-`add-human-note`, fresh recoveries, and forced or operator-aborted batches. Each
-has a `ref`: `note:<time>`, `<event>:<task>:<time>`, `batch-force:<id>` or
-`batch-abort:<id>`, with times in UTC milliseconds.
+`add-human-note`, fresh recoveries, approved integration budget changes, and
+forced or operator-aborted batches. Each has a `ref`: `note:<time>`,
+`<event>:<task>:<time>`, `integration-budget:<budget>:<number>`,
+`batch-force:<id>` or `batch-abort:<id>`, with times in UTC milliseconds.
 
 | Field | Values |
 |---|---|
@@ -145,6 +146,7 @@ and needs at most a confirmation.
 | `batch-abort`, dependency edits and deferrals, reference repairs, chain releases | assisted, operator, reversible, confirm |
 | Fresh recovery | assisted, operator, costly, confirm |
 | Plan checks and amendments | assisted, operator, reversible, required |
+| `integration-budget` | assisted, owner, reversible, required |
 | Notes, unblocks, any other operator event | none: unclassified until the observations file classifies the `ref` |
 
 Two populations have a routine count, and each is a baseline only when

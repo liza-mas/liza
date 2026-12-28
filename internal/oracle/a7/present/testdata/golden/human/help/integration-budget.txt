@@ -1,0 +1,22 @@
+exit 0
+--- stdout
+Four budgets bound how much integration and Deep Review work a run issues.
+Each is separate, and changing one leaves the others as they are:
+global-generations global integration analyses (default 3)
+deep-review-generations Deep Review generations (default 4)
+repair-rounds Deep Review reports whose repairs are admitted (default 2)
+integration-rechecks global analyses that recheck Deep Review repairs (default 3)
+Usage:
+liza integration-budget [command]
+Available Commands:
+set Change one integration budget with a person's approval of that exact change
+show Show each integration budget, what is used and what is held
+Flags:
+-h, --help help for integration-budget
+Global Flags:
+--check-update check for a Liza update before running
+-C, --project-root string Liza project root for state commands
+--update-channel string update check channel: stable or main (default "stable")
+-v, --verbose verbose output
+Use "liza integration-budget [command] --help" for more information about a command.
+--- stderr

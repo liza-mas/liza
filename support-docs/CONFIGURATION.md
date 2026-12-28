@@ -633,6 +633,36 @@ current integration HEAD still lacks clean evidence after that many global
 generations, integration is blocked with a generation-exhausted result rather
 than reported as complete.
 
+#### Integration budgets
+
+Four limits bound the integration and Deep Review work a run issues. Each is
+separate, and a person approves each change:
+
+| Budget | State key | Default |
+|---|---|---:|
+| `global-generations` | `max_global_integration_generations` | 3 |
+| `deep-review-generations` | `deep_review.generation_limit` | 4 |
+| `repair-rounds` | `deep_review.repair_round_limit` | 2 |
+| `integration-rechecks` | `deep_review.integration_recheck_limit` | 3 |
+
+```bash
+§BRAND_BINARY_NAME§ integration-budget show
+§BRAND_BINARY_NAME§ integration-budget set repair-rounds 3   # refuses, and prints the phrase to type
+§BRAND_BINARY_NAME§ integration-budget set repair-rounds 3 \
+  --approval "<the phrase the person typed>" \
+  --approved-by "<person>" --reason "<why>"
+```
+
+The phrase names the run, the budget, its change number, the current value and
+the requested value. It works once, and is refused as stale when any of them has
+moved. A value below the work already issued is refused, and so is any change
+once the goal is COMPLETED. The change applies without a restart. `config set`
+does not accept these keys. After an approved change, `validate` reports a value
+edited by hand.
+
+The command cannot verify who typed the phrase. It refuses identified agent
+sessions and records the approver it was given.
+
 #### Deep Review
 
 New implementation goals record `deep_review.enabled: true` at initialization. Pass
@@ -654,10 +684,13 @@ so a symlinked global pipeline, like a custom one, needs the release's `deep-rev
 `deep-review-pair` with its `clean` state, its `integration-subpipeline` step
 and the `deep-review-to-fix` transition, or `--deep-review=false`.
 Disabling Deep Review skips new generations. An accepted report's outstanding
-repairs still govern completion, including after opt-out. Raise an exhausted
-repair limit to admit the recorded repairs.
+repairs still govern completion, including after opt-out. To admit repairs that
+an exhausted limit holds, have a person approve more `repair-rounds`
+(see [Integration budgets](#integration-budgets)).
 
-The `config.deep_review` mapping in state accepts these settings:
+The `config.deep_review` mapping in state accepts these settings. The three
+limits other than `token_limit` change through
+[`integration-budget`](#integration-budgets), not by editing the state:
 
 | Key | Default | Effect |
 |---|---:|---|

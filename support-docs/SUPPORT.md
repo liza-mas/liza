@@ -148,6 +148,8 @@ is retried until the state behind it shrinks.
 §BRAND_BINARY_NAME§ deferred-validation status [--json] # Deferred commands, rulings, live runner, last batches
 §BRAND_BINARY_NAME§ admission-limit set <class> --max-concurrent <n> --match=<substring> # Cap how many matching canonical commands run at once
 §BRAND_BINARY_NAME§ admit -- <command>                         # Run a local command inside the slots of the classes it matches
+§BRAND_BINARY_NAME§ integration-budget show                       # Integration and Deep Review budgets: value, default, used, held reports
+§BRAND_BINARY_NAME§ integration-budget set <budget> <value> --approval <phrase> --approved-by <person> --reason <reason> # Change one budget with a person's approval of that exact change
 §BRAND_BINARY_NAME§ check-submission <task-id> [--agent-id <id>] [--max-wait <s>] [--json] # Run the submit gate's checks locally without submitting; exit 0 pass, 5 refused, 6 incomplete
 §BRAND_BINARY_NAME§ delete agent <id>             # Remove agent from state
 §BRAND_BINARY_NAME§ delete task <id>              # Remove task from state
@@ -1282,16 +1284,53 @@ close the stage.
 
 Opting out skips future Deep Reviews. Accepted findings still need their
 reviewed repairs and integration recheck. If the repair round limit is holding
-those repairs, raise it to admit them.
+those repairs, `§BRAND_BINARY_NAME§ integration-budget show` names the reports it
+holds; an approved increase of `repair-rounds` admits them.
 
 Review the configured generation, repair round and global recheck allowances
-when the gate reports exhaustion. Increase the applicable limit after
-reviewing the outstanding findings and verification gaps. After a deadline,
+when the gate reports exhaustion. After reviewing the outstanding findings and
+verification gaps, a person can approve a higher limit (next section). After a deadline,
 inspect the retained task worktree and report or assessment before unblocking
 the task. A lost or unreported turn stays unknown. If a token limit is active
 and the usage cannot be recovered, disable that limit to resume. For a known
 overrun, increase or disable the limit. Missing pricing alone requires no
 intervention.
+
+### An integration budget is exhausted
+
+**Symptom**: the integration gate reports `global_generations_exhausted`,
+`deep_review_rechecks_exhausted` or `deep_review_generations_exhausted`, or
+`integration-budget show` lists a report under HELD. No agent is started for the
+refused work in the meantime.
+
+**Fix**:
+
+1. Run `§BRAND_BINARY_NAME§ integration-budget show`, then read the outstanding
+   findings. More budget repeats the loop; it does not accept a finding.
+2. Run `§BRAND_BINARY_NAME§ integration-budget set <budget> <value>`. It refuses
+   and prints the phrase for this change.
+3. The person who decides types that phrase. Run the command again with
+   `--approval`, `--approved-by` and `--reason`.
+
+The refused repairs or the next analysis are then admitted once, without a
+restart. If the run is at a checkpoint or paused, resume it as usual. Reviews,
+the recheck and the next Deep Review stay required.
+
+| Refusal | What to do |
+|---|---|
+| `approval_missing` | Have the person type the printed phrase. |
+| `approval_stale` | The phrase is not the one for this change, or the run, the value or the change number moved. Look at `show` again and have the new phrase typed. |
+| `below_used` | The run has already issued more work than the value asked for. |
+| `ledger_inconsistent` | See below. |
+| `approver_invalid` | Name a person, not the operator role or an agent. |
+| `deep_review_not_configured` | The run has no Deep Review policy, so only `global-generations` applies. |
+
+**A budget was edited by hand**: when `validate` reports that a key differs from
+its last approved change, restore the last approved value in the state, then
+request the change. The records themselves are never edited.
+
+The command cannot verify who typed the phrase. A standing authorization to
+operate the run does not cover it.
 
 ### Final integration suite coverage
 

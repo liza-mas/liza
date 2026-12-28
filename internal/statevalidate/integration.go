@@ -14,6 +14,9 @@ func validateIntegrationLifecycle(v *violations, state *models.State) {
 		(config.GenerationLimit < 0 || config.RepairRoundLimit < 0 || config.IntegrationRecheckLimit < 0 || config.TokenLimit < 0) {
 		v.add(fmt.Errorf("deep review limits must be nonnegative"))
 	}
+	for _, err := range models.IntegrationBudgetViolations(state) {
+		v.add(err)
+	}
 	tasksByID := make(map[string]*models.Task, len(state.Tasks))
 	analysisKeys := make(map[string]string)
 	for i := range state.Tasks {

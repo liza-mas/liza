@@ -118,6 +118,18 @@ func TestRoutineNeedsEveryCondition(t *testing.T) {
 	}
 }
 
+func TestIntegrationBudgetChangeIsAnOwnersDecision(t *testing.T) {
+	state := withLedger(models.DeferredValidationLedger{})
+	state.IntegrationBudgetChanges = []models.IntegrationBudgetChange{{Budget: models.IntegrationBudgetRepairRounds, Number: 1, From: 2, To: 3}}
+
+	got := Build(Input{State: state}).Interventions
+
+	if len(got.Items) != 1 || got.Items[0].Ref != "integration-budget:repair-rounds:1" || got.Items[0].Class == nil ||
+		got.Items[0].Class.Authority != owner || got.Populations[0].Count != 1 || got.Populations[0].Routine != 0 || !got.Populations[0].Established {
+		t.Fatalf("interventions = %+v, want one classified owner decision that is not routine", got)
+	}
+}
+
 func TestInterventionsKeepPopulationsApart(t *testing.T) {
 	person, agent := "operator", "coder-1"
 	state := withLedger(models.DeferredValidationLedger{LastBatchID: 2, Batches: []models.DeferredValidationBatch{

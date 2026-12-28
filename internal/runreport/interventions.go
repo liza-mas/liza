@@ -84,6 +84,7 @@ var defaultClasses = map[string]Class{
 	string(models.TaskEventDoerClaimReleased):       {automatable, engineRule, reversible, noJudgment},
 	string(models.TaskEventReviewClaimReleased):     {automatable, engineRule, reversible, noJudgment},
 	string(models.TaskEventRecoveredFresh):          {assisted, operator, costly, confirmJudgment},
+	kindIntegrationBudget:                           {assisted, owner, reversible, requiredJudgment},
 	kindBatchForce:                                  {automatable, operator, reversible, confirmJudgment},
 	kindBatchAbort:                                  {assisted, operator, reversible, confirmJudgment},
 }
@@ -95,6 +96,8 @@ const (
 	kindNote       = "note"
 	kindBatchForce = "batch-force"
 	kindBatchAbort = "batch-abort"
+
+	kindIntegrationBudget = "integration-budget"
 
 	// abortedByOperator is the end reason of a batch an operator aborted.
 	abortedByOperator = "aborted_by_operator"
@@ -116,7 +119,7 @@ const (
 // Intervention is one recorded act of a person on the run.
 type Intervention struct {
 	// Ref identifies the act: note:<time>, <event>:<task>:<time>,
-	// batch-force:<id> or batch-abort:<id>.
+	// integration-budget:<budget>:<number>, batch-force:<id> or batch-abort:<id>.
 	Ref        string     `yaml:"ref" json:"ref"`
 	Kind       string     `yaml:"kind" json:"kind"`
 	Population Population `yaml:"population" json:"population"`
@@ -181,6 +184,11 @@ func (r *reader) collectInterventions() (items []Intervention, deletedTasks int)
 				Ref: fmt.Sprintf("%s:%s:%s", entry.Event, task.ID, stamp(entry.Time)), Kind: string(entry.Event), Population: PopulationDecisions,
 			})
 		}
+	}
+	for _, change := range r.state.IntegrationBudgetChanges {
+		items = append(items, Intervention{
+			Ref: fmt.Sprintf("%s:%s:%d", kindIntegrationBudget, change.Budget, change.Number), Kind: kindIntegrationBudget, Population: PopulationDecisions,
+		})
 	}
 	for _, batch := range r.ledger().Outcomes() {
 		if batch.Forced {
@@ -278,7 +286,7 @@ func (r *reader) interventions() Interventions {
 		return cmp.Or(b.Count-a.Count, cmp.Compare(a.Kind, b.Kind))
 	})
 	out.Populations = []PopulationRow{decisions, control}
-	out.Evidence = computed("task history, human notes and batch ledger", classified, len(items))
+	out.Evidence = computed("task history, human notes, integration budget changes and batch ledger", classified, len(items))
 	return out
 }
 

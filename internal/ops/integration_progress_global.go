@@ -120,7 +120,7 @@ func (e *integrationProgressEvaluator) globalGenerationBudget(lifecycle *models.
 	if used < limit {
 		return nil
 	}
-	return &models.IntegrationProgressReason{Code: code, Guidance: fmt.Sprintf("%s limit %d reached", label, limit)}
+	return &models.IntegrationProgressReason{Code: code, Guidance: fmt.Sprintf("%s limit %d reached; %s", label, limit, integrationBudgetGuidance())}
 }
 
 func (e *integrationProgressEvaluator) validateGlobalGenerations(generations []models.IntegrationGlobalGeneration, firstGeneration int) error {

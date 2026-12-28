@@ -92,7 +92,7 @@ func deepRepairAdmission(state *models.State, task *models.Task) error {
 	}
 	usage := state.Goal.Integration.DeepUsage
 	if deepRepairLimitReached(state, task.ID) {
-		return &PreconditionError{Reason: "Deep Review repair-round limit reached; accepted report retains the outstanding findings"}
+		return &PreconditionError{Reason: "Deep Review repair-round limit reached; accepted report retains the outstanding findings; " + integrationBudgetGuidance()}
 	}
 	if reason := deepReviewBudgetReason(state.Config.DeepReview.WithDefaults(), usage); reason != "" {
 		return fmt.Errorf("%w: %s", ErrDeepReviewBudget, reason)

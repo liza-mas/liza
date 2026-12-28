@@ -139,9 +139,11 @@ func (d PlanHandoffDomain) needsStaleProviderReplan(state *models.State, task *m
 
 // HasUnfailedHandoff distinguishes work that can be retried from outstanding
 // repair. Admission (review, hold and cycles) is evaluated separately. A source
-// that expands automatically has no hand-off for the orchestrator to run.
+// that expands automatically has no hand-off for the orchestrator to run, and a
+// Deep Review report whose repairs are refused has none until that changes:
+// every transition pass would skip it.
 func (d PlanHandoffDomain) HasUnfailedHandoff(state *models.State, task *models.Task) bool {
-	if !d.Pending(task) {
+	if !d.Pending(task) || deepRepairAdmission(state, task) != nil {
 		return false
 	}
 	if !d.InDomain(task) {

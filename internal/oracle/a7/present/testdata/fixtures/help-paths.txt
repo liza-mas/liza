@@ -48,6 +48,9 @@ help
 hook-stop-guard
 index-refresh
 init
+integration-budget
+integration-budget set
+integration-budget show
 launch
 launch cmux
 launch cmux adversarial-pairing

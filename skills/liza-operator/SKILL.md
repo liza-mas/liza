@@ -63,6 +63,11 @@ version-specific guidance "(as of <build/date>; verify)".
    Unfenced for you, run with no agent identity: `cancel-task`, `unblock-task`, `retarget-dependency`,
    `repair-superseded-dependencies`, `apply-dependency-repair`, `reconcile-merged`.
 
+7. **Integration budgets are the owner's** — `§BRAND_BINARY_NAME§ integration-budget set` needs the phrase a person typed
+   for that exact change. No standing delegation, earlier approval or auto-approval mode covers it. Show the
+   human the outstanding findings, `integration-budget show` and the phrase the refusal prints; relay what they
+   type, never compose it, and never edit these limits in the state.
+
 Conflict between "keep moving" and an operating constraint → the constraint wins; escalate.
 
 # The watch (each round — idempotent: read state, act on what changed, safe to repeat)
@@ -417,7 +422,7 @@ start 5).
 
 While it is on, the "Ask the human instead" list above holds nothing: decide those items on your own
 recommendation and apply them. Still hold, and list first in the return report: Operating Constraint 4
-(irreversible or destructive moves), Tier 0, credential reads, agent or TUI restarts, and any action the
+(irreversible or destructive moves) and 7 (integration budgets), Tier 0, credential reads, agent or TUI restarts, and any action the
 permission layer denies (report it; never work around it). Among otherwise equal options, choose the one whose
 revert stays cheapest. Record each such ruling as a delegated ruling attributed "operator, auto-approved", and
 note in the return report what has been built on it since.

@@ -204,15 +204,8 @@ type Milestones struct {
 // fixtureRunPrefix starts the run id of every committed fixture.
 const fixtureRunPrefix = "fixture-"
 
-// RunID returns the run's identity: run.id when a state carries one, else the
-// id of its goal, which initialization writes and an archive keeps.
-func RunID(state *models.State) string {
-	run, _ := state.Extra["run"].(map[string]any)
-	if id, _ := run["id"].(string); id != "" {
-		return id
-	}
-	return state.Goal.ID
-}
+// RunID returns the run's identity.
+func RunID(state *models.State) string { return state.RunID() }
 
 // Build reads one run.
 func Build(in Input) Report {
@@ -247,7 +240,7 @@ func Build(in Input) Report {
 // unrecorded lists what no engine record holds, whatever inputs were read.
 var unrecorded = []Missing{
 	{Input: "stage timings", Reason: "the engine does not record them", Affects: "admission and setup waits; the split of a command's start delay between preparation and lane wait"},
-	{Input: "operator controls", Reason: "pauses, limit changes and agent restarts leave no durable trail", Affects: "interventions of those kinds"},
+	{Input: "operator controls", Reason: "pauses, agent restarts and limit changes other than integration budgets leave no durable trail", Affects: "interventions of those kinds"},
 }
 
 func dated(t *time.Time) bool { return t != nil && !t.IsZero() }

@@ -40,6 +40,7 @@ get-tasks Query tasks with optional field projection
 handoff Initiate context-exhaustion handoff for a claimed task
 help Help about any command
 init Initialize a new Liza workspace or enable pairing
+integration-budget Show the integration and Deep Review budgets, or change one with a person's approval
 integration-impact Record the current reviewer's independent no-impact integration assessment
 launch Launch grouped Liza workflows
 list-decomposition-concerns List decomposition concerns, their disposition and affected task boundaries

@@ -12,6 +12,7 @@ import (
 	"github.com/liza-mas/liza/internal/commands"
 	"github.com/liza-mas/liza/internal/identity"
 	"github.com/liza-mas/liza/internal/jsonout"
+	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/ops"
 	"github.com/spf13/cobra"
 )
@@ -267,6 +268,12 @@ func validateConfigArgs(args []string, count int) error {
 	keys := supportedConfigKeys()
 	if len(args) != count {
 		return cliValidationError(fmt.Sprintf("expected %d arguments; supported keys: %s", count, strings.Join(keys, ", ")))
+	}
+	for _, budget := range models.IntegrationBudgets {
+		if args[0] == budget.ConfigKey() {
+			return cliValidationError(fmt.Sprintf("%s changes only with a person's approval; use %s, then %s", args[0],
+				brand.Command("integration-budget", "show"), brand.Command("integration-budget", "set", string(budget))))
+		}
 	}
 	if !slices.Contains(keys, args[0]) {
 		return cliValidationError("unsupported config key; supported keys: " + strings.Join(keys, ", "))

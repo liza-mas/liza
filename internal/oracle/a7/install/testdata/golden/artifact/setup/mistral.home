@@ -96,7 +96,7 @@
 + .liza/skills/liza-logs/tools directory 0755 -
 + .liza/skills/liza-logs/tools/liza-session-analyzer.html file 0644 09dff6fbe764434844e9fc45743dd391a8932132a550e36a381abd9dd9b2dbdb
 + .liza/skills/liza-operator directory 0755 -
-+ .liza/skills/liza-operator/SKILL.md file 0644 dc27a5b967ab8c5f9008fb32239803c769b6e62d2a626af669f6a2c869ef375b
++ .liza/skills/liza-operator/SKILL.md file 0644 3a4997bc3822dd6d9f501dc56b341d43e50644b1721129db04c1a9d2f86066a7
 + .liza/skills/liza-operator/scripts directory 0755 -
 + .liza/skills/liza-operator/scripts/critical-paths.py file 0644 8def847c34266a5323023eb5d67f376d7c495078ecff84b62aaf840bf4daeea5
 + .liza/skills/liza-operator/scripts/test_critical_paths.py file 0644 3a942ecd86c81ea51e514d68d99569e8dd30d98eecaea74b30f85204cd0bc650
@@ -139,12 +139,12 @@
 + .liza/skills/white-box-red-testing/scripts/discover_targets.py file 0644 4ccfb3e121d97ba6c2e81fd24c165b7936e0fd1f310af4efe6593da07f3a875c
 + .liza/support-docs directory 0755 -
 + .liza/support-docs/ADVERSARIAL_PAIRING.md file 0644 6fc80354a339102286398b0feeb2b5b0f790bb103b122ee5e75482cf2b9f7770
-+ .liza/support-docs/CONFIGURATION.md file 0644 2c1b404ea15e0d54684e74e05ca9aa1991f7f675a0943804fad07c93c7436537
++ .liza/support-docs/CONFIGURATION.md file 0644 5fcf3a6b67d2f1f40eb3bbcbb1b6c78cc7edeaa1bb6f16da8cef78bfa31a3e69
 + .liza/support-docs/CUSTOMIZING_AGENT_TOOLS.md file 0644 94ce9753f1cc06de37f3beee23bfd2535e6c2319e20eb12aac395d8cd824389d
-+ .liza/support-docs/SUPPORT.md file 0644 ea28293102067fab1cc9e6515996e958ce730a53f7e85e5b458085679395d4e8
++ .liza/support-docs/SUPPORT.md file 0644 5f86e5d3c8fbfd505beb1e089f948d9b3ceb004d47078ed6deea920c63cabaeb
 + .liza/support-docs/TOOLCHAIN.md file 0644 8a813563149821ecb9bf827c99ac881d60ea093f9db0064ca2b74e5f78edf161
 + .liza/support-docs/TROUBLESHOOTING.md file 0644 a75d9fc81285b30d654fbb39f4024b7c8de770014736d845645f11db720b67cb
-+ .liza/support-docs/USAGE_MULTI_AGENTS.md file 0644 aff2865948f896905edd8a94c625486b5adfb0be188527390b1390bba627bcd8
++ .liza/support-docs/USAGE_MULTI_AGENTS.md file 0644 56a3ffa86c78124580b752f3a47838313b05cf6a3eec0901ca4f4435b9bd0ef8
 + .liza/support-docs/USAGE_PAIRING.md file 0644 9b65415ef39b9291b3566bea8c8d5a9c0b66064f93a8bdb03017461d7b256d27
 + .liza/support-docs/how-to-produce-a-goal.md file 0644 a23b9659da1367db2d15944d68df6cbbb2d29fdb155957060db33493db946db9
 + .vibe directory 0755 -

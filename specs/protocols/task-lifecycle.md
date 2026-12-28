@@ -1008,7 +1008,11 @@ or lower-priority observations enter the discovery queue.
 
 Approved findings generate ordinary reviewed coding repairs. Their accepted
 report, source and closure conditions feed the adaptive skip, focused or full
-integration paths in ADR-0255, using a separate recheck allowance. Completion
+integration paths in ADR-0255, using a separate recheck allowance. Repairs that
+a reached limit refuses stay recorded in the report and wake no one. A person's
+approved budget change
+([ADR-0267](../architecture/ADR/0267-a-person-approves-each-integration-budget-change.md))
+admits them once, through the same reviews. Completion
 requires both clean verdicts and the applicable suite evidence at live HEAD.
 The [Deep Review decision](../architecture/ADR/0257-deep-review-completion.md)
 records how the engine owns these boundaries.

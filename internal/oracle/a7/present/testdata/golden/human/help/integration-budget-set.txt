@@ -1,0 +1,31 @@
+exit 0
+--- stdout
+Change one integration budget. A person approves each change by typing an exact
+phrase that names the run, the budget, its change number, the current value and
+the requested value. Run the command without --approval to see the phrase; it
+refuses and changes nothing.
+An approval works once. It is refused as stale if the run, the value or the
+number of changes has moved since. A value below the work already issued is
+refused. Asking for the value in force changes nothing.
+The change is recorded with its approver, reason, time and both values, in the
+state and the activity log. Waiting agents see it without a restart; reviews and
+rechecks of the admitted work stay required.
+The phrase must come from the person named in --approved-by, for this change. A
+standing authorization does not cover it. The command cannot verify who typed the
+phrase. Identified agent sessions cannot use this command.
+Example:
+liza integration-budget set repair-rounds 3
+Usage:
+liza integration-budget set <budget> <value> --approval <phrase> --approved-by <person> --reason <reason> [flags]
+Flags:
+--approval string The exact phrase the approving person typed for this change
+--approved-by string The person who approved the change
+-h, --help help for set
+--json output result as structured JSON
+--reason string Reason for the change
+Global Flags:
+--check-update check for a Liza update before running
+-C, --project-root string Liza project root for state commands
+--update-channel string update check channel: stable or main (default "stable")
+-v, --verbose verbose output
+--- stderr

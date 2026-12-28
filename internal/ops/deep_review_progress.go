@@ -93,7 +93,7 @@ func (e *integrationProgressEvaluator) evaluateDeepReview(decision models.Integr
 	generation := len(lifecycle.DeepReviews) + 1
 	if generation > policy.GenerationLimit {
 		decision.Exhausted = true
-		decision.Blocked = &models.IntegrationProgressReason{Code: "deep_review_generations_exhausted", Guidance: fmt.Sprintf("Deep Review generation limit %d reached", policy.GenerationLimit)}
+		decision.Blocked = &models.IntegrationProgressReason{Code: "deep_review_generations_exhausted", Guidance: fmt.Sprintf("Deep Review generation limit %d reached; %s", policy.GenerationLimit, integrationBudgetGuidance())}
 		if latest != nil {
 			decision.Blocked.TaskIDs = []string{latest.AnalysisTaskID}
 		}

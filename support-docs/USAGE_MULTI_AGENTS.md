@@ -571,6 +571,8 @@ only when the delta touches production code or contracts, or a concrete gap is
 named. A blocked
 slice blocks global integration; exhausting the configured global generation
 limit returns `global_generations_exhausted` instead of successful completion.
+A person can approve a higher limit with
+[`integration-budget`](CONFIGURATION.md#integration-budgets).
 
 Validation remains stack-agnostic: analysts use the affected paths and declared
 project validation rather than an assumed language, framework, or build tool.

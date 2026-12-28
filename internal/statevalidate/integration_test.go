@@ -315,6 +315,17 @@ func TestIntegrationLifecycleValidation(t *testing.T) {
 			wantErr: "clean integration closure does not match generation",
 		},
 		{
+			name: "integration budget edited past its last approved change",
+			mutate: func(state *models.State) {
+				limit := state.Config.IntegrationBudget(models.IntegrationBudgetGlobalGenerations)
+				state.IntegrationBudgetChanges = []models.IntegrationBudgetChange{{
+					Time: time.Now().UTC(), RunID: state.Goal.ID, RunCreated: state.Goal.Created, Budget: models.IntegrationBudgetGlobalGenerations,
+					Number: 1, From: limit, To: limit + 1, Actor: "operator", Approver: "Ada Owner", Reason: "one more",
+				}}
+			},
+			wantErr: "but its last approved change set",
+		},
+		{
 			name: "blocked closure missing reason",
 			mutate: func(state *models.State) {
 				state.Goal.Integration.Closure = &models.IntegrationClosure{Status: models.IntegrationClosureStatusBlocked}
