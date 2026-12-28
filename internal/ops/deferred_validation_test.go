@@ -19,6 +19,7 @@ import (
 	"github.com/liza-mas/liza/internal/filelock"
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/paths"
+	"github.com/liza-mas/liza/internal/runreport"
 	"github.com/liza-mas/liza/internal/statehygiene"
 	"github.com/liza-mas/liza/internal/testhelpers"
 	"github.com/liza-mas/liza/internal/toolresult"
@@ -480,6 +481,9 @@ func TestDeferredValidationSetupTimeoutIsInfraFailureAndReleasesLock(t *testing.
 	batch := onlyBatch(t, f.run(false))
 	if batch.Status != models.DeferredValidationBatchInfraFailed || !strings.Contains(batch.Reason, "setup") || batch.Results[0].Status != models.DeferredValidationResultNotRun {
 		t.Fatalf("batch = %#v", batch)
+	}
+	if stage, timedOut := runreport.StageOf(batch.Reason); stage != runreport.StageSetup || !timedOut {
+		t.Fatalf("the run report reads %q as %s, timed out %t", batch.Reason, stage, timedOut)
 	}
 	held, acquired, err := filelock.New(filepath.Join(deferredValidationDir(f.root), "runner")).TryHold("test")
 	if err != nil || !acquired {

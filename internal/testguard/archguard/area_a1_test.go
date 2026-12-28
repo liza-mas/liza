@@ -25,6 +25,7 @@ var areaA1 = Area{
 		{Package: "internal/render", Layer: layerLeaf},
 		{Package: "internal/rolemodels", Layer: layerInfrastructure},
 		{Package: "internal/roles", Layer: layerDomain},
+		{Package: "internal/runreport", Layer: layerInfrastructure},
 		{Package: "internal/runtimeinputs", Layer: layerInfrastructure},
 		{Package: "internal/statehygiene", Layer: layerInfrastructure},
 		{Package: "internal/statevalidate", Layer: layerInfrastructure},

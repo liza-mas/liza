@@ -326,6 +326,12 @@ mappings:
     status: aligned
     last_verified: "2026-09-20"
     confidence: inferred-pending-review
+  internal/runreport/:
+    spec_path: specs/protocols/run-report.md
+    spec_title: Run Report
+    status: aligned
+    last_verified: "2026-12-28"
+    confidence: inferred-pending-review
   internal/ops/rejection_rca.go:
     spec_path: specs/protocols/task-lifecycle.md
     spec_title: Task Lifecycle Protocol
@@ -1459,6 +1465,12 @@ specs:
     last_verified: "2026-09-20"
     linked_adrs: ["0144"]
     code_paths: [internal/usage/, internal/agent/systemctl.go, internal/commands/usage_report.go]
+  specs/protocols/run-report.md:
+    title: Run Report
+    status: active
+    last_verified: "2026-12-28"
+    linked_adrs: ["0266"]
+    code_paths: [internal/runreport/, internal/commands/run_report.go]
   specs/architecture/ADR/0140-reviewer-claim-circuit-breaker.md:
     title: Reviewer-Claim Circuit Breaker
     status: active

@@ -1,0 +1,88 @@
+# Projection of the real observations file onto the fixture's ids and times.
+version: 1
+run_id: fixture-pi1a
+incidents:
+  - {measure: checkpoint_order, at: 2001-01-02T00:33:56.000Z, source: "operator journal, D-35 and J169"}
+  - {measure: checkpoint_order, at: 2001-01-02T04:54:53.000Z, source: "operator journal, D-35 and J195"}
+  - {measure: checkpoint_order, at: 2001-01-03T09:28:37.000Z, source: "operator journal, D-35 recurrence"}
+  - {measure: checkpoint_order, at: 2001-01-03T20:08:12.000Z, source: "operator journal, D-35 and J318"}
+  - {measure: checkpoint_order, at: 2001-01-03T23:58:13.000Z, source: "operator journal, D-35 and J325"}
+  - {measure: version_drift, at: 2001-01-02T08:47:17.000Z, source: "operator journal, J216", execution_affecting: false}
+  - {measure: version_drift, at: 2001-01-04T08:08:56.000Z, source: "operator journal, D-67", execution_affecting: true}
+  - {measure: false_completion, at: 2001-01-01T01:29:35.000Z, source: "operator journal, D-6 and J9"}
+  - {measure: false_completion, at: 2001-01-03T02:48:23.000Z, source: "operator journal, D-6 and J284"}
+  - {measure: false_completion, at: 2001-01-03T03:00:19.000Z, source: "operator journal, D-6 and J285"}
+  - {measure: false_completion, at: 2001-01-03T04:39:38.000Z, source: "operator journal, D-6 and J291"}
+  - {measure: false_completion, at: 2001-01-03T05:27:38.000Z, source: "operator journal, D-6 and J293"}
+  - {measure: false_completion, at: 2001-01-03T09:09:51.000Z, source: "operator journal, D-6 and J303"}
+  - {measure: false_completion, at: 2001-01-04T05:35:52.000Z, source: "operator journal, D-6 and J335"}
+  - {measure: false_completion, at: 2001-01-04T14:40:31.000Z, source: "operator journal, D-72 and J351"}
+  - {measure: false_completion, at: 2001-01-04T17:50:21.000Z, source: "operator journal, D-6 and J358"}
+  - {measure: false_completion, at: 2001-01-04T19:52:38.000Z, source: "operator journal, D-6 and J363"}
+cited:
+  - {measure: batches_passed, value: 4, of: 20, source: "log-analysis.md §6"}
+  - {measure: batches_failed, value: 4, of: 20, source: "log-analysis.md §6"}
+  - {measure: batches_infra_failed, value: 11, of: 20, source: "log-analysis.md §6"}
+  - {measure: batches_aborted, value: 1, of: 20, source: "log-analysis.md §6"}
+  - {measure: preparation_timeouts, value: 10, source: "log-analysis.md §6"}
+  - {measure: tasks, value: 212, source: retrospective}
+  - {measure: rejections, value: 176, source: retrospective}
+  - {measure: blocks, value: 40, source: retrospective}
+  - {measure: malformed_prompts, value: 269, of: 285, source: retrospective}
+  - {measure: results_reused, batch: 34, value: 18, source: "log-analysis.md §6"}
+  - {measure: commands_passed, batch: 41, value: 19, of: 19, source: "log-analysis.md §6"}
+  - {measure: commands_passed, batch: 43, value: 19, of: 19, source: "log-analysis.md §6"}
+journal_cost_entries: 194
+interventions:
+  - {ref: "note:2001-01-01T00:18:50.283Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-01T00:51:20.204Z", automation: manual, authority: owner, reversibility: costly, judgment: required}
+  - {ref: "note:2001-01-01T01:07:39.394Z", automation: manual, authority: owner, reversibility: costly, judgment: required}
+  - {ref: "note:2001-01-01T05:41:54.622Z", automation: assisted, authority: owner, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-01T09:40:12.741Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-01T10:00:07.078Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-01T13:25:13.354Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-01T17:04:08.267Z", automation: manual, authority: owner, reversibility: costly, judgment: required}
+  - {ref: "note:2001-01-01T20:47:03.226Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-01T20:52:31.835Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-01T23:26:49.340Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-02T00:39:37.398Z", automation: automatable, authority: engine_rule, reversibility: reversible, judgment: none}
+  - {ref: "note:2001-01-02T01:02:41.075Z", automation: manual, authority: owner, reversibility: costly, judgment: required}
+  - {ref: "note:2001-01-02T02:13:42.824Z", automation: manual, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-02T02:37:14.213Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-02T03:01:55.262Z", automation: manual, authority: owner, reversibility: costly, judgment: required}
+  - {ref: "note:2001-01-02T03:32:17.904Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-02T06:34:15.438Z", automation: manual, authority: owner, reversibility: costly, judgment: required}
+  - {ref: "note:2001-01-02T11:24:49.877Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-02T23:52:18.250Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-03T01:58:20.725Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-03T04:18:31.332Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-03T04:25:12.697Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-03T10:12:15.157Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-03T18:29:45.042Z", automation: assisted, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-03T18:37:52.289Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-03T19:33:44.107Z", automation: automatable, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-03T19:45:38.875Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-03T22:53:55.697Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-04T01:10:11.747Z", automation: assisted, authority: owner, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-04T01:59:26.138Z", automation: automatable, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-04T02:43:24.852Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-04T08:14:32.786Z", automation: automatable, authority: engine_rule, reversibility: reversible, judgment: none}
+  - {ref: "note:2001-01-04T09:10:39.659Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-04T09:53:44.957Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-04T14:40:10.960Z", automation: automatable, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-04T15:13:53.580Z", automation: manual, authority: operator, reversibility: reversible, judgment: required}
+  - {ref: "note:2001-01-04T16:15:25.139Z", automation: automatable, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "note:2001-01-04T19:21:28.389Z", automation: automatable, authority: engine_rule, reversibility: reversible, judgment: none}
+  - {ref: "unblocked:t-009:2001-01-01T04:09:44.843Z", automation: manual, authority: owner, reversibility: costly, judgment: required}
+  - {ref: "unblocked:t-017:2001-01-01T04:36:51.020Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-061:2001-01-01T10:52:05.241Z", automation: automatable, authority: engine_rule, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-067:2001-01-01T11:34:42.060Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-077:2001-01-01T11:02:33.714Z", automation: automatable, authority: engine_rule, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-077:2001-01-01T11:25:19.768Z", automation: automatable, authority: engine_rule, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-088:2001-01-02T04:23:26.456Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-090:2001-01-01T10:57:07.952Z", automation: assisted, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-176:2001-01-04T00:34:33.467Z", automation: automatable, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-177:2001-01-04T02:00:00.266Z", automation: automatable, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-198:2001-01-04T04:35:19.803Z", automation: automatable, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-208:2001-01-04T14:40:19.177Z", automation: automatable, authority: operator, reversibility: reversible, judgment: confirm}
+  - {ref: "unblocked:t-208:2001-01-04T16:15:25.801Z", automation: automatable, authority: operator, reversibility: reversible, judgment: confirm}

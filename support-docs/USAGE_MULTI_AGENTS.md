@@ -378,6 +378,15 @@ Invoke these from a Pairing-mode session in the project directory.
 | `§BRAND_BINARY_NAME§-logs` | After the first sprint, when progress stalls, at run end | `§BRAND_PROJECT_DIRNAME§/log-analysis.md` |
 | `context-engineering` | After `§BRAND_BINARY_NAME§-logs` | `§BRAND_PROJECT_DIRNAME§/context-engineering.md` |
 
+To see how a run performed, and to compare it with another, run
+`§BRAND_BINARY_NAME§ run-report`. It only reads. Each figure says whether it was
+computed, attested by an observer, cited from a report or is unavailable.
+`--run-root <dir>` reads an archived run from the directory holding its
+`§BRAND_PROJECT_DIRNAME§`, `--observations <file>` adds what the operator saw,
+and `--baseline-run <dir>` compares the two. See
+[run-report.md](../specs/protocols/run-report.md) for the definitions and the
+file format.
+
 ### Running Multiple Sprints
 
 Resuming a transition checkpoint (`PLANNING_COMPLETE`, `MANY_TO_ONE_READY`) keeps the sprint IN_PROGRESS, even when all its tasks are sprint-terminal, and executes the available pipeline transitions.
@@ -747,6 +756,7 @@ take it ([ADR-0130](../specs/architecture/ADR/0130-generation-fenced-agent-autho
 | `§BRAND_BINARY_NAME§ repair-agent-pool [--cli <name>] [--dry-run]` | Start agents for claimable work idle agents do not cover, up to each role's `max-instances`, and a missing orchestrator |
 | `§BRAND_BINARY_NAME§ tui` | Live TUI: spawn agents, monitor state, manage system                                                                 |
 | `§BRAND_BINARY_NAME§ status` | Show system and task status at a glance                                                                              |
+| `§BRAND_BINARY_NAME§ run-report [--run-root <dir>] [--observations <file>] [--baseline-run <dir>]` | Report a run's performance and integrity, with the basis and coverage of each figure (read-only) |
 | `§BRAND_BINARY_NAME§ mark-agent-degraded <agent-id>` / `§BRAND_BINARY_NAME§ clear-agent-degraded <agent-id>` | Record or clear role-capacity health for an agent epoch                                                            |
 | **System Control** |                                                                                                                      |
 | `§BRAND_BINARY_NAME§ pause` / `§BRAND_BINARY_NAME§ resume` | Pause/resume system (resume also advances CHECKPOINT → COMPLETED → new sprint)                                       |

@@ -73,6 +73,7 @@ resume Resume the Liza system or acknowledge an active HALT response
 resume-rejection-rca Close a recorded rejection-RCA gate with an authorized recovery disposition
 retarget-dependency Retarget one non-terminal task dependency edge
 run-live Run a local live command with the task's reusable runtime inputs
+run-report Report a run's performance and execution integrity
 set-discovery-disposition Set the disposition of a discovered item
 set-task-output Set output entries for downstream task generation
 setup One-time global setup of Liza contracts, skills, and support docs

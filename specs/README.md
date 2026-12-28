@@ -64,6 +64,7 @@
 | [Worktree Management](protocols/worktree-management.md) | Isolated workspaces, merge protocol |
 | [Agent Initialization](protocols/agent-initialization.md) | Agent bootstrap sequence from prompt to productive work |
 | [Outcome Checks](protocols/outcome-checks.md) | Degraded outcomes of init/setup as checks, severity rule, exit 4 |
+| [Run Report](protocols/run-report.md) | Definitions, evidence and targets of the per-run performance and integrity report |
 
 ### Implementation
 

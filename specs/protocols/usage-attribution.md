@@ -353,6 +353,9 @@ that the counters themselves do not claim.
 Neither surface reads or writes lifecycle state, and no new task or state field
 carries usage.
 
+[`run-report`](run-report.md) reads the same records over a whole run, for its
+provenance counts, token totals and cost coverage.
+
 ---
 
 ## Relationship to open architecture issues

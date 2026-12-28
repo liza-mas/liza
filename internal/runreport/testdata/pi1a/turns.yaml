@@ -1,0 +1,27 @@
+# Counts only: the test builds one synthetic record or prompt per unit.
+records:
+  - {provider: claude, role: architect, provenance: terminal_authoritative, priced: true, count: 35}
+  - {provider: claude, role: architecture-reviewer, provenance: terminal_authoritative, priced: true, count: 3}
+  - {provider: claude, role: code-planner, provenance: terminal_authoritative, priced: true, count: 48}
+  - {provider: claude, role: coder, provenance: terminal_authoritative, priced: true, count: 149}
+  - {provider: claude, role: deep-review-analyst, provenance: terminal_authoritative, priced: true, count: 10}
+  - {provider: claude, role: integration-reviewer, provenance: terminal_authoritative, priced: true, count: 19}
+  - {provider: codex, role: architecture-reviewer, provenance: terminal_authoritative, priced: false, count: 35}
+  - {provider: codex, role: code-plan-reviewer, provenance: terminal_authoritative, priced: false, count: 44}
+  - {provider: codex, role: code-reviewer, provenance: terminal_authoritative, priced: false, count: 136}
+  - {provider: codex, role: deep-review-reviewer, provenance: terminal_authoritative, priced: false, count: 12}
+  - {provider: codex, role: integration-analyst, provenance: terminal_authoritative, priced: false, count: 20}
+  - {provider: codex, role: integration-analyst, provenance: unknown, priced: false, count: 2}
+  - {provider: codex, role: orchestrator, provenance: terminal_authoritative, priced: false, count: 206}
+prompts:
+  - {role: architect, saved: 35}
+  - {role: architecture-reviewer, saved: 38}
+  - {role: code-plan-reviewer, saved: 44}
+  - {role: code-planner, saved: 49}
+  - {role: code-reviewer, saved: 136, joined: 128, listed: 8}
+  - {role: coder, saved: 149, joined: 141, listed: 8}
+  - {role: deep-review-analyst, saved: 10}
+  - {role: deep-review-reviewer, saved: 12}
+  - {role: integration-analyst, saved: 22}
+  - {role: integration-reviewer, saved: 19}
+  - {role: orchestrator, saved: 206}

@@ -159,7 +159,7 @@ Key command groups:
 
 **Installation check:** `§BRAND_BINARY_NAME§ doctor` (read-only check of what `setup` and `init` produced)
 
-**Metrics:** `liza update-sprint-metrics`
+**Metrics:** `liza update-sprint-metrics`, `§BRAND_BINARY_NAME§ run-report` (read-only report of one run, live or archived, [run-report.md](specs/protocols/run-report.md))
 
 **Terminal storage:** `§BRAND_BINARY_NAME§ archive-terminal-tasks` enables
 bounded whole-record archival; `--restore-inline` restores complete records

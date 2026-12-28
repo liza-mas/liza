@@ -1,0 +1,30 @@
+[2001-01-01T00:00:00.794989Z] 🚨 BLOCKED: t-001: unrelated
+[2001-01-01T14:07:57Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 7 at 34292e1d9e91a5440de31c6342cb94b0106cc58e: "check-108" fails; unattributed (x).
+[2001-01-01T14:08:06Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-7-1 — Deferred-validation batch 7 at 34292e1d9e91a5440de31c6342cb94b0106cc58e: "check-108" fails; unattributed (x).
+[2001-01-01T20:49:08Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 11 at 07b323de136b9c4357297467712b1c96fe20ed2d: "check-104" fails; unattributed (x).
+[2001-01-01T20:49:09Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-11-1 — Deferred-validation batch 11 at 07b323de136b9c4357297467712b1c96fe20ed2d: "check-104" fails; unattributed (x).
+[2001-01-02T03:53:49Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 17 at f2aab3c65053b401b91199dd9afaea133e230efa: "check-101" fails; unattributed (x).
+[2001-01-02T03:53:55Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-17-1 — Deferred-validation batch 17 at f2aab3c65053b401b91199dd9afaea133e230efa: "check-101" fails; unattributed (x).
+[2001-01-02T10:53:46Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 21 at f4bd3a1886aa95b1b88dac83daf53648ea743657: "check-105" fails; unattributed (x).
+[2001-01-02T17:58:45Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 24 at 29982109d1df8e5d7008cbb58b876f55085adb29: "check-102" fails; unattributed (x).
+[2001-01-02T17:58:45Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 24 at 29982109d1df8e5d7008cbb58b876f55085adb29: "check-106" fails; unattributed (x).
+[2001-01-02T17:58:52Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-24-1 — Deferred-validation batch 24 at 29982109d1df8e5d7008cbb58b876f55085adb29: "check-102" fails; unattributed (x).
+[2001-01-02T17:58:52Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-24-2 — Deferred-validation batch 24 at 29982109d1df8e5d7008cbb58b876f55085adb29: "check-106" fails; unattributed (x).
+[2001-01-02T23:48:15Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-51" fails; unattributed (x).
+[2001-01-02T23:48:15Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-103" fails; unattributed (x).
+[2001-01-02T23:48:15Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-108" fails; unattributed (x).
+[2001-01-02T23:48:15Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-168" fails; unattributed (x).
+[2001-01-02T23:48:15Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-274" fails; unattributed (x).
+[2001-01-02T23:48:15Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-250" fails; unattributed (x).
+[2001-01-02T23:48:18Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-28-1 — Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-51" fails; unattributed (x).
+[2001-01-02T23:48:18Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-28-2 — Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-103" fails; unattributed (x).
+[2001-01-02T23:48:18Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-28-3 — Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-108" fails; unattributed (x).
+[2001-01-02T23:48:18Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-28-4 — Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-168" fails; unattributed (x).
+[2001-01-02T23:48:18Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-28-5 — Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-274" fails; unattributed (x).
+[2001-01-02T23:48:18Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-28-6 — Deferred-validation batch 28 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-250" fails; unattributed (x).
+[2001-01-03T01:39:28Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 29 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-274" fails; unattributed (x).
+[2001-01-03T01:39:28Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 29 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-250" fails; unattributed (x).
+[2001-01-03T01:39:29Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-29-1 — Deferred-validation batch 29 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-274" fails; unattributed (x).
+[2001-01-03T01:39:29Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-29-2 — Deferred-validation batch 29 at 7b95ea92c71d32852b7fb14164e3890dcbb23851: "check-250" fails; unattributed (x).
+[2001-01-03T04:58:54Z] 🚨 DEFERRED VALIDATION FAILED: Deferred-validation batch 31 at 67d211c4c57b8d5bc7533ea4135dbc5a9abdc9b6: "check-200" fails; unattributed (x).
+[2001-01-03T04:59:00Z] 🚨 IMMEDIATE DISCOVERY: deferred-validation-31-1 — Deferred-validation batch 31 at 67d211c4c57b8d5bc7533ea4135dbc5a9abdc9b6: "check-200" fails; unattributed (x).
