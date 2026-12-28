@@ -147,7 +147,7 @@ func InstallActivation(opts InstallActivationOptions) (InstallActivationResult, 
 		return result, err
 	}
 	result.Script = InstallIndexScriptResult{Path: scriptPath, Action: action}
-	if _, err := installManagedHookDispatcher(filepath.Join(hooksDir, hookDispatcherName())); err != nil {
+	if _, err := installManagedHookDispatcher(filepath.Join(hooksDir, hookDispatcherName()), opts.RepoRoot); err != nil {
 		return result, err
 	}
 

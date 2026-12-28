@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/liza-mas/liza/internal/brand"
+	"github.com/liza-mas/liza/internal/paths"
 )
 
 // ManagedHookMarker identifies hook files owned by pairing index plumbing.
@@ -54,7 +55,7 @@ func InstallLifecycleHooks(opts InstallHooksOptions) (InstallHooksResult, error)
 	if err := rejectHookCollisions(hooksDir, hooks); err != nil {
 		return result, err
 	}
-	if _, err := installManagedHookDispatcher(filepath.Join(hooksDir, hookDispatcherName())); err != nil {
+	if _, err := installManagedHookDispatcher(filepath.Join(hooksDir, hookDispatcherName()), opts.RepoRoot); err != nil {
 		return result, err
 	}
 
@@ -233,8 +234,12 @@ func managedLifecycleHookExists(hookPath string) (bool, error) {
 	return looksLikeLegacyHookDispatcher(string(content)), nil
 }
 
-func installManagedHookDispatcher(dispatcherPath string) (HookAction, error) {
-	want := managedHookDispatcherContent(indexBinary())
+func installManagedHookDispatcher(dispatcherPath, repoRoot string) (HookAction, error) {
+	lanesDir, err := deferredLanesDir(repoRoot)
+	if err != nil {
+		return "", err
+	}
+	want := managedHookDispatcherContent(lanesDir, indexBinary())
 	name := hookDispatcherName()
 	current, err := os.ReadFile(dispatcherPath)
 	if os.IsNotExist(err) {
@@ -359,11 +364,27 @@ exit 0
 		`, ManagedHookMarker, hook, hookDispatcherName(), hookNameEnvVar, shellQuote(hook))
 }
 
+// deferredLanesDir returns the absolute directory holding repoRoot's
+// deferred-validation lanes, forward-slashed for Git Bash.
+func deferredLanesDir(repoRoot string) (string, error) {
+	absRoot, err := filepath.Abs(repoRoot)
+	if err != nil {
+		return "", fmt.Errorf("resolve repository root: %w", err)
+	}
+	return filepath.ToSlash(paths.New(absRoot).DeferredValidationDir()), nil
+}
+
 // managedHookDispatcherContent routes every lifecycle hook through the
 // coordinator (RunRefresh), which serializes refreshes with merge-triggered
 // ones. When indexBinary no longer exists it falls back to the binary on PATH;
 // with neither it skips the refresh rather than run the script unserialized.
-func managedHookDispatcherContent(indexBinary string) string {
+//
+// It exits early in the engine's own worktrees: task worktrees, and the
+// deferred-validation lanes in lanesDir, where Git would otherwise wait for a
+// refresh of the main checkout and could return its failure. A lane is recognized by
+// the identity of its parent directory, which holds through symlinks and not
+// for a lookalike elsewhere.
+func managedHookDispatcherContent(lanesDir, indexBinary string) string {
 	return fmt.Sprintf(`#!/bin/sh
 %s
 set -eu
@@ -384,6 +405,15 @@ case "$repo_root" in
 		exit 0
 		;;
 esac
+
+# Lanes are numbered from 1, without padding. Anything else refreshes.
+lanes_dir=%s
+if [ "$repo_root/.." -ef "$lanes_dir" ]; then
+	case "${repo_root##*/}" in
+		%[5]s-0* | %[5]s-*[!0-9]* | %[5]s-) ;;
+		%[5]s | %[5]s-*) exit 0 ;;
+	esac
+fi
 
 hook_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 0
 script="$hook_dir/%s"
@@ -418,7 +448,8 @@ if [ -z "$index_binary" ]; then
 	exit 0
 fi
 exec "$index_binary" %s --trigger "$hook_name"
-`, ManagedHookMarker, hookNameEnvVar, hookNameEnvVar, scriptName(), brand.EnvName("ENABLE_SEMBLE"),
+`, ManagedHookMarker, hookNameEnvVar, hookNameEnvVar,
+		shellQuote(lanesDir), paths.DeferredLaneWorktreeName, scriptName(), brand.EnvName("ENABLE_SEMBLE"),
 		indexBinaryAssignment, shellQuote(indexBinary),
 		shellWord(brand.RuntimeValues().BinaryName),
 		hookDispatcherName(), brand.RuntimeValues().BinaryName,

@@ -19,6 +19,15 @@ case "$repo_root" in
 		;;
 esac
 
+# Lanes are numbered from 1, without padding. Anything else refreshes.
+lanes_dir='<REPO>/.liza/deferred-validation'
+if [ "$repo_root/.." -ef "$lanes_dir" ]; then
+	case "${repo_root##*/}" in
+		worktree-0* | worktree-*[!0-9]* | worktree-) ;;
+		worktree | worktree-*) exit 0 ;;
+	esac
+fi
+
 hook_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 0
 script="$hook_dir/liza-index.sh"
 if [ ! -x "$script" ]; then

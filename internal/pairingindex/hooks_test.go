@@ -407,7 +407,7 @@ func TestManagedHookWrapperPassesHookNameToDispatcherForPostCheckoutFileCheckout
 	}
 
 	dispatcherPath := filepath.Join(hooksDir, hookDispatcherName())
-	if err := os.WriteFile(dispatcherPath, []byte(managedHookDispatcherContent(useFakeCoordinator(t))), 0755); err != nil {
+	if err := os.WriteFile(dispatcherPath, []byte(managedHookDispatcherContent(filepath.ToSlash(laneDir(repo)), useFakeCoordinator(t))), 0755); err != nil {
 		t.Fatalf("write dispatcher fixture: %v", err)
 	}
 

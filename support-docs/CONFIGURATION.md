@@ -840,9 +840,11 @@ When Stacklit or SCIP pairing activation is enabled, `§BRAND_BINARY_NAME§ init
 managed `§BRAND_BINARY_NAME§-index.sh` entrypoint in Git's effective hooks directory, respecting
 `core.hooksPath`. Managed wrappers invoke it from `post-commit`,
 `post-checkout`, `post-merge`, and `post-rewrite` so repo-root Pairing indexes
-stay fresh after normal local history changes. The wrappers skip task worktrees
-and file-only checkout events. The `post-commit` wrapper also skips empty commits
-and commits changing only `.md`, `.rst`, or `.adoc` files, or `*-output.json`
+stay fresh after normal local history changes. The wrappers skip task worktrees,
+the deferred-validation lanes under this project's
+`§BRAND_PROJECT_DIRNAME§/deferred-validation/` and file-only checkout events. A
+checkout elsewhere with a similar name still refreshes. The `post-commit` wrapper
+also skips empty commits and commits changing only `.md`, `.rst`, or `.adoc` files, or `*-output.json`
 planning artifacts under `specs/plans/`, `specs/epics/`, or `specs/arch-plan/`
 (case-insensitive, including nested directories).
 Any other path, including dependency, build, or index configuration, triggers

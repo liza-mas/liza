@@ -24,7 +24,7 @@ import (
 // detached runner spawn (ADR-0204).
 
 func deferredValidationDir(projectRoot string) string {
-	return filepath.Join(paths.New(projectRoot).LizaDir(), deferredValidationDirName)
+	return paths.New(projectRoot).DeferredValidationDir()
 }
 
 // deferredValidationAdmitted refuses new work in a halt mode and, unlike

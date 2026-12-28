@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/liza-mas/liza/internal/filelock"
+	"github.com/liza-mas/liza/internal/paths"
 )
 
 // Deferred validation (ADR-0204) runs the canonical commands admission
@@ -24,7 +25,6 @@ const (
 	deferredValidationOperation      = "deferred-validation"
 	deferredValidationMaxRunsPerCall = 3
 	deferredValidationGitTimeout     = 5 * time.Minute
-	deferredValidationDirName        = "deferred-validation"
 	// deferredValidationWaitDelay is how long a step's pipes may stay open
 	// after its process ended.
 	deferredValidationWaitDelay = 5 * time.Second
@@ -67,9 +67,9 @@ const (
 	// The lane worktrees under the deferred-validation directory: lane 0 keeps
 	// the plain name, later lanes number it, and the glob finds the numbered
 	// leftovers of a larger earlier batch.
-	deferredLaneWorktreeName   = "worktree"
-	deferredLaneWorktreeFormat = "worktree-%d"
-	deferredLaneWorktreeGlob   = "worktree-*"
+	deferredLaneWorktreeName   = paths.DeferredLaneWorktreeName
+	deferredLaneWorktreeFormat = deferredLaneWorktreeName + "-%d"
+	deferredLaneWorktreeGlob   = deferredLaneWorktreeName + "-*"
 	// A scope or inert-path entry opening with deferredPathspecMagicPrefix
 	// carries its own pathspec magic and is refused; an inert path is excluded
 	// with deferredPathspecExcludePrefix.

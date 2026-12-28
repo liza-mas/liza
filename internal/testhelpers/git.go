@@ -60,3 +60,24 @@ func RunWithEmptyGlobalGitConfig(m *testing.M) int {
 	}
 	return m.Run()
 }
+
+// IsolateGitEnv keeps the caller's Git variables and configuration files from
+// redirecting the test's repositories or hooks, for the test process and every
+// child inheriting its environment. A test that installs hooks needs it: run
+// from a Git hook, or with a global core.hooksPath, it would otherwise write
+// into a real hooks directory. It uses t.Setenv, so not for parallel tests.
+func IsolateGitEnv(t *testing.T) {
+	t.Helper()
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(entry, "=")
+		if !strings.HasPrefix(name, "GIT_") {
+			continue
+		}
+		t.Setenv(name, "") // restores the caller's value after the test
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatalf("unset %s: %v", name, err)
+		}
+	}
+	IsolateGlobalGitConfig(t)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+}

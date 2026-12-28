@@ -196,7 +196,11 @@ func CheckActivation(opts InstallActivationOptions) (ActivationStatus, error) {
 	if err != nil {
 		return "", err
 	}
-	if string(script) != want || !dispatcherCurrent(string(dispatcher)) {
+	lanesDir, err := deferredLanesDir(opts.RepoRoot)
+	if err != nil {
+		return "", err
+	}
+	if string(script) != want || !dispatcherCurrent(string(dispatcher), lanesDir) {
 		return ActivationDrifted, nil
 	}
 	executable, err := managedFilesExecutable(hooksDir, hooks)
@@ -213,9 +217,9 @@ func CheckActivation(opts InstallActivationOptions) (ActivationStatus, error) {
 // executable, rather than only the running binary's. A supervisor started from
 // another path than init's, a go run build or a versioned install directory,
 // would otherwise see drift and rewrite the hooks on every start.
-func dispatcherCurrent(content string) bool {
+func dispatcherCurrent(content, lanesDir string) bool {
 	baked, ok := bakedIndexBinary(content)
-	if !ok || content != managedHookDispatcherContent(baked) {
+	if !ok || content != managedHookDispatcherContent(lanesDir, baked) {
 		return false
 	}
 	if baked == "" {
