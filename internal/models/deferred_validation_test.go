@@ -181,3 +181,116 @@ func TestDeferredValidationAppendBatchKeepsHighWaterIdentity(t *testing.T) {
 		t.Fatalf("id after pruning everything = %d, want %d", next.ID, DeferredValidationBatchRetention+4)
 	}
 }
+
+// GIVEN a batch where one lane failed and another never started, WHEN the
+// failure decides the status, THEN the infrastructure loss still counts, once,
+// and survives pruning.
+func TestDeferredValidationInfrastructureImpact(t *testing.T) {
+	results := func(statuses ...DeferredValidationResultStatus) []DeferredValidationResult {
+		var out []DeferredValidationResult
+		for _, status := range statuses {
+			out = append(out, DeferredValidationResult{Status: status})
+		}
+		return out
+	}
+	bisected := func(step DeferredValidationResultStatus) []DeferredValidationCulprit {
+		return []DeferredValidationCulprit{{Unattributed: true, Steps: []DeferredValidationProbe{{Status: step}}}}
+	}
+	const pass, fail = DeferredValidationResultPassed, DeferredValidationResultFailed
+	for _, tc := range []struct {
+		name  string
+		batch DeferredValidationBatch
+		want  DeferredValidationInfraImpact
+	}{
+		{"passed", DeferredValidationBatch{Status: DeferredValidationBatchPassed, Results: results(pass, DeferredValidationResultCarriedForward)}, DeferredValidationInfraUnaffected},
+		{"plain failure", DeferredValidationBatch{Status: DeferredValidationBatchFailed, Results: results(pass, fail), Culprits: bisected(fail)}, DeferredValidationInfraUnaffected},
+		{"infra failed", DeferredValidationBatch{Status: DeferredValidationBatchInfraFailed}, DeferredValidationInfraAffected},
+		{"failure masks setup", DeferredValidationBatch{Status: DeferredValidationBatchFailed, Results: results(fail, DeferredValidationResultNotRun)}, DeferredValidationInfraAffected},
+		{"known red masks setup", DeferredValidationBatch{Status: DeferredValidationBatchFailed, Results: results(DeferredValidationResultKnownRed, DeferredValidationResultNotRun)}, DeferredValidationInfraAffected},
+		{"failure masks unavailable suite", DeferredValidationBatch{Status: DeferredValidationBatchFailed, Results: results(fail, DeferredValidationResultUnavailable)}, DeferredValidationInfraAffected},
+		{"failure masks contamination", DeferredValidationBatch{Status: DeferredValidationBatchFailed, Results: results(fail, DeferredValidationResultContaminated)}, DeferredValidationInfraAffected},
+		{"bisect lost to setup", DeferredValidationBatch{Status: DeferredValidationBatchFailed, Results: results(fail), Culprits: bisected(DeferredValidationResultUnavailable)}, DeferredValidationInfraAffected},
+		{"operator abort", DeferredValidationBatch{Status: DeferredValidationBatchAborted, Results: results(pass, DeferredValidationResultNotRun)}, DeferredValidationInfraUndetermined},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.batch.InfrastructureImpact(); got != tc.want {
+				t.Fatalf("impact = %s, want %s", got, tc.want)
+			}
+			ledger := &DeferredValidationLedger{}
+			ledger.AppendBatch(tc.batch)
+			for range DeferredValidationBatchRetention + 2 {
+				ledger.AppendBatch(DeferredValidationBatch{Status: DeferredValidationBatchInfraFailed})
+			}
+			first := ledger.Outcomes()[0]
+			if first.ID != 1 || first.Infra != tc.want || first.Status != tc.batch.Status {
+				t.Fatalf("outcome after pruning = %+v, want id 1, %s, %s", first, tc.batch.Status, tc.want)
+			}
+		})
+	}
+}
+
+// GIVEN more batches than retention keeps, WHEN they are pruned, THEN each
+// leaves one outcome with what the routine-intervention count needs, no id is
+// lost up to the outcome bound, and free-text reasons are not kept.
+func TestDeferredValidationPruneBatchesKeepsOutcomes(t *testing.T) {
+	ledger := &DeferredValidationLedger{}
+	commit := strings.Repeat("c", 40)
+	ledger.AppendBatch(DeferredValidationBatch{Commit: commit, Status: DeferredValidationBatchAborted, Reason: "aborted_by_operator", FinalSuites: []string{"x", "y"}})
+	ledger.AppendBatch(DeferredValidationBatch{Commit: commit, Status: DeferredValidationBatchInfraFailed, Forced: true, Reason: "setup: free text"})
+	sha := strings.Repeat("a", 64)
+	ledger.AppendBatch(DeferredValidationBatch{Commit: commit, Status: DeferredValidationBatchPassed, Results: []DeferredValidationResult{{CommandSHA256: sha, Status: DeferredValidationResultPassed}}})
+	for range DeferredValidationBatchRetention {
+		ledger.AppendBatch(DeferredValidationBatch{Commit: commit, Status: DeferredValidationBatchFailed})
+	}
+	if len(ledger.PrunedBatches) != 2 {
+		t.Fatalf("pruned outcomes = %+v, want batches 1 and 2; batch 3 holds the latest pass", ledger.PrunedBatches)
+	}
+	if got := ledger.PrunedBatches[0]; got.EndReason != "aborted_by_operator" || got.FinalSuites != 2 || got.Forced {
+		t.Fatalf("aborted outcome = %+v", got)
+	}
+	if got := ledger.PrunedBatches[1]; !got.Forced || got.EndReason != "" {
+		t.Fatalf("forced outcome = %+v, want forced and no free-text reason", got)
+	}
+	// A newer pass releases batch 3 after newer batches were already pruned.
+	for range 3 {
+		ledger.AppendBatch(DeferredValidationBatch{Commit: commit, Status: DeferredValidationBatchFailed})
+	}
+	ledger.AppendBatch(DeferredValidationBatch{Commit: commit, Status: DeferredValidationBatchPassed, Results: []DeferredValidationResult{{CommandSHA256: sha, Status: DeferredValidationResultPassed}}})
+	outcomes := ledger.Outcomes()
+	if len(outcomes) != ledger.LastBatchID {
+		t.Fatalf("%d outcomes for %d batches", len(outcomes), ledger.LastBatchID)
+	}
+	for i, outcome := range outcomes {
+		if outcome.ID != i+1 {
+			t.Fatalf("outcome %d has id %d; want every id once, in order", i, outcome.ID)
+		}
+	}
+	if violations := DeferredValidationLedgerViolations(ledger); len(violations) != 0 {
+		t.Fatalf("a pruned ledger violates its schema: %v", violations)
+	}
+	for range DeferredValidationOutcomeRetention + 5 {
+		ledger.AppendBatch(DeferredValidationBatch{Commit: commit, Status: DeferredValidationBatchFailed})
+	}
+	if n := len(ledger.PrunedBatches); n != DeferredValidationOutcomeRetention || ledger.PrunedBatches[0].ID == 1 {
+		t.Fatalf("outcomes = %d starting at %d, want the newest %d", n, ledger.PrunedBatches[0].ID, DeferredValidationOutcomeRetention)
+	}
+}
+
+func TestDeferredValidationLedgerViolationsCheckPrunedBatches(t *testing.T) {
+	valid := DeferredValidationOutcome{ID: 1, Status: DeferredValidationBatchPassed, Infra: DeferredValidationInfraUnaffected}
+	for name, tc := range map[string]struct {
+		outcomes []DeferredValidationOutcome
+		invalid  bool
+	}{
+		"valid":          {[]DeferredValidationOutcome{valid}, false},
+		"repeated id":    {[]DeferredValidationOutcome{valid, valid}, true},
+		"id never used":  {[]DeferredValidationOutcome{{ID: 9, Status: valid.Status, Infra: valid.Infra}}, true},
+		"unknown status": {[]DeferredValidationOutcome{{ID: 1, Status: "x", Infra: valid.Infra}}, true},
+		"unknown infra":  {[]DeferredValidationOutcome{{ID: 1, Status: valid.Status}}, true},
+	} {
+		ledger := &DeferredValidationLedger{LastBatchID: 2, PrunedBatches: tc.outcomes}
+		if got := len(DeferredValidationLedgerViolations(ledger)) > 0; got != tc.invalid {
+			t.Errorf("%s: violations = %v, want invalid=%v", name, DeferredValidationLedgerViolations(ledger), tc.invalid)
+		}
+	}
+}

@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -24,6 +25,9 @@ const (
 	// DeferredValidationBatchRetention bounds the batch history kept in state;
 	// the latest passing batch of each command is always kept as well.
 	DeferredValidationBatchRetention = 20
+	// DeferredValidationOutcomeRetention bounds the compact outcomes kept for
+	// the batches retention dropped.
+	DeferredValidationOutcomeRetention = 200
 	// DeferredValidationDiscoveryBy identifies discoveries the batch records.
 	DeferredValidationDiscoveryBy = "deferred-validation"
 )
@@ -128,6 +132,10 @@ type DeferredValidationLedger struct {
 	// pruned is never written again.
 	LastBatchID int                       `yaml:"last_batch_id,omitempty" json:"last_batch_id,omitempty"`
 	Runner      *DeferredValidationRunner `yaml:"runner,omitempty" json:"runner,omitempty"`
+	// PrunedBatches keeps, oldest first, the outcome of each batch retention
+	// dropped. Only reporting reads it: no gate, carry-forward or attribution
+	// decision may rest on a batch whose results are gone.
+	PrunedBatches []DeferredValidationOutcome `yaml:"pruned_batches,omitempty" json:"pruned_batches,omitempty"`
 }
 
 // DeferredValidationCommand is one exact deferred command. Command is the
@@ -239,6 +247,90 @@ type DeferredValidationBatch struct {
 	FinalSuites []string                      `yaml:"final_suites,omitempty" json:"final_suites,omitempty"`
 	Results     []DeferredValidationResult    `yaml:"results,omitempty" json:"results,omitempty"`
 	Culprits    []DeferredValidationCulprit   `yaml:"culprits,omitempty" json:"culprits,omitempty"`
+}
+
+// DeferredValidationInfraImpact says whether infrastructure kept a batch from
+// observing something, independently of the status the batch ended with.
+type DeferredValidationInfraImpact string
+
+const (
+	DeferredValidationInfraUnaffected DeferredValidationInfraImpact = "unaffected"
+	DeferredValidationInfraAffected   DeferredValidationInfraImpact = "affected"
+	// DeferredValidationInfraUndetermined is an aborted batch: its lanes stay
+	// not_run whether the abort or an earlier setup failure stopped them.
+	DeferredValidationInfraUndetermined DeferredValidationInfraImpact = "undetermined"
+)
+
+// IsValid reports whether the impact is part of the persisted schema.
+func (i DeferredValidationInfraImpact) IsValid() bool {
+	return i == DeferredValidationInfraUnaffected || i == DeferredValidationInfraAffected || i == DeferredValidationInfraUndetermined
+}
+
+// InfrastructureImpact classifies the batch once. A failed or known_red lane
+// decides a batch's status over a lane infrastructure stopped, so the status
+// alone hides that lane; the results and bisect probes still show it.
+func (batch DeferredValidationBatch) InfrastructureImpact() DeferredValidationInfraImpact {
+	switch batch.Status {
+	case DeferredValidationBatchAborted:
+		return DeferredValidationInfraUndetermined
+	case DeferredValidationBatchInfraFailed:
+		return DeferredValidationInfraAffected
+	}
+	for _, result := range batch.Results {
+		switch result.Status {
+		case DeferredValidationResultNotRun, DeferredValidationResultUnavailable, DeferredValidationResultContaminated:
+			return DeferredValidationInfraAffected
+		}
+	}
+	for _, culprit := range batch.Culprits {
+		for _, step := range culprit.Steps {
+			if step.Status == DeferredValidationResultUnavailable {
+				return DeferredValidationInfraAffected
+			}
+		}
+	}
+	return DeferredValidationInfraUnaffected
+}
+
+// DeferredValidationOutcome is what survives of a batch after retention drops
+// its results. EndReason is set for an aborted batch only, whose reasons are a
+// closed vocabulary; other reasons are free text and are not kept.
+type DeferredValidationOutcome struct {
+	ID          int                           `yaml:"id" json:"id"`
+	Commit      string                        `yaml:"commit" json:"commit"`
+	StartedAt   time.Time                     `yaml:"started_at" json:"started_at"`
+	FinishedAt  time.Time                     `yaml:"finished_at" json:"finished_at"`
+	Status      DeferredValidationBatchStatus `yaml:"status" json:"status"`
+	Infra       DeferredValidationInfraImpact `yaml:"infra" json:"infra"`
+	Forced      bool                          `yaml:"forced,omitempty" json:"forced,omitempty"`
+	EndReason   string                        `yaml:"end_reason,omitempty" json:"end_reason,omitempty"`
+	FinalSuites int                           `yaml:"final_suites,omitempty" json:"final_suites,omitempty"`
+}
+
+// Outcome is the batch's compact record.
+func (batch DeferredValidationBatch) Outcome() DeferredValidationOutcome {
+	outcome := DeferredValidationOutcome{
+		ID: batch.ID, Commit: batch.Commit, StartedAt: batch.StartedAt, FinishedAt: batch.FinishedAt,
+		Status: batch.Status, Infra: batch.InfrastructureImpact(), Forced: batch.Forced, FinalSuites: len(batch.FinalSuites),
+	}
+	if batch.Status == DeferredValidationBatchAborted {
+		outcome.EndReason = batch.Reason
+	}
+	return outcome
+}
+
+// Outcomes returns the outcome of every batch still known, retained or
+// pruned, in id order. Ids missing below HighestBatchID were lost.
+func (ledger *DeferredValidationLedger) Outcomes() []DeferredValidationOutcome {
+	if ledger == nil {
+		return nil
+	}
+	outcomes := slices.Clone(ledger.PrunedBatches)
+	for _, batch := range ledger.Batches {
+		outcomes = append(outcomes, batch.Outcome())
+	}
+	slices.SortFunc(outcomes, func(a, b DeferredValidationOutcome) int { return a.ID - b.ID })
+	return outcomes
 }
 
 // DeferredValidationResult is one command's outcome in a batch. Command and
@@ -470,7 +562,7 @@ func (ledger *DeferredValidationLedger) AppendBatch(batch DeferredValidationBatc
 // PruneBatches keeps the newest DeferredValidationBatchRetention batches plus
 // the latest batch in which each command passed and the latest that executed
 // it, preserving order: a pruned newer failure must never let an older pass
-// be carried forward.
+// be carried forward. Each dropped batch leaves its compact outcome.
 func (ledger *DeferredValidationLedger) PruneBatches() {
 	if ledger == nil || len(ledger.Batches) <= DeferredValidationBatchRetention {
 		return
@@ -496,9 +588,17 @@ func (ledger *DeferredValidationLedger) PruneBatches() {
 	for i, batch := range ledger.Batches {
 		if keep[i] {
 			kept = append(kept, batch)
+		} else {
+			ledger.PrunedBatches = append(ledger.PrunedBatches, batch.Outcome())
 		}
 	}
 	ledger.Batches = kept
+	// A batch kept past its turn for its pass or execution is dropped later
+	// than newer ones.
+	slices.SortFunc(ledger.PrunedBatches, func(a, b DeferredValidationOutcome) int { return a.ID - b.ID })
+	if excess := len(ledger.PrunedBatches) - DeferredValidationOutcomeRetention; excess > 0 {
+		ledger.PrunedBatches = slices.Clone(ledger.PrunedBatches[excess:])
+	}
 }
 
 // DeferredValidationLedgerViolations checks the static shape of a ledger.
@@ -560,6 +660,12 @@ func DeferredValidationLedgerViolations(ledger *DeferredValidationLedger) []erro
 			if !isHexDigest(culprit.CommandSHA256, sha256HexLen) || (culprit.TaskID == "") != culprit.Unattributed {
 				errs = append(errs, fmt.Errorf("%s.culprits[%d]: requires command_sha256 and exactly one of task_id or unattributed", field, j))
 			}
+		}
+	}
+	for i, outcome := range ledger.PrunedBatches {
+		if outcome.ID < 1 || outcome.ID > ledger.HighestBatchID() || (i > 0 && outcome.ID <= ledger.PrunedBatches[i-1].ID) ||
+			!outcome.Status.IsValid() || !outcome.Infra.IsValid() {
+			errs = append(errs, fmt.Errorf("deferred_validation.pruned_batches[%d]: requires a strictly increasing known id, a valid status and a valid infra impact", i))
 		}
 	}
 	if n := len(ledger.Batches); n > 0 && ledger.LastBatchID != 0 && ledger.Batches[n-1].ID > ledger.LastBatchID {

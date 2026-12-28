@@ -1516,6 +1516,17 @@ the attributed failure it reuses and `owned_by` the in-flight fix task. The
 runner record's `abort {ruling, requested_at}` is an operator's request to end
 the live batch (ADR-0204 amendment 2026-10-22, D-181).
 
+The ledger keeps the newest 20 batches with their results, plus each command's
+latest pass and execution. A batch dropped from that history leaves an entry in
+`pruned_batches[]`, newest 200 kept: `id`, `commit`, `started_at`,
+`finished_at`, `status`, `infra`, and, when they apply, `forced`, `end_reason`
+(aborted batches only) and the number of `final_suites`. `infra` is
+`unaffected`, `affected` or `undetermined`. It is set from the results before
+they are dropped, because a failed lane decides the batch status even when
+infrastructure stopped another lane. Only the
+[run report](../protocols/run-report.md) reads these entries. No gate,
+carry-forward or attribution decision does.
+
 **Circuit-breaker response and compatibility model:** `WARNING`, `CHECKPOINT`,
 and `HALT` are typed responses. Only `HALT` is a trigger: it sets
 `status: TRIGGERED`, populates `current_trigger`, and moves mode to
