@@ -239,6 +239,12 @@ tasks:
       worktree: .worktrees/task-1
       base_commit: <commit:base>
       iteration: 2
+      write_boundary:
+        commit: <commit:candidate>
+        agent: coder-1
+        claimed_at: <TIME>
+        attempt: 1
+        iteration: 2
       review_cycles_current: 1
       review_cycles_total: 1
       lease_expires: <lease:+30m>

@@ -26,6 +26,21 @@
       "contains": "REJECTED"
     },
     {
+      "agent": "coder-1",
+      "args": [
+        "write-checkpoint",
+        "task-1",
+        "--intent",
+        "revise after rejection",
+        "--validation-plan",
+        "go test",
+        "--files-to-modify",
+        "feature.go"
+      ],
+      "exit": 0,
+      "contains": ""
+    },
+    {
       "adapter": "worktree-commit",
       "exit": 0,
       "commit": {

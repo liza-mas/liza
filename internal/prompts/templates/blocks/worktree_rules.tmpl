@@ -18,6 +18,9 @@ Then:
 - File Read/Edit paths must match exactly — the edit tool tracks reads by string, not inode.
   Never retype or reconstruct the path.
 - To CREATE new files: use Write directly without Read. Do not attempt Read first (it will error).
+{{- if .SetAsideDrafts}}
+- Drafts written before a checkpoint declared them were moved to {{.SetAsideDrafts}}. Reapply only what you still need, after your checkpoint; never delete them.
+{{- end}}
 {{- else if eq .RoleType "reviewer"}}
 - Do NOT modify git state: no git stash, git reset, git checkout, git commit, git clean, or any command that changes tracked files.
 - To inspect base version of any file: git -C {{.Worktree}} show {{.BaseCommit}}:<path>

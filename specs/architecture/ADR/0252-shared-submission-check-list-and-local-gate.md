@@ -62,10 +62,11 @@ same reason, and the verdict `incomplete`.
 
 ### D2 — The list
 
-`submissionChecks` in `internal/ops` is one ordered, closed declaration of 19
+`submissionChecks` in `internal/ops` is one ordered, closed declaration of 20
 named entries, each an existing check function bound to a stage (`snapshot`,
 `candidate`, `rebase`, `published`, `canonical`): `agent_authority`,
-`pipeline`, `ownership`, `worktree_branch`, `planning_output_acceptance`,
+`pipeline`, `ownership`, `worktree_branch`, `checkpoint_coverage`
+([ADR-0268](0268-bind-writes-to-a-checkpoint-of-the-current-claim.md)), `planning_output_acceptance`,
 `planning_output_runtime_inputs`, `output_ref_fragments`, `tdd`,
 `prevention_records`, `candidate_carriers`, `acceptance_contract`, `rebase`,
 `published_planning_output`, `published_output_ref_fragments`,
@@ -74,7 +75,7 @@ named entries, each an existing check function bound to a stage (`snapshot`,
 does its own work between entries (the commit ref and replay, the admission
 plan, the preparation marker, the rebase conflict route, the index refresh, the
 runtime-input spend and the BLOCKED follow-ups, receipts, publication); the
-local runner walks the same list. Entry 12 is the one place the two differ by
+local runner walks the same list. Entry 13 is the one place the two differ by
 design, the rebase against its proof. Entries that consume runtime inputs or
 slots take that as a mode of the shared function, never as a second
 implementation. Five gate steps have no candidate verdict and are reported
@@ -114,8 +115,8 @@ is an operational failure. Canonical commands write in the worktree as at the
 gate, and the gate's clean-worktree check applies after them.
 
 *Refusals after the gate's preparation marker (human ruling, 2026-11-14T17:15Z).*
-A refusal is pre-marker when its entry is 1-11 and post-marker when it is 13-19;
-`rebase` (12) never refuses locally. The gate writes its marker after entry 11,
+A refusal is pre-marker when its entry is 1-12 and post-marker when it is 14-20;
+`rebase` (13) never refuses locally. The gate writes its marker after entry 12,
 so a post-marker refusal (`published_*`, `plan_amendment`,
 `bounded_contract_correction`, `review_boundary`, `canonical_validation`)
 reaches the author as STATE_CHANGED, `requery`, effects `unknown`, where the

@@ -105,7 +105,7 @@ func prepareSubmitForReview(projectRoot, taskID, commitRef, agentID string, auth
 		return replay, err
 	}
 	for _, phase := range []func() error{
-		func() error { return s.runEntries(checkPlanningOutputAcceptanceName, checkAcceptanceContract) },
+		func() error { return s.runEntries(checkCheckpointCoverageName, checkAcceptanceContract) },
 		s.planAdmission, s.recordPreparation,
 		func() error { return s.runEntries(checkRebase, checkReviewBoundaryName) },
 	} {

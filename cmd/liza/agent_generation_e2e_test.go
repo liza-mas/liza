@@ -53,7 +53,7 @@ var atomicGenerationFenceInventory = []atomicFenceInventoryEntry{
 	{name: "wt-merge", command: "wt-merge", sourceFile: "cmd/liza/cmd_worktree.go", declaration: "wtMergeCmd", call: "ops.MergeWorktreeWithAuthorityAndOptions", authorityBinding: "authority"},
 	{name: "claim-task", command: "claim-task", sourceFile: "cmd/liza/cmd_task.go", declaration: "claimTaskCmd", call: "ops.ClaimTaskWithRequest", authorityBinding: "&authority"},
 	{name: "mark-blocked", command: "mark-blocked", sourceFile: "cmd/liza/cmd_task_blocked.go", declaration: "markBlockedCmd", call: "ops.MarkBlockedWithAuthority", authorityBinding: "authority"},
-	{name: "write-checkpoint", command: "write-checkpoint", sourceFile: "cmd/liza/cmd_task_records.go", declaration: "writeCheckpointCmd", call: "ops.WriteCheckpointWithAuthority", authorityBinding: "authority"},
+	{name: "write-checkpoint", command: "write-checkpoint", sourceFile: "cmd/liza/cmd_task_records.go", declaration: "writeCheckpointCmd", call: "ops.WriteCheckpointWithResult", authorityBinding: "authority"},
 	{name: "set-task-output", command: "set-task-output", sourceFile: "cmd/liza/cmd_task_records.go", declaration: "setTaskOutputCmd", call: "ops.SetTaskOutputWithAuthorityAndOptions", authorityBinding: "authority"},
 	{name: "add-task", command: "add-task", sourceFile: "cmd/liza/cmd_task.go", declaration: "addTaskCmd", call: "ops.AddTaskWithAuthority", authorityBinding: "authority"},
 	{name: "add-tasks", command: "add-tasks", sourceFile: "cmd/liza/cmd_task.go", declaration: "addTasksCmd", call: "ops.AddTasksWithAuthority", authorityBinding: "authority"},

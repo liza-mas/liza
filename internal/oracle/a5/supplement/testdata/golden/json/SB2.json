@@ -13,7 +13,7 @@
         "task_status": "IMPLEMENTING_CODE",
         "transition_id": "<ID>"
       },
-      "message": "submit-for-review: INVALID_INPUT (safe_action=correct_input): validation failed: task task-1: pre-execution checkpoint required before submission (use \"liza write-checkpoint task-1\")"
+      "message": "submit-for-review: INVALID_INPUT (safe_action=correct_input): validation failed: task task-1: pre-execution checkpoint required for the current claim, before its first edit (use \"liza write-checkpoint task-1\"); a checkpoint of an earlier claim does not count"
     },
     "ok": false,
     "result": {

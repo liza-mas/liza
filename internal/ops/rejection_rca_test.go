@@ -766,11 +766,13 @@ func (f *gateLoopFixture) commit() string {
 	return testhelpers.MustGit(f.t, wt, "rev-parse", "HEAD")
 }
 
+// checkpoint declares the files the next commit writes, before it does: every
+// claim and direct assignment needs its own.
 func (f *gateLoopFixture) checkpoint() {
 	f.t.Helper()
 	err := WriteCheckpoint(f.root, &WriteCheckpointInput{
 		TaskID: f.taskID, AgentID: f.role.doer, Intent: "drive the gate loop",
-		ValidationPlan: "verdict sequence", FilesToModify: []string{"change-1.txt"},
+		ValidationPlan: "verdict sequence", FilesToModify: []string{"feature_test.go", "change-*.txt"},
 	})
 	if err != nil {
 		f.t.Fatalf("WriteCheckpoint() error: %v", err)
@@ -809,11 +811,8 @@ func (f *gateLoopFixture) verdict(verdict, reason string) *VerdictResult {
 func (f *gateLoopFixture) iterate(verdict, reason string) *VerdictResult {
 	f.t.Helper()
 	f.claim()
-	sha := f.commit()
-	if f.commits == 1 {
-		f.checkpoint()
-	}
-	f.submit(sha)
+	f.checkpoint()
+	f.submit(f.commit())
 	f.review()
 	return f.verdict(verdict, reason)
 }
@@ -941,6 +940,7 @@ func (f *gateLoopFixture) restore(mode models.RestoreMode) {
 // reviewer approves.
 func (f *gateLoopFixture) approve() {
 	f.t.Helper()
+	f.checkpoint()
 	sha := f.commit()
 	f.submit(sha)
 	f.review()

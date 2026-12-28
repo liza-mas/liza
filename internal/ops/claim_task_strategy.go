@@ -27,11 +27,14 @@ const (
 	preservedClaimResolveConflict preservedClaimRecovery = "resolve_preserved_claim_rebase_conflict"
 	preservedClaimRepairBase      preservedClaimRecovery = "repair_preserved_claim_base"
 	preservedClaimCleanWorktree   preservedClaimRecovery = "clean_preserved_claim_worktree"
+	preservedClaimUncoveredDrafts preservedClaimRecovery = "recover_uncheckpointed_drafts"
 )
 
 const (
 	// preservedClaimEvidenceLimit bounds the failure text kept as repair evidence.
 	preservedClaimEvidenceLimit = 2000
+	// unblockResolveConflict is the repair a conflicting unblock-task rebase asks for.
+	unblockResolveConflict = "resolve_unblock_rebase_conflict"
 	// rebaseSkippedNoteLimit bounds the failure text kept in a skipped-rebase note.
 	rebaseSkippedNoteLimit = 500
 )
@@ -51,11 +54,13 @@ type claimContext struct {
 	baseCommit          string
 	preservedBaseCommit string
 	worktreeHead        string
-	adoptedWIP          string // WIP commit adopting a preserved worktree's uncommitted work
-	integrationCommit   string // integration commit captured before the worktree phase
-	rebaseOldHead       string // rejected worktree HEAD before a claim-time rebase
-	rebaseSkipped       string // why a rejected claim kept its old base
-	continuation        bool   // the claim resumes the current iteration instead of starting one
+	adoptedWIP          string           // WIP commit adopting a preserved worktree's uncommitted work
+	integrationCommit   string           // integration commit captured before the worktree phase
+	rebaseOldHead       string           // rejected worktree HEAD before a claim-time rebase
+	rebaseSkipped       string           // why a rejected claim kept its old base
+	continuation        bool             // the claim resumes the current iteration instead of starting one
+	changes             *worktreeChanges // what survived in a reused worktree since its write boundary
+	compared            *models.Task     // the task changes was read for
 	leaseExpires        time.Time
 	pipelineTransitions map[models.TaskStatus][]models.TaskStatus
 	resolver            models.PipelineResolver
@@ -196,6 +201,9 @@ func (preservedInitialClaimStrategy) handleWorktree(
 	result := claimWorktreePhaseResult{}
 	head, err := verifyPreservedArtifact(bb, gitWrapper, ctx)
 	if err != nil {
+		return result, err
+	}
+	if err := refuseUncoveredDrafts(bb, gitWrapper, ctx); err != nil {
 		return result, err
 	}
 	if head, err = adoptDirtyPreservedWorktree(bb, gitWrapper, ctx, head); err != nil {
@@ -411,6 +419,9 @@ func markPreservedInitialClaimRecovery(
 	if operation == preservedClaimRepairBase {
 		repairCommand = brand.Command(recoverTaskOperation, ctx.taskID) + " --fresh"
 		question = "Inspect the preserved task branch and repair its base metadata, or deliberately discard the preserved work with " + repairCommand + "."
+	} else if operation == preservedClaimUncoveredDrafts {
+		question = fmt.Sprintf("Decide what to keep: copy the drafts out of %s, restore these paths to what the evidence names, then use unblock-task; or discard all preserved work with %q.",
+			ctx.worktreeRel, brand.Command(recoverTaskOperation, ctx.taskID)+" --fresh")
 	} else if operation != preservedClaimCleanWorktree {
 		repairCommand = fmt.Sprintf("git -C %s rebase %s", ctx.worktreeRel, ctx.baseCommit)
 		validation = append(validation, repairCommand)
@@ -436,6 +447,7 @@ func markPreservedInitialClaimRecovery(
 		models.AdvanceLifecycle(task)
 		task.BlockedReason = &reason
 		task.BlockedQuestions = []string{question}
+		observeChanges(task, ctx.changes, observedAtClaim, now)
 		task.RepairRequest = &models.RepairRequest{
 			Operation:  string(operation),
 			Target:     ctx.taskID,
@@ -512,11 +524,11 @@ func (rejectedClaimStrategy) requiresDependencyRecheck() bool {
 }
 
 func (rejectedClaimStrategy) handleWorktree(
-	_ *db.Blackboard,
+	bb *db.Blackboard,
 	gitWrapper *git.Git,
 	ctx *claimContext,
 ) (claimWorktreePhaseResult, error) {
-	return ensureRejectedWorktreeExists(gitWrapper, ctx)
+	return ensureRejectedWorktreeExists(bb, gitWrapper, ctx)
 }
 
 func (rejectedClaimStrategy) shouldRunPostWorktreeCmd(claimWorktreePhaseResult) bool {
@@ -692,15 +704,15 @@ func (integrationFixClaimStrategy) requiresDependencyRecheck() bool {
 }
 
 func (integrationFixClaimStrategy) handleWorktree(
-	_ *db.Blackboard,
-	_ *git.Git,
+	bb *db.Blackboard,
+	gitWrapper *git.Git,
 	ctx *claimContext,
 ) (claimWorktreePhaseResult, error) {
 	result := claimWorktreePhaseResult{}
 	if err := ensureIntegrationFailedWorktreeExists(ctx.worktreeDir, ctx.worktreeRel); err != nil {
 		return result, err
 	}
-	return result, nil
+	return result, refuseUncoveredDrafts(bb, gitWrapper, ctx)
 }
 
 func (integrationFixClaimStrategy) shouldRunPostWorktreeCmd(claimWorktreePhaseResult) bool {

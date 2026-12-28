@@ -217,7 +217,7 @@ func completeClaimTaskAfterValidation(op *claimOperation) (result *ClaimResult, 
 		}
 		return nil, err
 	}
-	assignment := op.newAssignment(acceptance, prepared.preflight)
+	assignment := op.newAssignment(acceptance, prepared)
 	if testClaimTaskHooks != nil && testClaimTaskHooks.beforePhase3Modify != nil {
 		testClaimTaskHooks.beforePhase3Modify()
 	}

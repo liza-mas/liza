@@ -42,9 +42,9 @@ func UnregisterAgent(bb *db.Blackboard, authority models.AgentAuthority, release
 	now := time.Now().UTC()
 	agentID := authority.ID
 
-	return ModifyWithAgentAuthority(bb, authority, func(state *models.State) error {
+	return ModifyWithAgentAuthority(bb, authority, keepReleasedWork(bb, heldBy(agentID), func(state *models.State) error {
 		return unregisterInState(state, agentID, release.Transitions, release.Resolver, now)
-	})
+	}))
 }
 
 // unregisterInState releases every claim the agent holds, agent-side and
@@ -221,7 +221,7 @@ func ReleaseAgentAfterExit(bb *db.Blackboard, authority models.AgentAuthority, r
 	agentID := authority.ID
 
 	var released ReleasedTaskClaim
-	err := ModifyWithAgentAuthority(bb, authority, func(state *models.State) error {
+	err := ModifyWithAgentAuthority(bb, authority, keepReleasedWork(bb, heldBy(agentID), func(state *models.State) error {
 		released = ReleasedTaskClaim{}
 		releaseOne := func(task *models.Task, role string) error {
 			before, heldStatus := len(task.History), task.Status
@@ -279,7 +279,7 @@ func ReleaseAgentAfterExit(bb *db.Blackboard, authority models.AgentAuthority, r
 		agent.Heartbeat = now
 		state.Agents[agentID] = agent
 		return nil
-	})
+	}))
 	if err != nil {
 		return ReleasedTaskClaim{}, err
 	}
@@ -312,7 +312,7 @@ func ReleaseClaimForHalt(bb *db.Blackboard, authority models.AgentAuthority, rel
 	now := time.Now().UTC()
 	agentID := authority.ID
 
-	return ModifyWithAgentAuthority(bb, authority, func(state *models.State) error {
+	return ModifyWithAgentAuthority(bb, authority, keepReleasedWork(bb, isTask(taskID), func(state *models.State) error {
 		agent, exists := state.Agents[agentID]
 		if !exists {
 			return &lizaerrors.NotFoundError{Entity: "agent", ID: agentID}
@@ -335,7 +335,7 @@ func ReleaseClaimForHalt(bb *db.Blackboard, authority models.AgentAuthority, rel
 		agent.Heartbeat = now
 		state.Agents[agentID] = agent
 		return nil
-	})
+	}))
 }
 
 // EnterOrchestration sets an orchestrator agent's status to PLANNING and

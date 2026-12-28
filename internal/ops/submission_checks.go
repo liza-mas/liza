@@ -25,6 +25,7 @@ const (
 	checkPipeline                       = "pipeline"
 	checkOwnership                      = "ownership"
 	checkWorktreeBranchName             = "worktree_branch"
+	checkCheckpointCoverageName         = "checkpoint_coverage"
 	checkPlanningOutputAcceptanceName   = "planning_output_acceptance"
 	checkPlanningOutputRuntimeInputName = "planning_output_runtime_inputs"
 	checkOutputRefFragmentsName         = "output_ref_fragments"
@@ -61,6 +62,7 @@ var submissionChecks = []submissionCheck{
 	{checkPipeline, stageSnapshot, (*submissionRun).resolvePipeline},
 	{checkOwnership, stageSnapshot, (*submissionRun).checkOwnership},
 	{checkWorktreeBranchName, stageCandidate, (*submissionRun).checkWorktreeBranch},
+	{checkCheckpointCoverageName, stageCandidate, (*submissionRun).checkCheckpointCoverage},
 	{checkPlanningOutputAcceptanceName, stageCandidate, (*submissionRun).checkPlanningOutputAcceptance},
 	{checkPlanningOutputRuntimeInputName, stageCandidate, (*submissionRun).checkPlanningOutputRuntimeInputs},
 	{checkOutputRefFragmentsName, stageCandidate, (*submissionRun).checkOutputRefFragments},
@@ -79,7 +81,7 @@ var submissionChecks = []submissionCheck{
 }
 
 // afterMarker reports whether the gate has written its preparation marker when
-// it runs the entry: entries 13-19, the published and canonical stages.
+// it runs the entry: entries 14-20, the published and canonical stages.
 func (c submissionCheck) afterMarker() bool {
 	return c.stage == stagePublished || c.stage == stageCanonical
 }

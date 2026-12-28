@@ -2,6 +2,7 @@ package ops
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,8 +35,11 @@ type unblockCall struct {
 	now                 time.Time
 	request             LifecycleRequest
 	preflight           *models.State
+	blocked             models.Task // the task as it was before the restore
 
 	rebaseResult *UnblockTaskRebaseResult
+	edited       bool                  // the preserved work changed after its claim ended
+	boundary     *models.WriteBoundary // the worktree handed to a directly assigned doer
 	prepared     bool
 	dryRun       bool
 	result       UnblockTaskResult
@@ -48,6 +52,7 @@ type unblockRestore struct {
 	targetStatus models.TaskStatus
 	leaseExpires time.Time
 	extra        map[string]any
+	boundary     *models.WriteBoundary // set for a direct assignment
 }
 
 func (c *unblockCall) validateInput() error {
@@ -155,6 +160,63 @@ func (c *unblockCall) checkResumeBase() error {
 		return &PreconditionError{Reason: fmt.Sprintf("cannot read the commit task %s would resume on: %v", c.taskID, err)}
 	}
 	return c.checkCorrectedBase(base)
+}
+
+// repairedByHand reports a repair the engine asked an operator to make in the
+// preserved worktree, whose result stands for the work it repaired.
+func repairedByHand(request *models.RepairRequest) bool {
+	return request != nil && slices.Contains([]string{unblockResolveConflict, string(preservedClaimResolveConflict), string(preservedClaimRetryRebase),
+		string(preservedClaimRepairBase), string(preservedClaimCleanWorktree)}, request.Operation)
+}
+
+// checkPreservedWork compares the preserved worktree with what the claim that
+// blocked left in it. It refuses to hand a directly assigned doer changes no
+// checkpoint covered: like a claim, the assignment would make them its
+// baseline. The task then stays BLOCKED and the worktree as it was. Without an
+// assignment the next claim decides.
+func (c *unblockCall) checkPreservedWork() error {
+	task := &c.blocked
+	if task.WriteBoundary == nil || !hasTaskWorktree(c.projectRoot, c.taskID) {
+		return nil
+	}
+	gitWrapper, branch := git.New(c.projectRoot), c.preflight.Config.IntegrationBranch
+	if repairedByHand(task.RepairRequest) {
+		if err := refreshReleasedWork(c.bb, c.authority, gitWrapper, branch, task); err != nil {
+			return err
+		}
+	}
+	if c.opts.AssignTo == "" && strings.TrimSpace(c.opts.RebaseOn) == "" {
+		return nil
+	}
+	changes, err := compareWithBoundary(gitWrapper, gitWrapper.GetWorktreePath(c.taskID), branch, task)
+	if err != nil {
+		return err
+	}
+	c.edited = len(changes.edited) > 0
+	if c.opts.AssignTo == "" || len(changes.uncovered) == 0 {
+		return nil
+	}
+	return &PreconditionError{Reason: uncoveredDraftsReason(task, changes) + " Copy them out and restore these paths, or unblock without --assign-to after deciding what to keep."}
+}
+
+// keepRebasedWork records the declared work as the unblock's own rebase
+// rewrote it. Work edited after its claim ended stays recognizable as such.
+func (c *unblockCall) keepRebasedWork() error {
+	if c.edited {
+		return nil
+	}
+	return refreshReleasedWork(c.bb, c.authority, git.New(c.projectRoot), c.preflight.Config.IntegrationBranch, &c.blocked)
+}
+
+// captureAssignedBoundary records what a directly assigned doer starts from.
+func (c *unblockCall) captureAssignedBoundary() error {
+	if c.opts.AssignTo == "" || !hasTaskWorktree(c.projectRoot, c.taskID) {
+		return nil
+	}
+	gitWrapper := git.New(c.projectRoot)
+	var err error
+	c.boundary, err = captureWriteBoundary(gitWrapper, c.taskID, gitWrapper.GetWorktreePath(c.taskID))
+	return err
 }
 
 func (c *unblockCall) prepare() error {
@@ -360,7 +422,7 @@ func (c *unblockCall) assignDoer(state *models.State, task *models.Task, restore
 	if err := task.TransitionWith(restore.targetStatus, c.pipelineTransitions); err != nil {
 		return err
 	}
-	restore.extra["assigned_to"] = c.opts.AssignTo
+	restore.extra[historyExtraAssignedTo] = c.opts.AssignTo
 	task.AssignedTo = &c.opts.AssignTo
 	task.LeaseExpires = &restore.leaseExpires
 	// Direct assignment skips the claim, so it does the claim's accounting.
@@ -368,6 +430,7 @@ func (c *unblockCall) assignDoer(state *models.State, task *models.Task, restore
 	if c.opts.NewIteration {
 		task.Iteration++
 	}
+	restore.boundary = c.boundary.ForClaim(task, c.opts.AssignTo, c.now)
 	agent.Status = models.AgentStatusWorking
 	agent.CurrentTask = &c.taskID
 	agent.LeaseExpires = &restore.leaseExpires
@@ -416,13 +479,17 @@ func (c *unblockCall) complete(state *models.State, task *models.Task, restore *
 	task.RepairRequest = nil
 	task.StateLockHold = nil
 	task.AbnormalEnd = nil
-	task.History = append(task.History, models.TaskHistoryEntry{
+	event := models.TaskHistoryEntry{
 		Time:   c.now,
 		Event:  models.TaskEventUnblocked,
 		Agent:  &c.agentID,
 		Reason: &c.reason,
 		Extra:  restore.extra,
-	})
+	}
+	if c.opts.AssignTo != "" && !c.dryRun { // The dry run's snapshot is compared next.
+		replaceBoundary(task, restore.boundary, &event)
+	}
+	task.History = append(task.History, event)
 
 	c.result = UnblockTaskResult{
 		TaskID:       c.taskID,

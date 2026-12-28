@@ -21,13 +21,14 @@ type claimAssignment struct {
 	op           *claimOperation
 	acceptance   *acceptanceInput
 	preflight    *ValidationPreflight
+	boundary     *models.WriteBoundary
 	now          time.Time
 	leaseExpires time.Time
 }
 
-func (op *claimOperation) newAssignment(acceptance *acceptanceInput, preflight *ValidationPreflight) *claimAssignment {
+func (op *claimOperation) newAssignment(acceptance *acceptanceInput, prepared claimPreparedWorktree) *claimAssignment {
 	now := time.Now().UTC()
-	a := &claimAssignment{op: op, acceptance: acceptance, preflight: preflight, now: now}
+	a := &claimAssignment{op: op, acceptance: acceptance, preflight: prepared.preflight, boundary: prepared.boundary, now: now}
 	a.leaseExpires = now.Add(time.Duration(op.config.leaseDuration) * time.Second)
 	op.ctx.leaseExpires = a.leaseExpires
 	return a
@@ -184,7 +185,10 @@ func (a *claimAssignment) apply(state *models.State) error {
 		task.AcceptanceSource = &a.acceptance.source
 		task.AcceptanceReceipt = nil
 	}
-	task.History = append(task.History, op.strategy.historyEntry(a.now, &op.ctx))
+	event := op.strategy.historyEntry(a.now, &op.ctx)
+	observeChanges(task, op.ctx.changes, observedAtClaim, a.now)
+	replaceBoundary(task, a.boundary.ForClaim(task, agentID, a.now), &event)
+	task.History = append(task.History, event)
 
 	agent.Status = models.AgentStatusWorking
 	agent.CurrentTask = &taskID

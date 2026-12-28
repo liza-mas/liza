@@ -117,7 +117,7 @@ func markBlockedWithOptionalAuthority(projectRoot, taskID, reason string, questi
 		return nil, err
 	}
 
-	err := lifecycleMutation(call.bb, authority)(call.mutate)
+	err := lifecycleMutation(call.bb, authority)(keepReleasedWork(call.bb, isTask(taskID), call.mutate))
 	if isLifecycleReplay(err) && call.replay {
 		err = nil
 	}

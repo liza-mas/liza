@@ -20,10 +20,14 @@ func WriteCheckpointCommand(projectRoot string, input *ops.WriteCheckpointInput)
 
 // WriteCheckpointWithAuthorityCommand writes a generation-fenced checkpoint.
 func WriteCheckpointWithAuthorityCommand(projectRoot string, input *ops.WriteCheckpointInput, authority models.AgentAuthority) error {
-	if err := ops.WriteCheckpointWithAuthority(projectRoot, input, authority); err != nil {
+	result, err := ops.WriteCheckpointWithResult(projectRoot, input, authority)
+	if err != nil {
 		return fmt.Errorf("write checkpoint: %w", err)
 	}
 
 	fmt.Printf("Pre-execution checkpoint written for task %s\n", input.TaskID)
+	for _, dir := range result.SetAside {
+		fmt.Printf("Drafts set aside in %s\n", dir)
+	}
 	return nil
 }

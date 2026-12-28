@@ -40,6 +40,22 @@ func leaveDoerWork(t *testing.T, worktreeDir string) {
 	writeTestFile(t, filepath.Join(worktreeDir, doerWorkUntrackedName), doerWorkUntrackedContent)
 }
 
+// declareDoerWork writes the checkpoint coder-1's current claim needs before it
+// edits files, as its session does.
+func declareDoerWork(t *testing.T, projectRoot, taskID string, files ...string) {
+	t.Helper()
+	const agentID = "coder-1"
+	state, err := db.For(paths.New(projectRoot).StatePath()).Read()
+	if err != nil {
+		t.Fatalf("read state: %v", err)
+	}
+	if err := ops.WriteCheckpointWithAuthority(projectRoot, &ops.WriteCheckpointInput{
+		TaskID: taskID, AgentID: agentID, Intent: "edit", ValidationPlan: "go test", FilesToModify: files,
+	}, models.AgentAuthority{ID: agentID, Generation: state.Agents[agentID].Generation}); err != nil {
+		t.Errorf("checkpoint: %v", err)
+	}
+}
+
 func writeTestFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
@@ -435,6 +451,7 @@ func readLoopTask(t *testing.T, statePath, taskID string) *models.Task {
 func TestRunSupervisorCrashLoopBlockPreservesDirtyWork(t *testing.T) {
 	mock := &MockLLMAgent{ExitCode: 1, ExitError: stderrors.New("provider exit status 1")}
 	mock.OnExecute = func(_ context.Context, _ string, _ string, _ string, projectRoot string, _ []string) error {
+		declareDoerWork(t, projectRoot, "task-loop", "README.md", doerWorkStagedName, doerWorkUntrackedName)
 		leaveDoerWork(t, filepath.Join(projectRoot, paths.WorktreesDirName, "task-loop"))
 		return nil
 	}
@@ -458,6 +475,7 @@ const stoppedBackgroundJobEvent = `{"type":"system","subtype":"task_notification
 func TestRunSupervisorAbandonedBackgroundLoopBlockPreservesDirtyWork(t *testing.T) {
 	mock := &MockLLMAgent{Output: stoppedBackgroundJobEvent + "\n"}
 	mock.OnExecute = func(_ context.Context, _ string, _ string, _ string, projectRoot string, _ []string) error {
+		declareDoerWork(t, projectRoot, "task-loop", "README.md", doerWorkStagedName, doerWorkUntrackedName)
 		leaveDoerWork(t, filepath.Join(projectRoot, paths.WorktreesDirName, "task-loop"))
 		return nil
 	}

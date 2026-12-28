@@ -2,6 +2,8 @@ package agent
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -66,6 +68,7 @@ func newTaskContextData(task *models.Task, state *models.State, config Superviso
 		DescendantDependencies: models.CloneDescendantDependencies(task.DescendantDependencies),
 		TaskDecomposition:      task.Decomposition,
 		Worktree:               resolveWorktreePath(config.ProjectRoot, task.Worktree),
+		SetAsideDrafts:         setAsideDraftsDir(config.ProjectRoot, task.ID),
 		IterationNum:           task.Iteration,
 		AttemptNum:             task.EffectiveAttempt(),
 
@@ -241,4 +244,14 @@ func populateReferenceProvenance(data *prompts.RoleContextData, task *models.Tas
 	}
 	references.apply(data, 0)
 	return references, nil
+}
+
+// setAsideDraftsDir returns the directory holding the task's set-aside drafts,
+// or an empty string when it has none (ADR-0268).
+func setAsideDraftsDir(projectRoot, taskID string) string {
+	dir := filepath.Join(paths.New(projectRoot).SetAsideDir(), taskID)
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return ""
+	}
+	return dir
 }

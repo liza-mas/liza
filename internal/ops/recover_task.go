@@ -283,7 +283,7 @@ func recoverTaskPreserveOrRetire(bb *db.Blackboard, gitWrapper *git.Git, task *m
 func recoverTaskCompletePreserve(bb *db.Blackboard, taskID, reason string, plan recoverTaskPlan, artifact recoverTaskArtifactSnapshot, preserve bool, invocation *ownershipInvocation, result *RecoverTaskResult) (*RecoverTaskResult, error) {
 	snapshot, statuses := plan.snapshot, plan.statuses
 	now := time.Now().UTC()
-	err := bb.Modify(func(state *models.State) error {
+	err := bb.Modify(keepReleasedWork(bb, isTask(taskID), func(state *models.State) error {
 		task := state.FindTask(taskID)
 		if task == nil {
 			return fmt.Errorf("task disappeared before recovery completion")
@@ -323,7 +323,7 @@ func recoverTaskCompletePreserve(bb *db.Blackboard, taskID, reason string, plan 
 		invocation.outcome, completeErr = CompleteLifecycleRequest(task, invocation.request, recoverTaskProjection(task, snapshot), state.Agents)
 		result.LifecycleOutcome = invocation.outcome
 		return completeErr
-	})
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("failed to recover task: %w", err)
 	}

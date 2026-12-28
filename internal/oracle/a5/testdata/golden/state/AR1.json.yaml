@@ -1,6 +1,6 @@
 # before
 version: 1
-mutation_sequence: 5
+mutation_sequence: 7
 goal:
     id: goal-1
     description: A5 fixture
@@ -19,6 +19,8 @@ tasks:
       worktree: .worktrees/task-1
       base_commit: <commit:base>
       iteration: 2
+      write_boundary:
+        commit: <commit:revised>
       review_cycles_current: 1
       review_cycles_total: 1
       review_commit: <commit:revised>
@@ -102,11 +104,30 @@ tasks:
           event: reclaimed_after_rejection
           agent: coder-1
         - time: <TIME>
+          event: pre_execution_checkpoint
+          agent: coder-1
+          files_to_modify:
+            - feature.go
+          intent: revise after rejection
+          order: clean
+          validation_plan: go test
+        - time: <TIME>
           event: submitted_for_review
           agent: coder-1
           commit: <commit:revised>
           submission_input_commit: <commit:revised>
           submission_attempt: 1
+          write_evidence:
+            agent: coder-1
+            attempt: 1
+            claimed_at: <TIME>
+            first_observed_change:
+                path: feature.go
+                time: <TIME>
+                source: submit-for-review
+                checkpoint: <TIME>
+                covered: true
+            iteration: 2
 agents:
     code-plan-reviewer-1:
         role: code-plan-reviewer
@@ -259,7 +280,7 @@ config:
     mode: RUNNING
 # after
 version: 1
-mutation_sequence: 6
+mutation_sequence: 8
 goal:
     id: goal-1
     description: A5 fixture
@@ -278,6 +299,8 @@ tasks:
       worktree: .worktrees/task-1
       base_commit: <commit:base>
       iteration: 2
+      write_boundary:
+        commit: <commit:revised>
       review_cycles_current: 1
       review_cycles_total: 1
       review_commit: <commit:revised>
@@ -363,11 +386,30 @@ tasks:
           event: reclaimed_after_rejection
           agent: coder-1
         - time: <TIME>
+          event: pre_execution_checkpoint
+          agent: coder-1
+          files_to_modify:
+            - feature.go
+          intent: revise after rejection
+          order: clean
+          validation_plan: go test
+        - time: <TIME>
           event: submitted_for_review
           agent: coder-1
           commit: <commit:revised>
           submission_input_commit: <commit:revised>
           submission_attempt: 1
+          write_evidence:
+            agent: coder-1
+            attempt: 1
+            claimed_at: <TIME>
+            first_observed_change:
+                checkpoint: <TIME>
+                covered: true
+                path: feature.go
+                source: submit-for-review
+                time: <TIME>
+            iteration: 2
 agents:
     code-plan-reviewer-1:
         role: code-plan-reviewer

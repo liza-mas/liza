@@ -165,8 +165,10 @@ func exit42TaskProgressSignature(task *models.Task) string {
 	snapshot.Exit42RestartCount = 0
 	snapshot.AbnormalEnd = nil
 	snapshot.History = nil
-	// Claim/release receipts describe ownership bookkeeping, not task progress.
+	// Claim/release receipts and the write boundary describe ownership
+	// bookkeeping, not task progress.
 	snapshot.Lifecycle = nil
+	snapshot.WriteBoundary = nil
 
 	payload, err := json.Marshal(snapshot)
 	if err != nil {
@@ -185,8 +187,10 @@ func successfulTurnTaskProgressSignature(task *models.Task) string {
 	snapshot.Exit42RestartCount = 0
 	snapshot.AbnormalEnd = nil
 	snapshot.History = nil
-	// Claim/release receipts describe ownership bookkeeping, not task progress.
+	// Claim/release receipts and the write boundary describe ownership
+	// bookkeeping, not task progress.
 	snapshot.Lifecycle = nil
+	snapshot.WriteBoundary = nil
 
 	payload, err := json.Marshal(snapshot)
 	if err != nil {

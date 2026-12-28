@@ -77,6 +77,7 @@ type reviewCommitUpdate struct {
 	transitions                    map[models.TaskStatus][]models.TaskStatus
 
 	wtHEAD          string
+	boundary        *models.WriteBoundary
 	effectiveBase   string
 	oldReviewCommit *string
 	oldBaseCommit   *string
@@ -176,6 +177,9 @@ func (u *reviewCommitUpdate) readWorktreeBoundary(state *models.State) error {
 	if u.effectiveBase, err = u.g.GetMergeBase(u.wtHEAD, state.Config.IntegrationBranch); err != nil {
 		return fmt.Errorf("failed to resolve effective review base: %w", err)
 	}
+	if u.boundary, err = captureWriteBoundary(u.g, u.taskID, wtPath); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -240,6 +244,9 @@ func (u *reviewCommitUpdate) apply(state *models.State) error {
 	models.AdvanceLifecycle(task)
 	task.ReviewCommit = &u.wtHEAD
 	task.BaseCommit = &u.effectiveBase
+	if task.WriteBoundary != nil {
+		task.WriteBoundary = u.boundary // The repair publishes the worktree as it is.
+	}
 
 	// If reviewer is claimed, release them and reset to submitted —
 	// they must re-claim and re-review the updated content.

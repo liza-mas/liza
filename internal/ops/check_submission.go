@@ -223,7 +223,7 @@ func CheckSubmission(projectRoot string, in CheckSubmissionInput) (*CheckSubmiss
 
 // classifyLocalRefusal gives a refusal by the named entry the lifecycle the
 // local run can truthfully report. Before the gate's preparation marker (entries
-// 1-11) that is the gate's own policy with no effect. After it (entries 13-19)
+// 1-12) that is the gate's own policy with no effect. After it (entries 14-20)
 // the gate reports STATE_CHANGED, requery and unknown effects because its marker
 // was written; the local run wrote none and changed nothing, so it reports
 // INVALID_INPUT, correct_input and no effects, whatever the cause's type, with

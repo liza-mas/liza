@@ -20,6 +20,7 @@ Flags:
 --json output result as structured JSON
 --risks string identified risks
 --scope-extensions string scope extensions as JSON array, e.g. [{"file":"path","justification":"why"}]
+--set-aside-drafts move changes made before a checkpoint declared them to a reported directory and restore their paths
 --tdd-not-required string justification for skipping new test files
 --validation-plan string concrete validation command and expected output (required)
 Global Flags:

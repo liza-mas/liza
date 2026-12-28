@@ -299,6 +299,26 @@ claim, even if the agent's `current_task` is empty; a failed claim publishes no
 releases. Terminal tasks and pipeline-declared clean states retain historical
 assignments. Validation reports each conflicting pair of non-terminal assignments.
 
+### Checkpoint Before the First Write
+
+Every claim, reclaim after a rejection, attempt rollover and direct assignment
+needs its own `write-checkpoint` before anything in the worktree changes,
+uncommitted drafts included. A checkpoint counts only when its agent wrote it
+after its own latest claim of the task, and it covers nothing written after that
+claim ended. It declares files; it never widens the task's scope. See [ADR-0268](../architecture/ADR/0268-bind-writes-to-a-checkpoint-of-the-current-claim.md).
+
+| Moment | What happens to an undeclared file |
+|--------|------------------------------------|
+| Tool call, where the provider has pre-tool hooks | A recognized edit, patch or shell write is refused. Reads, ignored files and paths outside worktrees pass |
+| `write-checkpoint` | Refused if the file already changed. `--set-aside-drafts` moves such drafts to a directory it reports, restores the paths and writes the checkpoint |
+| `submit-for-review`, `check-submission` | Refused by `checkpoint_coverage`, naming the paths |
+| Claim of an existing worktree | The task becomes BLOCKED and the worktree is left as it is, so a retry meets the same refusal. So does a declared file edited since the claim that declared it ended |
+
+A change is what differs from the last claim or submission, integration commits
+taken by a rebase left out. `--set-aside-drafts` refuses, changing nothing, when a
+path holds more than one version: a committed change, or staged content that
+differs from the file. The refusal names the way out for each case.
+
 ### Doer Claim Precedence
 
 After handoff and owned-executing recovery, doer supervisors try eligible

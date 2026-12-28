@@ -38,6 +38,21 @@ type claimPreparedWorktree struct {
 	warnings       claimSetupWarnings
 	preflight      *ValidationPreflight
 	reconcileSetup func()
+	boundary       *models.WriteBoundary // what the claim hands to its doer
+}
+
+// keepRewrittenWork records the preserved work as adopting or rebasing it left
+// it, so that a retry after a later failure of this claim recognizes it.
+func (op *claimOperation) keepRewrittenWork() error {
+	changes := op.ctx.changes
+	if changes == nil || len(changes.covered) == 0 {
+		return nil
+	}
+	head, err := op.git.GetWorktreeHEAD(op.taskID)
+	if err != nil || head == changes.Head {
+		return err
+	}
+	return refreshReleasedWork(op.bb, op.authority, op.git, op.ctx.integrationBranch, op.ctx.compared)
 }
 
 // prepareWorktree runs phase two: worktree handling, build setup and index
@@ -51,6 +66,9 @@ func (op *claimOperation) prepareWorktree() (claimPreparedWorktree, error) {
 		return prepared, err
 	}
 	prepared.phase = phase
+	if err := op.keepRewrittenWork(); err != nil {
+		return prepared, claimNotTaskFault(err)
+	}
 	if _, fresh := op.strategy.(freshClaimStrategy); fresh && phase.created {
 		if err := retireRetainedAttemptWorktree(op.projectRoot, op.taskID); err != nil {
 			return prepared, fmt.Errorf("retire superseded attempt cleanup: %w", err)
@@ -96,7 +114,11 @@ func (op *claimOperation) prepareWorktree() (claimPreparedWorktree, error) {
 		return prepared, claimNotTaskFault(err)
 	}
 	// A failed preflight is the claimant's launch environment; another doer may pass.
-	prepared.preflight, err = observation.record(op.bb, op.projectRoot, op.agentID)
+	if prepared.preflight, err = observation.record(op.bb, op.projectRoot, op.agentID); err != nil {
+		return prepared, claimNotTaskFault(err)
+	}
+	// Last, so that whatever setup and the probes left is part of the boundary.
+	prepared.boundary, err = captureWriteBoundary(op.git, op.taskID, op.ctx.worktreeDir)
 	return prepared, claimNotTaskFault(err)
 }
 
@@ -234,6 +256,7 @@ func readyClaimHasStaleResources(gitWrapper *git.Git, taskID, worktreeDir string
 }
 
 func ensureRejectedWorktreeExists(
+	bb *db.Blackboard,
 	gitWrapper *git.Git,
 	ctx *claimContext,
 ) (claimWorktreePhaseResult, error) {
@@ -254,6 +277,9 @@ func ensureRejectedWorktreeExists(
 
 	if worktreeDirExists && branchExists {
 		if err := validateRejectedWorktree(gitWrapper, ctx); err != nil {
+			return result, err
+		}
+		if err := refuseUncoveredDrafts(bb, gitWrapper, ctx); err != nil {
 			return result, err
 		}
 		return result, rebaseRejectedWorktree(gitWrapper, ctx)
@@ -280,6 +306,9 @@ func ensureRejectedWorktreeExists(
 			return result, err
 		}
 		if err := validateRejectedWorktree(gitWrapper, ctx); err != nil {
+			return result, err
+		}
+		if err := refuseUncoveredDrafts(bb, gitWrapper, ctx); err != nil {
 			return result, err
 		}
 		return result, rebaseRejectedWorktree(gitWrapper, ctx)

@@ -15,7 +15,7 @@ import (
 // changes nothing. The in-memory signature and backoff stay with the caller.
 func PersistExit42Restart(bb *db.Blackboard, authority models.AgentAuthority, projectRoot, taskID string, restartCount, restartLimit int) (bool, error) {
 	blockedTask := false
-	err := ModifyWithAgentAuthority(bb, authority, func(s *models.State) error {
+	err := ModifyWithAgentAuthority(bb, authority, keepReleasedWork(bb, isTask(taskID), func(s *models.State) error {
 		if taskID == "" {
 			return nil
 		}
@@ -33,7 +33,7 @@ func PersistExit42Restart(bb *db.Blackboard, authority models.AgentAuthority, pr
 		blocked, err := blockExit42RestartLoop(task, projectRoot, authority.ID, restartCount, restartLimit)
 		blockedTask = blocked
 		return err
-	})
+	}))
 	return blockedTask, err
 }
 

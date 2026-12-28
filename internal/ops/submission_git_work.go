@@ -110,6 +110,39 @@ func (s *submissionRun) resolveCommitRef() (*preparedSubmission, error) {
 	return nil, nil
 }
 
+// checkCheckpointCoverage is entry checkpoint_coverage: every change that
+// survives in the worktree since the claim's write boundary was declared by a
+// checkpoint of the claim. The gate records what it saw; the local run does not.
+func (s *submissionRun) checkCheckpointCoverage() error {
+	changes, err := compareWithBoundary(s.git, s.worktreePath, s.state.Config.IntegrationBranch, s.task)
+	if err != nil {
+		return &OperationalError{
+			Code:    operationalCodeGitOperation,
+			Phase:   "compare-write-boundary",
+			Message: "failed to compare the worktree with the claim's write boundary",
+			Details: map[string]any{
+				"operation":     integrationOperationSubmitForReview,
+				"task_id":       s.taskID,
+				"recovery_hint": "Inspect the task worktree git state, then retry submit-for-review.",
+			},
+			Err: err,
+		}
+	}
+	s.changes = changes
+	// A writer held by a pending plan amendment is refused below and, like its
+	// write-checkpoint, records nothing.
+	fenced := models.PendingPlanAmendment(s.state, s.task) != ""
+	if s.local == nil && !fenced && observesFirst(s.task.WriteBoundary, changes) {
+		if err := recordObservedChanges(s.bb, s.authority, s.task, changes, observedAtSubmission); err != nil {
+			return err
+		}
+	}
+	if changes == nil || len(changes.uncovered) == 0 {
+		return nil
+	}
+	return uncoveredRefusal(s.task, changes, draftRecovery(s.task, changes, s.worktreePath))
+}
+
 // checkPlanningOutputAcceptance is entry planning_output_acceptance: the task
 // holds the output its transition needs, and the candidate's planning output
 // declares parseable child Acceptance Contracts.
@@ -583,7 +616,7 @@ func truncateForDiagnostics(s string, limit int) string {
 func markSubmitRebaseConflict(bb *db.Blackboard, taskID, agentID string, authority *models.AgentAuthority, pipelineTransitions map[models.TaskStatus][]models.TaskStatus, request LifecycleRequest) (*models.Task, error) {
 	reason := string(IntegrationReasonMergeConflict)
 	var failed models.Task
-	err := modifyLifecycleState(bb, authority, func(s *models.State) error {
+	err := modifyLifecycleState(bb, authority, keepReleasedWork(bb, isTask(taskID), func(s *models.State) error {
 		t := s.FindTask(taskID)
 		if t == nil {
 			return &errors.NotFoundError{Entity: notFoundEntityTask, ID: taskID}
@@ -630,7 +663,7 @@ func markSubmitRebaseConflict(bb *db.Blackboard, taskID, agentID string, authori
 
 		failed = *t
 		return nil
-	})
+	}))
 	if err != nil {
 		return nil, err
 	}

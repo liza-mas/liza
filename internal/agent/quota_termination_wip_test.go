@@ -89,6 +89,17 @@ exit 0
 	})
 }
 
+// declaringProvider writes the session's checkpoint before the provider edits.
+type declaringProvider struct {
+	LLMAgent
+	declare func()
+}
+
+func (p declaringProvider) Run(ctx context.Context, req LLMAgentRunRequest) (LLMAgentRunResult, error) {
+	p.declare()
+	return p.LLMAgent.Run(ctx, req)
+}
+
 // runQuotaTerminationScenario runs one claimable task through a supervisor whose
 // provider session edits the task worktree and then fails on provider quota.
 // newAgent returns the agent and an observer of what the session recorded.
@@ -110,7 +121,11 @@ func runQuotaTerminationScenario(t *testing.T, untrackedFile string, newAgent fu
 	bb := testhelpers.WriteInitialState(t, statePath, state)
 
 	worktree := lizagit.New(projectRoot).GetWorktreePath(taskID)
-	agent, observed := newAgent(t, worktree)
+	inner, observed := newAgent(t, worktree)
+	agent := declaringProvider{LLMAgent: inner, declare: func() {
+		tracked := strings.Fields(testhelpers.MustGit(t, worktree, "ls-files"))[0]
+		declareDoerWork(t, projectRoot, taskID, tracked, untrackedFile)
+	}}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

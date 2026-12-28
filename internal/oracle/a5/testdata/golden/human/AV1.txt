@@ -6,6 +6,7 @@ Status: CODE_REJECTED
 Reason: A5 defect
 Reviewer: code-reviewer-1
 ## Rejection Feedback
+Before the first edit of this iteration, write a new checkpoint with `liza write-checkpoint task-1`: the rejected iteration's checkpoint does not cover it.
 You MUST ADDRESS the following rejection feedback before resubmitting:
 A5 defect
 Current iteration: 1

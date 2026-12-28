@@ -169,7 +169,7 @@ func TestRunSupervisorEndsDoerSessionAfterSubmitConflict(t *testing.T) {
 		authority := models.AgentAuthority{ID: agentID, Generation: current.Agents[agentID].Generation}
 		if err := ops.WriteCheckpointWithAuthority(root, &ops.WriteCheckpointInput{
 			TaskID: doerTurnTask, AgentID: agentID, Intent: "change the readme", ValidationPlan: "go test",
-			FilesToModify: []string{"README.md"},
+			FilesToModify: []string{"README.md", "task_test.go"},
 		}, authority); err != nil {
 			t.Errorf("checkpoint: %v", err)
 			return err

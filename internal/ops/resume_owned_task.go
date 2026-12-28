@@ -206,7 +206,7 @@ func blockResumeCandidate(
 	questions := []string{"Repair or recreate the task worktree, then unblock the task."}
 	taskID := observed.ID
 
-	err := lifecycleMutation(bb, authority)(func(state *models.State) error {
+	err := lifecycleMutation(bb, authority)(keepReleasedWork(bb, isTask(taskID), func(state *models.State) error {
 		blocked = false
 		if err := RequireWorkAdmitted(state, "resume task"); err != nil {
 			return err
@@ -237,7 +237,7 @@ func blockResumeCandidate(
 		})
 		blocked = true
 		return nil
-	})
+	}))
 	if err != nil {
 		return false, err
 	}

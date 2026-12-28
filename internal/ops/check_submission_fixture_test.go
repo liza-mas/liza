@@ -161,7 +161,7 @@ func refusalCause(err error) error {
 	}
 }
 
-// postMarkerRows are the refusal rows of entries 13-19, which the gate makes
+// postMarkerRows are the refusal rows of entries 14-20, which the gate makes
 // after its preparation marker: it reports STATE_CHANGED, requery and unknown
 // effects there, the local run, which has no marker, INVALID_INPUT,
 // correct_input and none (ADR-0252, D3). Every other refusal row is compared

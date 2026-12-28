@@ -10,4 +10,4 @@ effects: none
 task_id: task-1
 transition_id: <ID>
 current_assignee: coder-1
-Error: submit for review: submit-for-review: INVALID_INPUT (safe_action=correct_input): validation failed: task task-1: pre-execution checkpoint required before submission (use "liza write-checkpoint task-1")
+Error: submit for review: submit-for-review: INVALID_INPUT (safe_action=correct_input): validation failed: task task-1: pre-execution checkpoint required for the current claim, before its first edit (use "liza write-checkpoint task-1"); a checkpoint of an earlier claim does not count

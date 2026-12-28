@@ -82,7 +82,7 @@ func recoverTaskFreshReset(bb *db.Blackboard, gitWrapper *git.Git, taskID, reaso
 		task.BaseCommit = &baseCommit
 		task.IntegrationFix = false
 		clearAttemptState(task, outcome.Cleanup)
-		task.History = append(task.History, models.TaskHistoryEntry{
+		event := models.TaskHistoryEntry{
 			Time:   now,
 			Event:  models.TaskEventRecoveredFresh,
 			Reason: &reason,
@@ -90,7 +90,9 @@ func recoverTaskFreshReset(bb *db.Blackboard, gitWrapper *git.Git, taskID, reaso
 				"target_status": string(outcome.TargetStatus),
 				"base_commit":   baseCommit,
 			},
-		})
+		}
+		replaceBoundary(task, nil, &event) // The old worktree's boundary went with it.
+		task.History = append(task.History, event)
 		state.HumanNotes = append(state.HumanNotes, recoverTaskHumanNote(taskID, reason, agentsToRecover, now))
 		if testRecoverTaskHooks != nil && testRecoverTaskHooks.beforeFreshComplete != nil {
 			testRecoverTaskHooks.beforeFreshComplete(task)

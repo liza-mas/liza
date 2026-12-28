@@ -568,6 +568,10 @@ func (h *orphanHeal) publish(observed *models.Task, request LifecycleRequest, ta
 		live.AcceptanceReceipt = receipt
 		live.ReviewCommit = &newHead
 		live.BaseCommit = &target
+		if live.WriteBoundary != nil {
+			// The replay moved the submitted work off its orphaned base.
+			live.WriteBoundary = &models.WriteBoundary{Commit: newHead, Residue: live.WriteBoundary.Residue, Attempt: live.WriteBoundary.Attempt, Iteration: live.WriteBoundary.Iteration}
+		}
 		reason := fmt.Sprintf("orphaned base %s healed: task commits replayed onto integration %s", oldBase, target)
 		extra := map[string]any{
 			oldReviewCommitExtraKey:  oldReview,

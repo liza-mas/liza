@@ -132,7 +132,7 @@ func TestWriteCheckpoint_PipelineExecutingStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to read state: %v", err)
 	}
-	if !HasCheckpoint(readState.FindTask("task-1").History, "coder-1") {
+	if !HasCurrentCheckpoint(readState.FindTask("task-1").History, "coder-1") {
 		t.Fatal("Expected checkpoint in task history")
 	}
 }
@@ -232,7 +232,7 @@ func TestWriteCheckpoint_Success(t *testing.T) {
 		t.Fatal("Task not found after checkpoint")
 	}
 
-	if !HasCheckpoint(task.History, "coder-1") {
+	if !HasCurrentCheckpoint(task.History, "coder-1") {
 		t.Fatal("Expected checkpoint in task history")
 	}
 
@@ -762,7 +762,7 @@ func TestGetCheckpointImpact(t *testing.T) {
 	}
 }
 
-func TestHasCheckpoint(t *testing.T) {
+func TestHasCurrentCheckpoint(t *testing.T) {
 	t.Parallel()
 
 	agent := "coder-1"
@@ -808,9 +808,9 @@ func TestHasCheckpoint(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := HasCheckpoint(tt.history, tt.agentID)
+			got := HasCurrentCheckpoint(tt.history, tt.agentID)
 			if got != tt.want {
-				t.Errorf("HasCheckpoint() = %v, want %v", got, tt.want)
+				t.Errorf("HasCurrentCheckpoint() = %v, want %v", got, tt.want)
 			}
 		})
 	}

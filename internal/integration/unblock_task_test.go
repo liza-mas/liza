@@ -48,6 +48,12 @@ func TestUnblockTaskPendingDependencyLifecycle(t *testing.T) {
 	}
 	dependentWorktree := filepath.Join(projectDir, *dependentTask.Worktree)
 	dependentFile := filepath.Join(dependentWorktree, "task.txt")
+	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
+		TaskID: dependentTaskID, AgentID: dependentCoderID,
+		Intent: "Add the task content", ValidationPlan: "verify task content", FilesToModify: []string{"task.txt"},
+	}); err != nil {
+		t.Fatalf("WriteCheckpoint(%s) error: %v", dependentTaskID, err)
+	}
 	if err := os.WriteFile(dependentFile, []byte(taskContent), 0o644); err != nil {
 		t.Fatalf("write preserved task content: %v", err)
 	}
@@ -125,6 +131,13 @@ func TestUnblockTaskPendingDependencyLifecycle(t *testing.T) {
 		t.Fatalf("claimed dependency task has no worktree: %+v", dependencyTask)
 	}
 	dependencyWorktree := filepath.Join(projectDir, *dependencyTask.Worktree)
+	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
+		TaskID: dependencyTaskID, AgentID: dependencyCoderID,
+		Intent: "Add the dependency artifact", ValidationPlan: "verify dependency artifact content",
+		FilesToModify: []string{"dependency.txt", "dependency_test.go"},
+	}); err != nil {
+		t.Fatalf("WriteCheckpoint(%s) error: %v", dependencyTaskID, err)
+	}
 	if err := os.WriteFile(filepath.Join(dependencyWorktree, "dependency.txt"), []byte(dependencyContent), 0o644); err != nil {
 		t.Fatalf("write dependency artifact: %v", err)
 	}
@@ -133,13 +146,6 @@ func TestUnblockTaskPendingDependencyLifecycle(t *testing.T) {
 	}
 	testhelpers.MustGit(t, dependencyWorktree, "add", "dependency.txt", "dependency_test.go")
 	testhelpers.MustGit(t, dependencyWorktree, "commit", "-m", "Add dependency artifact")
-	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
-		TaskID: dependencyTaskID, AgentID: dependencyCoderID,
-		Intent: "Add the dependency artifact", ValidationPlan: "verify dependency artifact content",
-		FilesToModify: []string{"dependency.txt", "dependency_test.go"},
-	}); err != nil {
-		t.Fatalf("WriteCheckpoint(%s) error: %v", dependencyTaskID, err)
-	}
 	dependencyCommit := testhelpers.MustGit(t, dependencyWorktree, "rev-parse", "HEAD")
 	if err := commands.SubmitForReviewCommand(projectDir, dependencyTaskID, dependencyCommit, dependencyCoderID); err != nil {
 		t.Fatalf("SubmitForReviewCommand(%s) error: %v", dependencyTaskID, err)

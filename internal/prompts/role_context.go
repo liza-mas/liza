@@ -335,6 +335,7 @@ type RoleContextData struct {
 	TaskDecomposition        *models.DecompositionManifest
 	ValidationPlan           string
 	Worktree                 string // resolved absolute path
+	SetAsideDrafts           string // directory of drafts moved out of the worktree, empty when none
 	IterationNum             int
 	AttemptNum               int
 	PriorRejection           string // empty if no prior rejection

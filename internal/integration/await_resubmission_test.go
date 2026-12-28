@@ -54,6 +54,13 @@ func TestAwaitResubmission_RejectResubmitFlow(t *testing.T) {
 	}
 	worktreePath := filepath.Join(projectDir, *task.Worktree)
 
+	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
+		TaskID: "task-1", AgentID: coderID,
+		Intent: "Implement feature", ValidationPlan: "go test ./...",
+		FilesToModify: []string{"feature.go", "feature_test.go"},
+	}); err != nil {
+		t.Fatalf("WriteCheckpoint failed: %v", err)
+	}
 	// Create code + test file in worktree
 	if err := os.WriteFile(filepath.Join(worktreePath, "feature.go"),
 		[]byte("package main\n\nfunc Feature() {}\n"), 0644); err != nil {
@@ -69,15 +76,6 @@ func TestAwaitResubmission_RejectResubmitFlow(t *testing.T) {
 	}
 	if err := exec.Command("git", "-C", worktreePath, "commit", "-m", "feat: initial implementation").Run(); err != nil {
 		t.Fatalf("git commit failed: %v", err)
-	}
-
-	// Write checkpoint (required for submission)
-	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
-		TaskID: "task-1", AgentID: coderID,
-		Intent: "Implement feature", ValidationPlan: "go test ./...",
-		FilesToModify: []string{"feature.go"},
-	}); err != nil {
-		t.Fatalf("WriteCheckpoint failed: %v", err)
 	}
 
 	commitSHA := getHeadSHA(t, worktreePath)
@@ -121,6 +119,13 @@ func TestAwaitResubmission_RejectResubmitFlow(t *testing.T) {
 		t.Fatalf("ClaimTask (reclaim) failed: %v", err)
 	}
 
+	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
+		TaskID: "task-1", AgentID: coderID,
+		Intent: "Add error handling", ValidationPlan: "go test ./...",
+		FilesToModify: []string{"feature.go"},
+	}); err != nil {
+		t.Fatalf("WriteCheckpoint (rework) failed: %v", err)
+	}
 	if err := os.WriteFile(filepath.Join(worktreePath, "feature.go"),
 		[]byte("package main\n\nimport \"errors\"\n\nvar ErrInvalid = errors.New(\"invalid\")\n\nfunc Feature() error { return nil }\n"), 0644); err != nil {
 		t.Fatalf("Failed to write fix: %v", err)

@@ -178,6 +178,7 @@ func unblockTaskLifecycle(projectRoot, taskID, reason, agentID string, opts Unbl
 		return nil, err
 	}
 	call.preflight = preflight
+	call.blocked = *preflight.FindTask(taskID)
 	// Validate every state-dependent input on an isolated snapshot before Git.
 	if err := call.mutate(preflight); err != nil {
 		if isLifecycleReplay(err) {
@@ -186,6 +187,9 @@ func unblockTaskLifecycle(projectRoot, taskID, reason, agentID string, opts Unbl
 		return nil, err
 	}
 	call.dryRun = false
+	if err := call.checkPreservedWork(); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(opts.RebaseOn) == "" {
 		if err := call.checkResumeBase(); err != nil {
 			return nil, err
@@ -194,6 +198,12 @@ func unblockTaskLifecycle(projectRoot, taskID, reason, agentID string, opts Unbl
 		if err := call.rebase(); err != nil {
 			return nil, err
 		}
+		if err := call.keepRebasedWork(); err != nil {
+			return nil, err
+		}
+	}
+	if err := call.captureAssignedBoundary(); err != nil {
+		return nil, err
 	}
 	err = lifecycleMutation(call.bb, authority)(call.mutate)
 	if isLifecycleReplay(err) {
@@ -491,7 +501,7 @@ func markUnblockRebaseConflict(bb *db.Blackboard, taskID, agentID string, snapsh
 		task.BlockedReason = &reason
 		task.BlockedQuestions = questions
 		task.RepairRequest = &models.RepairRequest{
-			Operation: "resolve_unblock_rebase_conflict",
+			Operation: unblockResolveConflict,
 			Target:    taskID,
 			Command:   command,
 			Evidence: []string{

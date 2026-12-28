@@ -7,7 +7,7 @@ import (
 
 // contractEntryNames is the closed set of ADR-0252's CONTRACT, in gate order.
 var contractEntryNames = []string{
-	"agent_authority", "pipeline", "ownership", "worktree_branch",
+	"agent_authority", "pipeline", "ownership", "worktree_branch", "checkpoint_coverage",
 	"planning_output_acceptance", "planning_output_runtime_inputs", "output_ref_fragments", "tdd",
 	"prevention_records", "candidate_carriers", "acceptance_contract", "rebase",
 	"published_planning_output", "published_output_ref_fragments", "published_carriers",
@@ -31,6 +31,7 @@ var entryCoverageTable = map[string]entryCoverage{
 	checkPipeline:                       {rows: []string{rowE02NoRolePair}},
 	checkOwnership:                      {rows: []string{rowE03aNotAssigned, rowE03bNoCheckpoint}},
 	checkWorktreeBranchName:             {rows: []string{rowE04OtherBranch}},
+	checkCheckpointCoverageName:         {rows: []string{rowE04bUncheckpointedChange}},
 	checkPlanningOutputAcceptanceName:   {rows: []string{rowE05UnparsableChildContract, rowE05bEmptyPlanningOutput}},
 	checkPlanningOutputRuntimeInputName: {rows: []string{rowE06RuntimeInputWithoutRecipe}},
 	checkOutputRefFragmentsName:         {rows: []string{rowE07SlugFragment}},
@@ -142,10 +143,10 @@ func TestCheckSubmissionReportsEveryNameInGateOrder(t *testing.T) {
 	}
 }
 
-// TestCheckSubmissionPostMarkerRowsAreEntries13To19 ties the rows compared under
+// TestCheckSubmissionPostMarkerRowsAreEntries14To20 ties the rows compared under
 // the lifecycle exception to the entries the gate runs after its preparation
 // marker, in both directions: no silent exception, no silently whole comparison.
-func TestCheckSubmissionPostMarkerRowsAreEntries13To19(t *testing.T) {
+func TestCheckSubmissionPostMarkerRowsAreEntries14To20(t *testing.T) {
 	wantRows := []string{
 		rowE16PendingPlanAmendment, rowE17BoundedCorrectionOutsideContract, rowE19aFailingCommand, rowE19bDirtyAfterCommand,
 		rowPREBExecutableMissing, rowD7FailingOutput, rowDISSingleUseFirstFails, rowPREARuntimeInputUnavailable,
@@ -159,16 +160,16 @@ func TestCheckSubmissionPostMarkerRowsAreEntries13To19(t *testing.T) {
 	if !slices.Equal(gotRows, wantRows) {
 		t.Fatalf("post-marker rows = %v, want %v", gotRows, wantRows)
 	}
-	// Entries 13-19 are the published and canonical stages, list positions 13-19.
+	// Entries 14-20 are the published and canonical stages, list positions 14-20.
 	first, last := submissionCheckIndex(checkPublishedPlanningOutputName), submissionCheckIndex(checkCanonicalValidation)
-	if first+1 != 13 || last+1 != 19 {
-		t.Fatalf("published and canonical entries span %d-%d, want 13-19", first+1, last+1)
+	if first+1 != 14 || last+1 != 20 {
+		t.Fatalf("published and canonical entries span %d-%d, want 14-20", first+1, last+1)
 	}
 	// Rows of these entries that never refuse: they pass or are incomplete.
 	nonRefusing := []string{rowF01AllPass, rowDISSingleUseFirstPasses, rowDISAdmissionFull}
 	for row, entry := range postMarkerRows {
 		if index := submissionCheckIndex(entry); index < first || index > last || !entryRefusesAfterMarker(entry) {
-			t.Fatalf("row %s is declared post-marker at entry %s, which is not entry 13-19", row, entry)
+			t.Fatalf("row %s is declared post-marker at entry %s, which is not entry 14-20", row, entry)
 		}
 		if !slices.Contains(entryCoverageTable[entry].rows, row) {
 			t.Fatalf("row %s is not declared for entry %s in the coverage table", row, entry)

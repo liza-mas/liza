@@ -70,6 +70,7 @@ Updates:
 		risks, _ := cmd.Flags().GetString("risks")
 		tddNotRequired, _ := cmd.Flags().GetString("tdd-not-required")
 		impact, _ := cmd.Flags().GetString("impact")
+		setAsideDrafts, _ := cmd.Flags().GetBool("set-aside-drafts")
 
 		input := &ops.WriteCheckpointInput{
 			TaskID:         taskID,
@@ -81,6 +82,7 @@ Updates:
 			Risks:          risks,
 			TDDNotRequired: tddNotRequired,
 			Impact:         impact,
+			SetAsideDrafts: setAsideDrafts,
 		}
 
 		// Parse scope-extensions from JSON if provided
@@ -94,8 +96,11 @@ Updates:
 		}
 
 		if isJSON(cmd) {
-			err := ops.WriteCheckpointWithAuthority(projectRoot, input, authority)
-			return jsonout.WriteResult(os.Stdout, nil, nil, err)
+			result, err := ops.WriteCheckpointWithResult(projectRoot, input, authority)
+			if err != nil || len(result.SetAside) == 0 {
+				return jsonout.WriteResult(os.Stdout, nil, nil, err)
+			}
+			return jsonout.WriteResult(os.Stdout, result, nil, nil)
 		}
 		return commands.WriteCheckpointWithAuthorityCommand(projectRoot, input, authority)
 	},
@@ -317,6 +322,7 @@ func registerTaskRecordCommands() {
 	writeCheckpointCmd.Flags().String("risks", "", "identified risks")
 	writeCheckpointCmd.Flags().String("tdd-not-required", "", "justification for skipping new test files")
 	writeCheckpointCmd.Flags().String("impact", "", "impact classification (standard, significant, architecture)")
+	writeCheckpointCmd.Flags().Bool("set-aside-drafts", false, "move changes made before a checkpoint declared them to a reported directory and restore their paths")
 	writeCheckpointCmd.Flags().String("scope-extensions", "", `scope extensions as JSON array, e.g. [{"file":"path","justification":"why"}]`)
 	writeCheckpointCmd.MarkFlagRequired("intent")
 	writeCheckpointCmd.MarkFlagRequired("validation-plan")

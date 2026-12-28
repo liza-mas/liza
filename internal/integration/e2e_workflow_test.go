@@ -148,6 +148,13 @@ func TestSimpleWorkflow(t *testing.T) {
 	// Step 5: Make a commit and submit for review
 	t.Log("Step 5: Make commit and submit for review")
 	worktreePath := filepath.Join(projectDir, *task.Worktree)
+	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
+		TaskID: taskID, AgentID: agentID,
+		Intent: "Implement feature", ValidationPlan: "go test ./...",
+		FilesToModify: []string{"feature.go", "feature_test.go"},
+	}); err != nil {
+		t.Fatalf("WriteCheckpoint failed: %v", err)
+	}
 	testFile := filepath.Join(worktreePath, "feature.go")
 	if err := os.WriteFile(testFile, []byte("package main\n\nfunc Feature() {}\n"), 0644); err != nil {
 		t.Fatalf("Failed to create test file: %v", err)
@@ -162,15 +169,6 @@ func TestSimpleWorkflow(t *testing.T) {
 	}
 	if err := exec.Command("git", "-C", worktreePath, "commit", "-m", "Implement feature with tests").Run(); err != nil {
 		t.Fatalf("Failed to git commit: %v", err)
-	}
-
-	// Write pre-execution checkpoint (required for submission)
-	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
-		TaskID: taskID, AgentID: agentID,
-		Intent: "Implement feature", ValidationPlan: "go test ./...",
-		FilesToModify: []string{"feature.go"},
-	}); err != nil {
-		t.Fatalf("WriteCheckpoint failed: %v", err)
 	}
 
 	// Get commit hash
@@ -1041,7 +1039,7 @@ func walkTaskToMerged(t *testing.T, projectDir string, bb *db.Blackboard, taskID
 	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
 		TaskID: taskID, AgentID: doerID,
 		Intent: "Implement " + taskID, ValidationPlan: "tests pass",
-		FilesToModify: []string{"work.md"},
+		FilesToModify: []string{taskID + ".go", taskID + "_test.go"},
 	}); err != nil {
 		t.Fatalf("WriteCheckpoint %s failed: %v", taskID, err)
 	}
@@ -1372,7 +1370,7 @@ func TestManyToOneTransitionLifecycle(t *testing.T) {
 	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
 		TaskID: parentID, AgentID: epicPlannerID,
 		Intent: "Epic plan", ValidationPlan: "review plan",
-		FilesToModify: []string{"plan.md"},
+		FilesToModify: []string{"plan.go", "plan_test.go"},
 	}); err != nil {
 		t.Fatalf("WriteCheckpoint epic-plan failed: %v", err)
 	}
@@ -1680,6 +1678,13 @@ func TestArchRefPropagation(t *testing.T) {
 	}
 	worktreePath := filepath.Join(projectDir, *archTask.Worktree)
 
+	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
+		TaskID: archTaskID, AgentID: architectID,
+		Intent: "Architecture definition", ValidationPlan: "Review architecture",
+		FilesToModify: []string{"specs/arch-plan/feature.md"},
+	}); err != nil {
+		t.Fatalf("WriteCheckpoint failed: %v", err)
+	}
 	// Create specs/arch-plan directory and document
 	archPlanDir := filepath.Join(worktreePath, "specs", "arch-plan")
 	if err := os.MkdirAll(archPlanDir, 0755); err != nil {
@@ -1717,13 +1722,6 @@ func TestArchRefPropagation(t *testing.T) {
 
 	// Step 4: Walk architecture task through review and merge
 	t.Log("Step 4: Submit, review, approve, merge architecture task")
-	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
-		TaskID: archTaskID, AgentID: architectID,
-		Intent: "Architecture definition", ValidationPlan: "Review architecture",
-		FilesToModify: []string{"specs/arch-plan/feature.md"},
-	}); err != nil {
-		t.Fatalf("WriteCheckpoint failed: %v", err)
-	}
 
 	if err := exec.Command("git", "-C", worktreePath, "add", "specs/arch-plan/feature.md").Run(); err != nil {
 		t.Fatalf("git add failed: %v", err)

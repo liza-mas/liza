@@ -128,7 +128,7 @@ func (e SupervisorBlockExpectation) holds(task *models.Task, agentID string) boo
 func BlockSupervisorTask(bb *db.Blackboard, pipelineTransitions map[models.TaskStatus][]models.TaskStatus, authority models.AgentAuthority, taskID, reason string, expected SupervisorBlockExpectation) (SupervisorBlockOutcome, error) {
 	agentID := authority.ID
 	outcome := SupervisorBlockTaskMissing
-	err := ModifyWithAgentAuthority(bb, authority, func(s *models.State) error {
+	err := ModifyWithAgentAuthority(bb, authority, keepReleasedWork(bb, isTask(taskID), func(s *models.State) error {
 		outcome = SupervisorBlockTaskMissing
 		task := s.FindTask(taskID)
 		if task == nil {
@@ -165,7 +165,7 @@ func BlockSupervisorTask(bb *db.Blackboard, pipelineTransitions map[models.TaskS
 		})
 		outcome = SupervisorBlockApplied
 		return nil
-	})
+	}))
 	if err != nil {
 		return 0, err
 	}

@@ -239,6 +239,13 @@ func TestSuccessfulMerge(t *testing.T) {
 	task := findTask(state.Tasks, taskID)
 	worktreePath := filepath.Join(projectDir, *task.Worktree)
 
+	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
+		TaskID: taskID, AgentID: agentID,
+		Intent: "Implement feature", ValidationPlan: "go test ./...",
+		FilesToModify: []string{"feature.go", "feature_test.go"},
+	}); err != nil {
+		t.Fatalf("WriteCheckpoint failed: %v", err)
+	}
 	testFile := filepath.Join(worktreePath, "feature.go")
 	if err := os.WriteFile(testFile, []byte("package main\n\nfunc Feature() {}\n"), 0644); err != nil {
 		t.Fatalf("Failed to create test file: %v", err)
@@ -253,15 +260,6 @@ func TestSuccessfulMerge(t *testing.T) {
 	}
 	if err := exec.Command("git", "-C", worktreePath, "commit", "-m", "Implement feature with tests").Run(); err != nil {
 		t.Fatalf("Failed to git commit: %v", err)
-	}
-
-	// Write pre-execution checkpoint (required for submission)
-	if err := ops.WriteCheckpoint(projectDir, &ops.WriteCheckpointInput{
-		TaskID: taskID, AgentID: agentID,
-		Intent: "Implement feature", ValidationPlan: "go test ./...",
-		FilesToModify: []string{"feature.go"},
-	}); err != nil {
-		t.Fatalf("WriteCheckpoint failed: %v", err)
 	}
 
 	// Get commit hash and submit for review

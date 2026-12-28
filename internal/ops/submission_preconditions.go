@@ -39,6 +39,7 @@ type submissionRun struct {
 	worktreePath      string
 	expectedBranch    string
 	preRebaseCommit   string
+	changes           *worktreeChanges // what survived since the claim's write boundary
 	integrationBranch string
 	rebaseBase        string
 	acceptance        *acceptanceInput
@@ -53,6 +54,8 @@ type submissionRun struct {
 	// published under (the state copy still holds the pre-submit claim base).
 	postRebaseCommit string
 	boundaryTask     models.Task
+	// published is the write boundary the submission leaves behind.
+	published *models.WriteBoundary
 
 	// receipt is canonical_validation's result, published by the gate.
 	receipt *models.AcceptanceReceipt
@@ -161,9 +164,8 @@ func (s *submissionRun) checkOwnership() error {
 		return &PreconditionError{Reason: fmt.Sprintf("task %s has no worktree", s.taskID)}
 	}
 
-	// Pre-execution checkpoint required before submission
-	if !HasCheckpoint(task.History, s.agentID) {
-		return &PreconditionError{Reason: fmt.Sprintf("task %s: pre-execution checkpoint required before submission (use %q)", s.taskID, brand.Command("write-checkpoint", s.taskID))}
+	if !HasCurrentCheckpoint(task.History, s.agentID) {
+		return &PreconditionError{Reason: fmt.Sprintf("task %s: pre-execution checkpoint required for the current claim, before its first edit (use %q); a checkpoint of an earlier claim does not count", s.taskID, brand.Command("write-checkpoint", s.taskID))}
 	}
 	if err := validateOutputArtifactRefScalars(s.taskID, task.Output); err != nil {
 		return err

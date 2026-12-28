@@ -141,6 +141,11 @@ func createWorktree(projectRoot, taskID string, fresh bool) (*CreateWorktreeResu
 	if err != nil {
 		return nil, err
 	}
+	if task.WriteBoundary != nil {
+		if err := recordProvisionedResidue(bb, gitWrapper, taskID, worktreeDir); err != nil {
+			return nil, err
+		}
+	}
 	return &CreateWorktreeResult{
 		TaskID:      taskID,
 		WorktreeDir: worktreeDir,
@@ -188,6 +193,9 @@ func recordWorktreeBaseCommit(bb *db.Blackboard, gitWrapper *git.Git, taskID, ba
 			return &errors.NotFoundError{Entity: notFoundEntityTask, ID: taskID}
 		}
 		task.BaseCommit = &baseCommit
+		if task.WriteBoundary != nil { // It described the worktree this one replaces.
+			task.WriteBoundary.Commit, task.WriteBoundary.Residue = baseCommit, nil
+		}
 		return nil
 	})
 	if err != nil {
@@ -195,6 +203,25 @@ func recordWorktreeBaseCommit(bb *db.Blackboard, gitWrapper *git.Git, taskID, ba
 		return fmt.Errorf("failed to update state: %w", err)
 	}
 	return nil
+}
+
+// recordProvisionedResidue makes what provisioning left uncommitted part of the
+// recreated worktree's write boundary.
+func recordProvisionedResidue(bb *db.Blackboard, gitWrapper *git.Git, taskID, worktreeDir string) error {
+	boundary, err := captureWriteBoundary(gitWrapper, taskID, worktreeDir)
+	if err != nil {
+		return err
+	}
+	return bb.Modify(func(state *models.State) error {
+		task := state.FindTask(taskID)
+		if task == nil {
+			return &errors.NotFoundError{Entity: notFoundEntityTask, ID: taskID}
+		}
+		if task.WriteBoundary != nil {
+			task.WriteBoundary.Residue = boundary.Residue
+		}
+		return nil
+	})
 }
 
 // ProvisionClaudeConfig copies Claude Code configuration files from the project

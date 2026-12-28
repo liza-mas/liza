@@ -3,7 +3,7 @@
   "stdout": {
     "ok": true,
     "result": {
-      "guidance": "## Rejection Feedback\n\nYou MUST ADDRESS the following rejection feedback before resubmitting:\n\nA5 defect\n\nCurrent iteration: 1\n",
+      "guidance": "## Rejection Feedback\n\nBefore the first edit of this iteration, write a new checkpoint with `liza write-checkpoint task-1`: the rejected iteration's checkpoint does not cover it.\n\nYou MUST ADDRESS the following rejection feedback before resubmitting:\n\nA5 defect\n\nCurrent iteration: 1\n",
       "iteration": 2,
       "reason": "A5 defect",
       "reviewer_agent": "code-reviewer-1",

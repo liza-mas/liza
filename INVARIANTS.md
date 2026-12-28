@@ -388,7 +388,7 @@ applicable.
 |-----------|----------|
 | Role boundaries: coders cannot self-approve or merge; reviewers cannot implement; orchestrators cannot claim tasks | contract (MULTI_AGENT_MODE.md), code |
 | Blackboard is source of truth; no direct `state.yaml` edits | contract |
-| Pre-execution checkpoint mandatory before implementation | contract |
+| A doer's worktree content is declared by a checkpoint of its current claim before it is written; content that is not is never claimed, checkpointed or submitted as if it were ([ADR-0268](specs/architecture/ADR/0268-bind-writes-to-a-checkpoint-of-the-current-claim.md)) | contract, code: surviving changes at claim, checkpoint and submission (`write_boundary.go`, `claim_checkpoint.go`, `released_work.go`); recognized writes before they run (`worktree_write_gate.go`), on providers with pre-tool hooks only |
 | Loop detection self-abort: 3× same command or 5× close variations without progress → stop | contract |
 
 ### Subagent
@@ -474,6 +474,7 @@ What these invariants collectively protect against:
 | Out-of-order progression | Forbidden transitions, dependency rules (§3.2, §3.3) |
 | Lost work | Commit SHA verification, clean sync, handoff protocol (§7, §13) |
 | Unreviewed code | Approval gates, merge authority (§6, §7) |
+| Undeclared or stale-authorized edits | Checkpoint bound to the current claim (§11) |
 | Fixes that stop at the instance | The prevention record submit check (§6) |
 | A local check that drifts from the gate | One shared submission check list and parity fixtures (§6) |
 | Invalid plan correction authority | Atomic amendment fences (§5, §12), immutable attribution and historical/current evidence separation (§6) |

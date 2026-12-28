@@ -340,7 +340,7 @@ git worktree remove .worktrees/<task-id> --force
 
 ### Worktree directory is dirty
 
-Claiming a preserved task adopts its uncommitted work as a WIP commit automatically. You need the steps below only when the task was blocked instead: its blocked reason names an interrupted Git operation, a failed adoption, or residue after adoption. Finish or abort the interrupted operation first.
+Claiming a preserved task adopts its uncommitted work as a WIP commit automatically. You need the steps below only when the task was blocked instead: its blocked reason names an interrupted Git operation, a failed adoption, or residue after adoption. If it names changes made without a checkpoint, use [the next section](#changes-made-without-a-checkpoint) instead. Finish or abort the interrupted operation first.
 
 ```bash
 cd .worktrees/<task-id> && git status
@@ -350,6 +350,36 @@ git add . && git commit -m "Save progress"   # save
 git stash                                      # stash
 git reset --hard HEAD                          # discard
 ```
+
+### Changes made without a checkpoint
+
+**Blocked reason:** `the worktree of task <task-id> holds N change(s) made after <commit> without a checkpoint that covered them: <paths>`
+
+An earlier session changed files it had not declared, or somebody edited them after its claim ended, so no claim can adopt them. Nothing was changed. The recorded evidence names the expected tree. A path can hold up to three versions: committed, staged and in the file. Keep them all before you restore:
+
+```bash
+cd .worktrees/<task-id>
+keep=<new directory outside the worktree>; mkdir "$keep"
+git rev-parse HEAD > "$keep/head"                              # the committed versions stay in this commit
+git diff --cached --binary HEAD -- <paths> > "$keep/staged.patch"
+tar -cf "$keep/files.tar" -- <paths that exist>                # links and modes are kept; a deleted file has none
+```
+
+Then put back each path, and commit only those paths if the change had been committed:
+
+```bash
+git restore --source=<expected-tree> --staged --worktree -- <path>  # a tracked path; removed if that tree lacks it
+rm -- <path>                                                         # an untracked path
+git commit --only -m "Restore undeclared changes" -- <paths>         # leaves other staged work alone
+```
+
+To keep a declared file as the ended claim left it, put that version back instead: the evidence names the commit.
+
+Then resume the task with `§BRAND_BINARY_NAME§ unblock-task`.
+
+The next doer reads the draft, writes its checkpoint and reapplies what it needs. To discard all of the task's preserved work instead: `§BRAND_BINARY_NAME§ recover-task <task-id> --fresh`.
+
+A doer that meets the same refusal in its own session reruns `write-checkpoint` with `--set-aside-drafts`. The drafts go to `§BRAND_PROJECT_DIRNAME§/set-aside/<task-id>/`, which nothing deletes: remove it once you no longer need them.
 
 ### Invalid reference: task/<task-id>
 

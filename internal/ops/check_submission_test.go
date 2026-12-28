@@ -67,7 +67,7 @@ func runParity(t *testing.T, f *checkFixture, want parityWant) {
 }
 
 // requirePostMarkerStage ties a refusal row's declaration to where it refuses:
-// a row is post-marker exactly when its refusing entry is one of 13-19.
+// a row is post-marker exactly when its refusing entry is one of 14-20.
 func requirePostMarkerStage(t *testing.T, want parityWant) {
 	t.Helper()
 	declared, post := postMarkerRows[want.row]
@@ -83,7 +83,7 @@ func requirePostMarkerStage(t *testing.T, want parityWant) {
 }
 
 // entryRefusesAfterMarker reports whether the gate has written its preparation
-// marker when it runs the entry: entries 13-19.
+// marker when it runs the entry: entries 14-20.
 func entryRefusesAfterMarker(name string) bool {
 	return submissionChecks[submissionCheckIndex(name)].afterMarker()
 }
@@ -155,7 +155,7 @@ type parityCase struct {
 	want  parityWant
 }
 
-// parityRefusalCases are the rows of entries 1-11, 16 and 17: one fixture per
+// parityRefusalCases are the rows of entries 1-12, 17 and 18: one fixture per
 // entry that the candidate fails.
 func parityRefusalCases() []parityCase {
 	return []parityCase{
@@ -185,6 +185,22 @@ func parityRefusalCases() []parityCase {
 			testhelpers.MustGit(t, f.worktree(), "checkout", "-b", "elsewhere")
 			return f
 		}, parityWant{verdict: SubmissionVerdictRefused, at: checkWorktreeBranchName}},
+		{rowE04bUncheckpointedChange, func(t *testing.T) *checkFixture {
+			// The claim started from the integration commit and its checkpoint
+			// declares another file than the candidate changes.
+			f := baseFixture(t)
+			base := testhelpers.MustGit(t, f.worktree(), "merge-base", "HEAD", "integration")
+			modifyTask(t, f, func(task *models.Task) {
+				claimed := time.Now().UTC().Add(-time.Hour)
+				task.WriteBoundary = &models.WriteBoundary{Commit: base, Agent: f.agentID, ClaimedAt: &claimed}
+				for i := range task.History {
+					if task.History[i].Event == models.TaskEventPreExecutionCheckpoint {
+						task.History[i].Extra = map[string]any{"files_to_modify": []string{"another.go"}}
+					}
+				}
+			})
+			return f
+		}, parityWant{verdict: SubmissionVerdictRefused, at: checkCheckpointCoverageName}},
 		{rowE05UnparsableChildContract, func(t *testing.T) *checkFixture {
 			root, taskID, commit, agentID, bb := setupPlanningAcceptanceSubmission(t, "\nRun from the child worktree root.\n", false)
 			return &checkFixture{root: root, taskID: taskID, agentID: agentID, commit: commit, bb: bb, probe: t.TempDir()}
@@ -314,6 +330,7 @@ const (
 	rowE03aNotAssigned                     = "E03a_not_assigned"
 	rowE03bNoCheckpoint                    = "E03b_no_checkpoint"
 	rowE04OtherBranch                      = "E04_other_branch"
+	rowE04bUncheckpointedChange            = "E04b_uncheckpointed_change"
 	rowE05UnparsableChildContract          = "E05_unparsable_child_contract"
 	rowE05bEmptyPlanningOutput             = "E05b_empty_planning_output"
 	rowE06RuntimeInputWithoutRecipe        = "E06_runtime_input_without_recipe"
@@ -577,8 +594,8 @@ func requireGateRefusesAtRebase(t *testing.T, f *checkFixture) {
 }
 
 // TestCheckSubmissionPostMarkerRefusalReportsTheLocalLifecycle proves the local
-// run reports its own lifecycle for a refusal by entries 13-19 whatever the
-// cause's type, and the gate's policy for entries 1-11, which the gate refuses
+// run reports its own lifecycle for a refusal by entries 14-20 whatever the
+// cause's type, and the gate's policy for entries 1-12, which the gate refuses
 // before its marker.
 func TestCheckSubmissionPostMarkerRefusalReportsTheLocalLifecycle(t *testing.T) {
 	task := &models.Task{ID: "task-1", Status: models.TaskStatusImplementing}

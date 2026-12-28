@@ -40,6 +40,8 @@ func TestSupervisorProgressIgnoresLifecycleBookkeeping(t *testing.T) {
 					Sequence:          uint64(attempt), TransitionID: models.TaskTransitionID(&task),
 				})
 				task.Iteration++
+				claimedAt := time.Now().UTC().Add(time.Duration(attempt) * time.Minute)
+				task.WriteBoundary = &models.WriteBoundary{Commit: "abc", Agent: "coder-1", ClaimedAt: &claimedAt, Iteration: task.Iteration}
 				task.AbnormalEnd = &models.AbnormalEnd{Reason: "hook_stopped", Count: attempt}
 			}
 			task.DoneWhen += "; additional verified requirement"

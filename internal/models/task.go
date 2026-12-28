@@ -91,6 +91,7 @@ type Task struct {
 	BaseCommit              *string                  `yaml:"base_commit,omitempty"`
 	Iteration               int                      `yaml:"iteration,omitempty"`
 	Continuation            bool                     `yaml:"continuation,omitempty"` // next claim resumes the current iteration; set by unblock-task
+	WriteBoundary           *WriteBoundary           `yaml:"write_boundary,omitempty" json:"write_boundary,omitempty"`
 	ClaimRefusal            *DoerClaimRefusal        `yaml:"claim_refusal,omitempty" json:"claim_refusal,omitempty"`
 	AbnormalEnd             *AbnormalEnd             `yaml:"abnormal_end,omitempty" json:"abnormal_end,omitempty"`
 	Output                  []OutputEntry            `yaml:"output,omitempty"`

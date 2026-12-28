@@ -126,6 +126,12 @@ tasks:
       worktree: .worktrees/task-1
       base_commit: <commit:base>
       iteration: 1
+      write_boundary:
+        commit: <commit:base>
+        agent: coder-1
+        claimed_at: <now+0m Z>
+        attempt: 1
+        iteration: 1
       lease_expires: <now+30m Z>
       spec_ref: specs/vision.md
       done_when: Lifecycle oracle complete

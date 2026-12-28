@@ -496,7 +496,7 @@ func ReleaseValidationOwnership(projectRoot, taskID, agentID string, authority *
 	if err != nil {
 		return err
 	}
-	return lifecycleMutation(bb, authority)(func(state *models.State) error {
+	return lifecycleMutation(bb, authority)(keepReleasedWork(bb, isTask(taskID), func(state *models.State) error {
 		task := state.FindTask(taskID)
 		if task == nil {
 			return nil
@@ -538,7 +538,7 @@ func ReleaseValidationOwnership(projectRoot, taskID, agentID string, authority *
 			state.ReleaseAgent(agentID)
 		}
 		return nil
-	})
+	}))
 }
 
 // runtimeInputPreflightError is a failed runtime-input readiness check. It

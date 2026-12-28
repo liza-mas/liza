@@ -1179,6 +1179,12 @@ func completeIntegrationRepairPlan(t *testing.T, fixture *slicedLifecycleFixture
 	}
 	worktree := filepath.Join(fixture.root, *task.Worktree)
 	planFile := taskID + ".md"
+	if err := ops.WriteCheckpoint(fixture.root, &ops.WriteCheckpointInput{
+		TaskID: taskID, AgentID: plannerID, Intent: "plan non-trivial integration repair",
+		ValidationPlan: "review plan and merge every coding descendant", FilesToModify: []string{planFile}, TDDNotRequired: "planning artifact only",
+	}); err != nil {
+		t.Fatalf("WriteCheckpoint(%s): %v", taskID, err)
+	}
 	if err := os.WriteFile(filepath.Join(worktree, planFile), []byte("reviewed integration repair plan\n"), 0o644); err != nil {
 		t.Fatalf("write repair plan: %v", err)
 	}
@@ -1190,12 +1196,6 @@ func completeIntegrationRepairPlan(t *testing.T, fixture *slicedLifecycleFixture
 	}
 	if err := ops.SetTaskOutput(fixture.root, &ops.SetTaskOutputInput{TaskID: taskID, AgentID: plannerID, Output: output}); err != nil {
 		t.Fatalf("SetTaskOutput(%s): %v", taskID, err)
-	}
-	if err := ops.WriteCheckpoint(fixture.root, &ops.WriteCheckpointInput{
-		TaskID: taskID, AgentID: plannerID, Intent: "plan non-trivial integration repair",
-		ValidationPlan: "review plan and merge every coding descendant", FilesToModify: []string{planFile}, TDDNotRequired: "planning artifact only",
-	}); err != nil {
-		t.Fatalf("WriteCheckpoint(%s): %v", taskID, err)
 	}
 	reviewCommit := testhelpers.MustGit(t, worktree, "rev-parse", "HEAD")
 	if _, err := ops.SubmitForReview(fixture.root, taskID, reviewCommit, plannerID); err != nil {
@@ -1235,21 +1235,21 @@ func prepareCodingTaskReview(t *testing.T, fixture *slicedLifecycleFixture, task
 		t.Fatalf("claimed coding task %s has no worktree", taskID)
 	}
 	worktree := filepath.Join(fixture.root, *task.Worktree)
+	testFile := strings.TrimSuffix(fileName, filepath.Ext(fileName)) + "_test.go"
+	if err := ops.WriteCheckpoint(fixture.root, &ops.WriteCheckpointInput{
+		TaskID: taskID, AgentID: coderID, Intent: "repair integration finding", ValidationPlan: "project validation", FilesToModify: []string{fileName, testFile},
+	}); err != nil {
+		t.Fatalf("WriteCheckpoint(%s): %v", taskID, err)
+	}
 	if err := os.WriteFile(filepath.Join(worktree, fileName), []byte(taskID+"\n"), 0o644); err != nil {
 		t.Fatalf("write coding fixture: %v", err)
 	}
-	testFile := strings.TrimSuffix(fileName, filepath.Ext(fileName)) + "_test.go"
 	if err := os.WriteFile(filepath.Join(worktree, testFile), []byte("package fixture\n"), 0o644); err != nil {
 		t.Fatalf("write coding test fixture: %v", err)
 	}
 	testhelpers.MustGit(t, worktree, "add", fileName, testFile)
 	message := fmt.Sprintf("repair integration attempt %d iteration %d", task.EffectiveAttempt(), task.Iteration)
 	testhelpers.MustGit(t, worktree, "commit", "-m", message)
-	if err := ops.WriteCheckpoint(fixture.root, &ops.WriteCheckpointInput{
-		TaskID: taskID, AgentID: coderID, Intent: "repair integration finding", ValidationPlan: "project validation", FilesToModify: []string{fileName, testFile},
-	}); err != nil {
-		t.Fatalf("WriteCheckpoint(%s): %v", taskID, err)
-	}
 	reviewCommit := testhelpers.MustGit(t, worktree, "rev-parse", "HEAD")
 	if _, err := ops.SubmitForReview(fixture.root, taskID, reviewCommit, coderID); err != nil {
 		t.Fatalf("SubmitForReview(%s): %v", taskID, err)
@@ -1282,17 +1282,17 @@ func prepareApprovedMutation(t *testing.T, fixture *slicedLifecycleFixture, task
 		t.Fatalf("claimed architecture task %s has no worktree", taskID)
 	}
 	worktree := filepath.Join(fixture.root, *task.Worktree)
-	if err := os.WriteFile(filepath.Join(worktree, fileName), []byte(taskID+"\n"), 0o644); err != nil {
-		t.Fatalf("write architecture fixture: %v", err)
-	}
-	testhelpers.MustGit(t, worktree, "add", fileName)
-	testhelpers.MustGit(t, worktree, "commit", "-m", "record architecture mutation")
 	if err := ops.WriteCheckpoint(fixture.root, &ops.WriteCheckpointInput{
 		TaskID: taskID, AgentID: architectID, Intent: "record architecture mutation",
 		ValidationPlan: "project validation", FilesToModify: []string{fileName},
 	}); err != nil {
 		t.Fatalf("WriteCheckpoint(%s): %v", taskID, err)
 	}
+	if err := os.WriteFile(filepath.Join(worktree, fileName), []byte(taskID+"\n"), 0o644); err != nil {
+		t.Fatalf("write architecture fixture: %v", err)
+	}
+	testhelpers.MustGit(t, worktree, "add", fileName)
+	testhelpers.MustGit(t, worktree, "commit", "-m", "record architecture mutation")
 	if err := ops.SetTaskOutput(fixture.root, &ops.SetTaskOutputInput{TaskID: taskID, AgentID: architectID, Output: []models.OutputEntry{
 		{Desc: "plan the mutation", DoneWhen: "mutation planned", Scope: fileName, SpecRef: "README.md", ArchRef: "README.md#Test"},
 	}}); err != nil {

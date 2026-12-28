@@ -23,6 +23,11 @@ func (s *submissionRun) finalize() (*SubmitForReviewResult, error) {
 		return nil, err
 	}
 	receipt := s.receipt
+	published, err := captureWriteBoundary(s.git, s.taskID, s.worktreePath)
+	if err != nil {
+		return nil, err
+	}
+	s.published = published
 	outcome, notice, err := s.publish(receipt)
 	if err != nil {
 		return nil, err
@@ -211,14 +216,17 @@ func (s *submissionRun) applySubmission(current *models.State, task *models.Task
 	// the coder's changes (not integration commits that landed since claim).
 	task.BaseCommit = &s.rebaseBase
 
-	task.History = append(task.History, models.TaskHistoryEntry{
+	event := models.TaskHistoryEntry{
 		Time:                  now,
 		Event:                 models.TaskEventSubmittedForReview,
 		Agent:                 &s.agentID,
 		Commit:                &s.postRebaseCommit,
 		SubmissionInputCommit: s.preRebaseCommit,
 		SubmissionAttempt:     task.EffectiveAttempt(),
-	})
+	}
+	observeChanges(task, s.changes, observedAtSubmission, now)
+	replaceBoundary(task, s.published, &event)
+	task.History = append(task.History, event)
 
 	task.HandoffEvents = append(task.HandoffEvents, models.HandoffEvent{
 		Timestamp: now,

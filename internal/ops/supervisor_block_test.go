@@ -74,6 +74,11 @@ func TestSupervisorBlockReviewerResubmitUnchanged(t *testing.T) {
 	if err != nil || replay.Outcome != models.LifecycleAlreadyCompleted || replay.SafeAction != string(LifecycleSafeActionStop) {
 		t.Fatalf("implicit retry = %+v, %v, want the original receipt and stop", replay, err)
 	}
+	// The direct assignment is a new claim, so it needs its own checkpoint.
+	if err := WriteCheckpointWithAuthority(f.root, &WriteCheckpointInput{TaskID: task.ID, AgentID: f.authority.ID,
+		Intent: "resubmit unchanged", ValidationPlan: "check review.txt", TDDNotRequired: "text-only edit"}, f.authority); err != nil {
+		t.Fatal(err)
+	}
 	opts := ownershipRequestOptions(t, f.bb, "review-after-repair")
 	fresh, err := SubmitForReviewWithAuthorityAndOptions(f.root, task.ID, sha, f.authority, opts)
 	if err != nil || fresh.Outcome != models.LifecycleCompleted {

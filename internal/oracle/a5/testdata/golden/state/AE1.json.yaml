@@ -239,6 +239,8 @@ tasks:
       worktree: .worktrees/task-1
       base_commit: <commit:plan>
       iteration: 1
+      write_boundary:
+        commit: <commit:candidate>
       parent_task: parent-1
       review_commit: <commit:candidate>
       acceptance_source:

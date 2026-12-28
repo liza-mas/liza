@@ -46,7 +46,7 @@ func takeOverStrandedDoerClaim(bb *db.Blackboard, statePath string, state *model
 
 	lock := filelock.New(claimTaskWorktreeLockPath(statePath, task.ID))
 	err = lock.WithLockOperation(claimTaskTakeoverLockOperation, func() error {
-		return lifecycleMutation(bb, authority)(func(state *models.State) error {
+		return lifecycleMutation(bb, authority)(keepReleasedWork(bb, isTask(task.ID), func(state *models.State) error {
 			if err := RequireWorkAdmitted(state, claimTaskOperation); err != nil {
 				return err
 			}
@@ -85,7 +85,7 @@ func takeOverStrandedDoerClaim(bb *db.Blackboard, statePath string, state *model
 				PreviousAssignee: &holder,
 			})
 			return nil
-		})
+		}))
 	})
 	if err != nil {
 		return nil, nil, err

@@ -106,11 +106,11 @@ func TestK7VocabularySpelling(t *testing.T) {
 			name: "preservedClaimRecovery",
 			got: []string{
 				string(preservedClaimRetryRebase), string(preservedClaimResolveConflict),
-				string(preservedClaimRepairBase), string(preservedClaimCleanWorktree),
+				string(preservedClaimRepairBase), string(preservedClaimCleanWorktree), string(preservedClaimUncoveredDrafts),
 			},
 			want: []string{
 				"retry_preserved_claim_rebase", "resolve_preserved_claim_rebase_conflict",
-				"repair_preserved_claim_base", "clean_preserved_claim_worktree",
+				"repair_preserved_claim_base", "clean_preserved_claim_worktree", "recover_uncheckpointed_drafts",
 			},
 		},
 		{

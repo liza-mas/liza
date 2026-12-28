@@ -468,6 +468,10 @@ func checkRefusedIntegrationFix(t *testing.T, assignTo string) {
 	if task.ReviewCommit != nil || task.ApprovedBy != nil || task.ApprovalCount() != 0 || task.IntegrationFailure != nil || task.MergeCommit != nil {
 		t.Fatal("resumed repair inherited stale submission evidence")
 	}
+	if err := WriteCheckpointWithAuthority(f.root, &WriteCheckpointInput{TaskID: task.ID, AgentID: f.authority.ID,
+		Intent: "repair the conflict", ValidationPlan: "check review.txt", TDDNotRequired: "text-only edit", FilesToModify: []string{"review.txt"}}, f.authority); err != nil {
+		t.Fatal(err)
+	}
 	wt := g.GetWorktreePath(task.ID)
 	if err := os.WriteFile(filepath.Join(wt, "review.txt"), []byte("repaired\n"), 0o644); err != nil {
 		t.Fatal(err)

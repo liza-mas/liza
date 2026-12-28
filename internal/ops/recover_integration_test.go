@@ -130,6 +130,7 @@ func TestRecoverIntegrationPreservesEvidenceAndReplays(t *testing.T) {
 	}
 	if err := WriteCheckpoint(f.projectRoot, &WriteCheckpointInput{
 		TaskID: next.ID, AgentID: analystID, Intent: "analyze recovered integration source",
+		FilesToModify:  []string{"recovered-report.md"},
 		ValidationPlan: "review integration after planning settled", TDDNotRequired: "read-only integration analysis",
 	}); err != nil {
 		t.Fatalf("checkpoint recovered analysis: %v", err)

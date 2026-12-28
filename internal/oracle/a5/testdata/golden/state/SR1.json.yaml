@@ -207,6 +207,8 @@ tasks:
       worktree: .worktrees/task-1
       base_commit: <commit:base>
       iteration: 1
+      write_boundary:
+        commit: <commit:candidate>
       review_commit: <commit:candidate>
       lease_expires: <TIME>
       spec_ref: ""
