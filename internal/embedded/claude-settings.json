@@ -77,6 +77,16 @@
         "matcher": "Read",
         "hooks": [
           {
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/rtk-guard.sh\"",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/worktree-path-guard.sh\"",
             "timeout": 5,
             "type": "command"
@@ -268,11 +278,7 @@
       "Bash(eslint:*)",
       "Bash(prettier:*)",
       "Bash(tsc:*)",
-      "Bash(vitest:*)",
-      "Bash(rtk:*)",
-      "Bash(rtk grep:*)",
-      "Bash(rtk proxy:*)",
-      "Read(~/.local/share/rtk/tee/**)"
+      "Bash(vitest:*)"
     ]
   }
 }

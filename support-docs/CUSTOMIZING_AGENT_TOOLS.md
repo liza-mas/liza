@@ -319,15 +319,45 @@ agent prompt file, decline or remove them. §BRAND_NAME_TITLE§ owns RTK guidanc
 `AGENT_TOOLS.md`; duplicate vendor instructions can conflict with §BRAND_NAME_TITLE§'s
 fallback and mode-specific rules.
 
-RTK's Claude Code hook (`rtk hook claude`) answers Bash `PreToolUse` with a
-rewritten `rtk ...` command and `permissionDecision: "allow"`. Claude Code
-matches native permission rules against the rewritten command, so native
-`Bash(...)` deny and ask rules stop matching any command RTK rewrites, and RTK's
-allow lets it run. Policy hooks still receive the original command, and their
-deny overrides RTK's allow. Enforce Bash denials with `bash-policy` in `on`
-mode (see Bash Policy in [Configuration](CONFIGURATION.md)), not with native
-rules; `dry-run` and `off` modes enforce nothing. Observed with RTK 0.49.0 and
-Claude Code 2.1.287.
+Agents type `rtk` themselves, before every program they run, in each part of a chain
+or pipeline. Shell builtins and keywords (`cd`, `test`, `export`, `for`) stay bare:
+RTK's hook does not rewrite them, and `rtk cd` fails. RTK's Claude Code hook (`rtk hook claude`, added to
+`~/.claude/settings.json` by `rtk init -g`) is not needed for that and has a cost:
+
+- **In auto mode**, Claude Code's server reviews the command as the model wrote it.
+  When the hook then adds a missing `rtk`, the command that runs is not the one
+  that was reviewed, and Claude Code can refuse it and later calls of the same
+  response ("a hook changed this call's input after auto mode reviewed it").
+- **In every mode**, it returns `permissionDecision: "allow"` when it finds the
+  command covered by your allow rules, and Claude Code matches your native rules
+  against the rewritten command.
+
+The hook leaves a command alone when every program in it has its `rtk`, but one
+forgotten prefix is enough for a rewrite. Only removing the `rtk hook claude` entry
+from `~/.claude/settings.json` guarantees that the reviewed command is the one that
+runs. Observed with RTK 1.0.0 and Claude Code 2.1.358.
+
+**Your own Bash rules need an `rtk` form, with or without the hook.** A native deny
+or ask rule such as `Bash(git push:*)` does not match `rtk git push`: add
+`Bash(rtk git push:*)`, or enforce denials with `bash-policy` in `on` mode, which
+judges the command without the prefix (see Bash Policy in
+[Configuration](CONFIGURATION.md)); its `dry-run` and `off` modes enforce nothing.
+In permission modes that ask, `rtk` commands prompt until you allow the ones you
+want. Do not allow `Bash(rtk:*)`: RTK runs any command it does not know, so that
+rule approves everything, without review.
+
+**After an upgrade**, projects set up by a release that shipped `Bash(rtk:*)` need
+these steps, in this order. Do the first in every project that shares the
+installation before the second: the old rule together with the typed prefix skips
+review.
+
+1. In each project, `§BRAND_BINARY_NAME§ init --claude`, without a goal, and accept
+   the settings merge. It removes the retired rules, names them, and adds the guard
+   for reads of RTK's tee files. Declining the merge keeps the old rules.
+2. `§BRAND_BINARY_NAME§ setup --force`, which refreshes the installed
+   `AGENT_TOOLS.md`.
+3. In each project, `§BRAND_BINARY_NAME§ refresh-project`, which refreshes the hook
+   scripts and any system-prompt files built from the contract.
 
 ## Safer Default Direction For Multi-Agent Use
 

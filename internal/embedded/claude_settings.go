@@ -112,6 +112,9 @@ func WriteClaudeSettingsWithOptions(projectRoot string, reader *bufio.Reader, op
 		if mode, ok := existingDefaultMode(existing.settings); ok {
 			fmt.Printf("Removing permissions.defaultMode (%q) from %s — project-scope settings do not reliably set the permission mode; set it in your own Claude settings instead.\n", mode, settingsPath)
 		}
+		if rules := existingRetiredAllowRules(existing.settings); len(rules) > 0 {
+			fmt.Printf("Removing retired permissions.allow rules from %s: %s — an earlier release shipped them, and they approve commands nobody reviewed.\n", settingsPath, strings.Join(rules, ", "))
+		}
 		if err := refreshDriftedHookEntries(lizaSettings, existing.settings, settingsPath, reader, opts); err != nil {
 			return err
 		}
@@ -177,8 +180,38 @@ func mergeSettings(liza, existing map[string]any) map[string]any {
 	return result
 }
 
+// retiredAllowRules are rules earlier releases shipped. "Bash(rtk:*)" approves
+// any command typed behind rtk, which runs commands it does not know, so
+// Claude Code's auto mode never reviews them (ADR-0270).
+var retiredAllowRules = []string{
+	"Bash(rtk:*)",
+	"Bash(rtk grep:*)",
+	"Bash(rtk proxy:*)",
+	"Read(~/.local/share/rtk/tee/**)",
+}
+
+func isRetiredAllowRule(rule any) bool {
+	name, ok := rule.(string)
+	return ok && slices.Contains(retiredAllowRules, name)
+}
+
+// existingRetiredAllowRules reports the retired rules a settings file holds, so
+// the caller can tell the user they are being removed.
+func existingRetiredAllowRules(settings map[string]any) []string {
+	perms, _ := settings["permissions"].(map[string]any)
+	allow, _ := perms["allow"].([]any)
+	var rules []string
+	for _, rule := range allow {
+		if isRetiredAllowRule(rule) {
+			rules = append(rules, rule.(string))
+		}
+	}
+	return rules
+}
+
 // mergePermissions merges permission objects.
-// Existing values override liza defaults, except "allow" which is unioned.
+// Existing values override liza defaults, except "allow" which is unioned,
+// minus the rules earlier releases shipped and this one retired.
 //
 // "defaultMode" is dropped unconditionally: project-scope settings are only
 // inconsistently honored by Claude Code (some values activate, others are
@@ -204,6 +237,9 @@ func mergePermissions(liza, existing map[string]any) map[string]any {
 		}
 	}
 	delete(result, "defaultMode")
+	if allow, ok := result["allow"].([]any); ok {
+		result["allow"] = slices.DeleteFunc(slices.Clone(allow), isRetiredAllowRule)
+	}
 
 	return result
 }
@@ -237,7 +273,7 @@ func mergeTopLevelAdditionalDirectories(result map[string]any, value any) {
 
 // mergeHooks merges hook configurations.
 // For each hook event (e.g. "PreToolUse"), the entry arrays are concatenated.
-// Duplicate entries (same command string) are deduplicated.
+// Duplicate entries (same matcher and command string) are deduplicated.
 func mergeHooks(liza, existing map[string]any) map[string]any {
 	result := make(map[string]any)
 	maps.Copy(result, liza)
@@ -365,15 +401,21 @@ func hookEntryIdentity(entry any) string {
 	if len(commands) == 0 {
 		return ""
 	}
-	matcher, _ := entry.(map[string]any)["matcher"].(string)
-	return matcher + "\x00" + strings.Join(commands, "\x00")
+	return hookEntryMatcher(entry) + "\x00" + strings.Join(commands, "\x00")
+}
+
+// hookEntryMatcher returns an entry's matcher; "" matches every tool.
+func hookEntryMatcher(entry any) string {
+	fields, _ := entry.(map[string]any)
+	matcher, _ := fields["matcher"].(string)
+	return matcher
 }
 
 func hookEntryLabel(event string, entry any) string {
 	commands := hookEntryCommands(entry)
 	command := commands[len(commands)-1]
 	script := strings.Trim(command[strings.LastIndex(command, "/")+1:], `"`)
-	if matcher, _ := entry.(map[string]any)["matcher"].(string); matcher != "" {
+	if matcher := hookEntryMatcher(entry); matcher != "" {
 		return fmt.Sprintf("%s[%s] %s:", event, matcher, script)
 	}
 	return fmt.Sprintf("%s %s:", event, script)
@@ -428,27 +470,23 @@ func hookFieldValue(fields map[string]any, key string) string {
 	return string(encoded)
 }
 
-// unionHookEntries preserves every existing entry verbatim. Existing commands
-// take precedence over generated entries on exact collision.
+// unionHookEntries preserves every existing entry verbatim and adds the managed
+// entries it does not cover. An existing command covers a managed one for the
+// same matcher, alone or bundled with others, or for every tool when it has no
+// matcher. A command registered for one tool does not cover it for another.
 func unionHookEntries(a, b []any) []any {
-	existingCmds := make(map[string]bool)
+	covered := make(map[string]bool)
 	for _, entry := range b {
 		for _, cmd := range hookEntryCommands(entry) {
-			existingCmds[cmd] = true
+			covered[hookEntryMatcher(entry)+"\x00"+cmd] = true
 		}
 	}
 
-	// Add liza entries whose commands don't collide with existing.
 	var result []any
 	for _, entry := range a {
-		cmds := hookEntryCommands(entry)
-		collides := false
-		for _, cmd := range cmds {
-			if existingCmds[cmd] {
-				collides = true
-				break
-			}
-		}
+		collides := slices.ContainsFunc(hookEntryCommands(entry), func(cmd string) bool {
+			return covered[hookEntryMatcher(entry)+"\x00"+cmd] || covered["\x00"+cmd]
+		})
 		if !collides {
 			result = append(result, entry)
 		}

@@ -1,5 +1,5 @@
 + .liza directory 0755 -
-+ .liza/AGENT_TOOLS.md file 0644 b35426310d31d06ca9f3e06e1ab2e6e9c705b174b6b0fad6d19d811a51e74270
++ .liza/AGENT_TOOLS.md file 0644 4be05a07f387f4178e9eb09230f1c3a4cecb1dc6f194e1f033a1ab71e5d89710
 + .liza/COLLABORATION_CONTINUITY.md file 0644 b0e072990ea3a6ab47e62480132acc31a8d65f9e8759c471da2f1d55c01584d0
 + .liza/CORE.md file 0644 6db4ce24e8e2ab18cc38301645cae9b40e715424de573c69b1a0c1243a2a9e27
 + .liza/MULTI_AGENT_MODE.md file 0644 da4ed6c826b12893cf74e13276159a26afbb7780f5adcaf7f96c85c567a9b3fc
@@ -139,8 +139,8 @@
 + .liza/skills/white-box-red-testing/scripts/discover_targets.py file 0644 4ccfb3e121d97ba6c2e81fd24c165b7936e0fd1f310af4efe6593da07f3a875c
 + .liza/support-docs directory 0755 -
 + .liza/support-docs/ADVERSARIAL_PAIRING.md file 0644 6fc80354a339102286398b0feeb2b5b0f790bb103b122ee5e75482cf2b9f7770
-+ .liza/support-docs/CONFIGURATION.md file 0644 69c60bd410c6397e1e08709557ef1b948cf71776f88e086e19c1102badd28f85
-+ .liza/support-docs/CUSTOMIZING_AGENT_TOOLS.md file 0644 94ce9753f1cc06de37f3beee23bfd2535e6c2319e20eb12aac395d8cd824389d
++ .liza/support-docs/CONFIGURATION.md file 0644 97b3ba31a0b728345960c214186ccbff686204ca39277481068d9dc0f1cbd3ab
++ .liza/support-docs/CUSTOMIZING_AGENT_TOOLS.md file 0644 6ce950830d416572bd8c88750b123f3fea2fdba93f311e331da7976802ac4f35
 + .liza/support-docs/SUPPORT.md file 0644 7e6b79e6da563df639c6fc4033cd374bb6e06c84a5bcdadd234891f4e35eedd2
 + .liza/support-docs/TOOLCHAIN.md file 0644 8a813563149821ecb9bf827c99ac881d60ea093f9db0064ca2b74e5f78edf161
 + .liza/support-docs/TROUBLESHOOTING.md file 0644 23392437f51463d8892e646977b5ef9fbd74a63ce68c3375d89e7059a71c84a9

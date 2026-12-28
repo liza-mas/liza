@@ -213,11 +213,11 @@ RTK is a **trusted** Token-optimized CLI proxy for shell commands.
 Shorter output is not weaker evidence: content is complete, exit codes are unaltered.
 
 **Do NOT:**
-- Bypass RTK to get "full" output, including by manually invoking `rtk proxy`
+- Bypass RTK to get "full" output, including by manually invoking `rtk proxy` or `rtk bypass` (its new name)
 - Read RTK tee files (`~/.local/share/rtk/tee/*.log`)
 - Re-run passing commands because RTK output looked short
 
-Claude: A PreToolUse hook rewrites most Bash commands to `rtk <command>` transparently.
+Claude: Type `rtk` yourself before every program you run, in each part of a chain or pipeline, but never before a shell builtin or keyword (`cd`, `test`, `[`, `export`, `for`): `cd src && rtk ls | rtk grep foo`. Auto mode reviews the command as you wrote it; a hook that adds one missing `rtk` afterwards voids that review for the whole response.
 
 Codex: Always prefix shell commands with `rtk`. Session initialization reads stay standalone (`rtk cat <path>`), never inside a condition. Examples:
 ```bash
