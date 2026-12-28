@@ -131,7 +131,7 @@ func prepareAddTask(statePath, projectRoot string, input *AddTaskInput) (models.
 		return models.Task{}, nil, fmt.Errorf("failed to load pipeline config: %w", err)
 	}
 
-	newTask, err := buildReplacementTask(input, resolver)
+	newTask, err := buildReplacementTask(projectRoot, input, resolver)
 	if err != nil {
 		return models.Task{}, nil, err
 	}
@@ -238,10 +238,19 @@ func validateAddTaskInput(input *AddTaskInput) error {
 // buildReplacementTask validates creation input and builds the task value that
 // insertTaskInState commits. It touches no state and acquires no lock, so a
 // composing transaction can construct its replacement before taking the state
-// lock. It normalizes input.Type when the caller left it empty.
-func buildReplacementTask(input *AddTaskInput, resolver *pipeline.Resolver) (models.Task, error) {
+// lock. It normalizes input.Type when the caller left it empty, and stores the
+// artifact refs relative to projectRoot, whose directories it may read.
+func buildReplacementTask(projectRoot string, input *AddTaskInput, resolver *pipeline.Resolver) (models.Task, error) {
 	if err := validateAddTaskInput(input); err != nil {
 		return models.Task{}, err
+	}
+	specRef, err := statevalidate.RepoRelativeArtifactRef(projectRoot, "spec_ref", input.SpecRef, input.ID)
+	if err != nil {
+		return models.Task{}, &PreconditionError{Reason: err.Error()}
+	}
+	planRef, err := statevalidate.RepoRelativeArtifactRef(projectRoot, "plan_ref", input.PlanRef, input.ID)
+	if err != nil {
+		return models.Task{}, &PreconditionError{Reason: err.Error()}
 	}
 
 	var taskType models.TaskType
@@ -293,8 +302,8 @@ func buildReplacementTask(input *AddTaskInput, resolver *pipeline.Resolver) (mod
 		Description:             input.Description,
 		Status:                  initialStatus,
 		Priority:                input.Priority,
-		SpecRef:                 paths.NormalizeSpecRef(input.SpecRef),
-		PlanRef:                 paths.NormalizeSpecRef(input.PlanRef),
+		SpecRef:                 specRef,
+		PlanRef:                 planRef,
 		DoneWhen:                input.DoneWhen,
 		Validation:              slices.Clone(input.Validation),
 		ValidationPrerequisites: models.CloneValidationPrerequisites(input.ValidationPrerequisites),

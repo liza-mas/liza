@@ -127,6 +127,85 @@ func (c *artifactRefCollector) add(field, raw, taskID string, outputIndex *int) 
 	return nil
 }
 
+// RepoRelativeArtifactRef returns ref as the clean path of a file relative to
+// projectRoot, its #fragment kept byte for byte, or an *ArtifactRefError when
+// the path leaves the project. Creation stores this form because pinned lookup
+// reads <revision>:<path>, which only a repository-relative path can satisfy.
+func RepoRelativeArtifactRef(projectRoot, field, ref, taskID string) (string, error) {
+	if ref == "" {
+		return "", nil
+	}
+	refFile := paths.SplitRefFile(ref)
+	path, err := repoRelativeArtifactPath(projectRoot, refFile)
+	if err == nil && paths.SplitRefFile(path) != path {
+		// A resolved link led to a name holding "#": the ref would be cut there.
+		err = &artifactRefNormalizeError{cause: artifactRefInvalidPathSyntaxCause}
+	}
+	if err != nil {
+		return "", &ArtifactRefError{Field: field, Value: ref, TaskID: taskID, Cause: err.cause}
+	}
+	return path + ref[len(refFile):], nil
+}
+
+// repoRelativeArtifactPath maps a task worktree path to the project file of the
+// same name. Only a prefix at the project root is one: the marker deeper down
+// is another project's. The mapped path is located in turn, as a link there may
+// lead elsewhere, but mapped only once: a link back into a worktree would never
+// settle. A path still in a worktree has no project form and keeps its prefix,
+// which task validation refuses.
+func repoRelativeArtifactPath(projectRoot, refFile string) (string, *artifactRefNormalizeError) {
+	path, err := locateArtifactPath(projectRoot, refFile)
+	if err != nil || !strings.HasPrefix(path, paths.WorktreesDirName+"/") {
+		return path, err
+	}
+	return locateArtifactPath(projectRoot, paths.NormalizeSpecRef(path))
+}
+
+// locateArtifactPath compares the ref with the project after resolving the
+// symlinks above the file, so an aliased project root still matches and a
+// linked directory cannot lead outside. The file itself stays unresolved: the
+// existence check refuses a symlinked artifact.
+func locateArtifactPath(projectRoot, refFile string) (string, *artifactRefNormalizeError) {
+	absRoot, err := filepath.Abs(projectRoot)
+	if err != nil {
+		return "", &artifactRefNormalizeError{cause: artifactRefAbsoluteOutsideRepoCause}
+	}
+	absRef, outside := refFile, artifactRefAbsoluteOutsideRepoCause
+	if !paths.IsAbsAnyPlatform(refFile) {
+		cleaned, err := normalizeRelativeArtifactRefPath(refFile)
+		if err != nil {
+			return "", err
+		}
+		absRef, outside = filepath.Join(absRoot, filepath.FromSlash(cleaned)), artifactRefPathTraversalCause
+	}
+	path, refErr := normalizeAbsoluteArtifactRefPath(
+		filepath.Join(resolveExistingAncestors(filepath.Dir(absRef)), filepath.Base(absRef)), resolveExistingAncestors(absRoot))
+	if refErr != nil {
+		if refErr.cause == artifactRefAbsoluteOutsideRepoCause {
+			refErr.cause = outside
+		}
+		return "", refErr
+	}
+	// Another platform's absolute path joined to the root looks relative.
+	if paths.IsAbsAnyPlatform(path) {
+		return "", &artifactRefNormalizeError{cause: artifactRefAbsoluteOutsideRepoCause}
+	}
+	return path, nil
+}
+
+// resolveExistingAncestors resolves the symlinks of the part of dir that exists
+// on disk; a file present only on the integration branch may lack its directory.
+func resolveExistingAncestors(dir string) string {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		return resolved
+	}
+	parent := filepath.Dir(dir)
+	if parent == dir {
+		return dir
+	}
+	return filepath.Join(resolveExistingAncestors(parent), filepath.Base(dir))
+}
+
 type artifactRefNormalizeError struct {
 	cause string
 }

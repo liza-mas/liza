@@ -71,6 +71,8 @@ type replacePass struct {
 	request             LifecycleRequest
 	base                *PreservedTaskBase
 	baseErr             error
+	replacement         models.Task
+	replacementErr      error
 	acceptance          acceptanceCreationCheck
 	runtimeInputVerdict func(operation string, observed *models.Task) error
 

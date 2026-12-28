@@ -386,3 +386,81 @@ func TestReplaceTask_ChangedDependenciesKeepAllocation(t *testing.T) {
 		t.Fatalf("claim did not adopt the inherited allocation: %+v", source)
 	}
 }
+
+// An absolute spelling of a contract-carrying allocation names the same section
+// as the relative one, so creation judges both alike instead of skipping the
+// acceptance check for a path it cannot look up.
+func TestAddTask_JudgesAbsoluteAllocationLikeRelative(t *testing.T) {
+	f := newAcceptanceCreationFixture(t)
+	before := replacementBytes(t, f.statePath)
+	err := addAdHoc(t, f, adHocCodingInput(filepath.ToSlash(f.root)+"/"+creationPlanRef))
+	requireCreationRefusal(t, f, before, err, "add-task", "plan_ref")
+}
+
+func TestReplaceTask_StoresRepositoryRelativeRefs(t *testing.T) {
+	f := newAcceptanceCreationFixture(t)
+	f.input.Replacement.SpecRef = filepath.ToSlash(f.root) + "/" + creationGoalRef
+	f.input.Replacement.PlanRef = filepath.ToSlash(f.root) + "/" + creationPlanRef
+	if _, err := f.run(); err != nil {
+		t.Fatalf("replace-task: %v", err)
+	}
+	replacement := replacementState(t, f).FindTask(f.input.Replacement.ID)
+	if replacement == nil {
+		t.Fatal("replacement was not stored")
+	}
+	if replacement.SpecRef != creationGoalRef || replacement.PlanRef != creationPlanRef {
+		t.Fatalf("stored refs = %q, %q; want %q, %q", replacement.SpecRef, replacement.PlanRef, creationGoalRef, creationPlanRef)
+	}
+}
+
+// linkCurrentPlans points <root>/current at target, replacing an earlier link.
+func linkCurrentPlans(t *testing.T, f replacementFixture, target string) {
+	t.Helper()
+	link := filepath.Join(f.root, "current")
+	if err := os.Remove(link); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+}
+
+// Admission judges the allocation outside the state lock. A directory link that
+// moves before the lock must not store another plan under that verdict.
+func TestReplaceTask_StoresTheAllocationAdmissionJudged(t *testing.T) {
+	t.Run("link moved to a contract the task would fail", func(t *testing.T) {
+		f := newAcceptanceCreationFixture(t)
+		plain := testhelpers.CreateSpecFile(t, f.root, "plain/acceptance-plan.md", "# Plan\n\n## Task 1\nNo contract.\n")
+		linkCurrentPlans(t, f, filepath.Dir(plain))
+		f.input.Replacement.PlanRef = "current/acceptance-plan.md#Task 1"
+		f.input.Replacement.Validation = append(f.input.Replacement.Validation, "ruff check .")
+		bb := db.For(f.statePath)
+		replaceTaskCandidateTestHooks.Store(bb, replaceTaskTestHooks{beforeLock: func() { linkCurrentPlans(t, f, filepath.Join(f.root, "specs")) }})
+		t.Cleanup(func() { replaceTaskCandidateTestHooks.Delete(bb) })
+
+		if _, err := f.run(); err != nil {
+			t.Fatalf("replace-task: %v", err)
+		}
+		if got := replacementState(t, f).FindTask("replacement").PlanRef; got != "specs/plain/acceptance-plan.md#Task 1" {
+			t.Fatalf("stored plan_ref = %q, want the plan admission judged", got)
+		}
+	})
+
+	t.Run("refused ref made valid before the lock", func(t *testing.T) {
+		f := newAcceptanceCreationFixture(t)
+		linkCurrentPlans(t, f, t.TempDir())
+		f.input.Replacement.PlanRef = "current/acceptance-plan.md#Task 1"
+		f.input.Replacement.Validation = append(f.input.Replacement.Validation, "ruff check .")
+		bb := db.For(f.statePath)
+		replaceTaskCandidateTestHooks.Store(bb, replaceTaskTestHooks{beforeLock: func() { linkCurrentPlans(t, f, filepath.Join(f.root, "specs")) }})
+		t.Cleanup(func() { replaceTaskCandidateTestHooks.Delete(bb) })
+		before := replacementBytes(t, f.statePath)
+
+		if _, err := f.run(); err == nil || !strings.Contains(err.Error(), "plan_ref points outside repository") {
+			t.Fatalf("err = %v, want the refusal admission reached", err)
+		}
+		if string(before) != string(replacementBytes(t, f.statePath)) {
+			t.Fatal("refused replacement changed state")
+		}
+	})
+}

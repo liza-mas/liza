@@ -32,10 +32,10 @@ func (p *replacePass) decide(candidate *models.State, source *models.Task) (mode
 	if candidate.FindTask(p.input.Replacement.ID) != nil {
 		return models.Task{}, replacementConflict(source, p.request, replaceFieldReplacementID, fmt.Errorf("replacement task ID already exists"))
 	}
-	replacement, err := buildReplacementTask(&p.input.Replacement, p.pb.resolver)
-	if err != nil {
-		return models.Task{}, err
+	if p.replacementErr != nil {
+		return models.Task{}, p.replacementErr
 	}
+	replacement := p.replacement
 	inheritReplacementLineage(&replacement, source)
 	// The acceptance check ran on a pre-lock snapshot. Its result holds
 	// only while the parent evidence it read is unchanged.

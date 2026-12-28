@@ -521,6 +521,13 @@ fragment stripping leaves an empty path, the path traverses outside the
 repository, or an absolute ref cannot be safely normalized to a repo-relative
 path.
 
+Task creation (`add-task`, `add-tasks`, `replace-task`) stores `spec_ref` and
+`plan_ref` in that repo-relative form, whatever spelling the input used: an
+absolute path inside the repository, a task worktree path or an uncleaned path is
+converted, and the fragment is kept byte for byte. A path outside the repository,
+directly or through a linked directory, is refused before the task is stored.
+Pinned lookup reads `<revision>:<path>`, which no other form can satisfy.
+
 Candidate integration validation strips the optional fragment and checks the
 repo-relative path against the candidate Git tree before integration ref
 advancement. It protects goal refs, task-level refs, already-MERGED tasks'

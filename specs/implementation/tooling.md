@@ -345,6 +345,10 @@ liza add-task --id TASK_ID --desc DESCRIPTION --spec SPEC_REF \
 # validation degraded.
 ```
 
+`--spec` is resolved against the working directory; a spec reference in a
+`--file` or `--tasks-file` payload is relative to the project root. Both are
+stored repository-relative, and a path outside the repository is refused.
+
 Task creation records `Added task <id>` in alignment history. The complete
 description remains on the task and in the activity log, so description length
 does not consume the alignment summary's 4096-byte budget. Batch creation uses

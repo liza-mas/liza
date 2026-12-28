@@ -1414,3 +1414,13 @@ func TestResolvedReferenceContextParentCarrierWithAgreeingScalarFragments(t *tes
 	}
 	requireContextCounts(t, context, map[string]int{"SCOPE-A-TEXT": 1, "ARCH-SHARED-TEXT": 1, "SCOPE-B-TEXT": 0, `SECTION "specs/arch.md#Scope B" @ `: 1})
 }
+
+// A scalar ref whose file is not committed at integration HEAD keeps the
+// worktree-first route: no blob is read, and the lookup is not an error.
+func TestLoadScalarCarrierAbsentAtHeadReadsNoBlob(t *testing.T) {
+	repo := &countingReferenceRepository{}
+	carrier, strict, err := loadScalarCarrier(repo, "head", "specs/draft.md#Rule", nil)
+	if err != nil || strict || carrier.Path != "" {
+		t.Fatalf("carrier = %+v, strict = %v, err = %v; want the non-strict route", carrier, strict, err)
+	}
+}

@@ -3,6 +3,7 @@ package statevalidate
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -263,6 +264,84 @@ func TestCollectArtifactRefsRejectsInvalidRefsWithOwnerDiagnostics(t *testing.T)
 			}
 			if tt.wantOutput != nil && details["output_index"] != *tt.wantOutput {
 				t.Errorf("SafeDetails output_index = %v, want %d", details["output_index"], *tt.wantOutput)
+			}
+		})
+	}
+}
+
+func TestRepoRelativeArtifactRef(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(base, "project")
+	testhelpers.CreateSpecFile(t, root, "goal.md", "# Goal\n")
+
+	type refCase struct{ root, ref, want, wantCause string }
+	cases := map[string]refCase{
+		"empty ref stays absent":               {ref: "", want: ""},
+		"clean ref":                            {ref: "specs/goal.md", want: "specs/goal.md"},
+		"path cleaned, fragment kept":          {ref: "./specs//goal.md#A//B ../C", want: "specs/goal.md#A//B ../C"},
+		"fragment naming a worktree":           {ref: "specs/goal.md#see .worktrees/t/x", want: "specs/goal.md#see .worktrees/t/x"},
+		"directory only on integration":        {ref: filepath.Join(root, "merged", "deep", "x.md"), want: "merged/deep/x.md"},
+		"worktree of the project":              {ref: filepath.Join(root, ".worktrees", "t", "specs", "goal.md") + "#A", want: "specs/goal.md#A"},
+		"worktree marker of a nested project":  {ref: "vendor/.worktrees/t/x.md", want: "vendor/.worktrees/t/x.md"},
+		"worktree prefix that cannot be cut":   {ref: ".worktrees/t/../x.md", want: ".worktrees/x.md"},
+		"worktree ref climbing to the project": {ref: ".worktrees/t/../../specs/goal.md", want: "specs/goal.md"},
+		"drive path inside a worktree":         {ref: ".worktrees/t/C:/x.md", want: ".worktrees/t/C:/x.md"},
+
+		"no path before the fragment": {ref: "#A", wantCause: artifactRefEmptyPathCause},
+		"project root itself":         {ref: root, wantCause: artifactRefEmptyPathCause},
+		"traversal":                   {ref: "specs/../../x.md", wantCause: artifactRefPathTraversalCause},
+		"absolute outside":            {ref: filepath.Join(base, "x.md"), wantCause: artifactRefAbsoluteOutsideRepoCause},
+		"sibling sharing the prefix":  {ref: root + "-other/x.md", wantCause: artifactRefAbsoluteOutsideRepoCause},
+		"drive path":                  {ref: "C:/x.md", wantCause: artifactRefAbsoluteOutsideRepoCause},
+		"drive path joined to root":   {ref: filepath.ToSlash(root) + "/C:/x.md", wantCause: artifactRefAbsoluteOutsideRepoCause},
+	}
+	alias := filepath.Join(base, "alias")
+	if err := os.Symlink(root, alias); err != nil {
+		t.Logf("linked cases not run, symlinks unavailable: %v", err)
+	} else {
+		if err := os.Symlink(filepath.Join(root, "specs"), filepath.Join(root, "docs")); err != nil {
+			t.Fatal(err)
+		}
+		cases["ref through an alias of the root"] = refCase{ref: filepath.Join(alias, "specs", "goal.md"), want: "specs/goal.md"}
+		cases["root given as an alias"] = refCase{root: alias, ref: filepath.Join(root, "specs", "goal.md"), want: "specs/goal.md"}
+		cases["uncreated directory under an alias"] = refCase{ref: filepath.Join(alias, "merged", "deep", "x.md"), want: "merged/deep/x.md"}
+		cases["link to a directory of the project"] = refCase{ref: "docs/goal.md", want: "specs/goal.md"}
+		// The link and the stripped worktree path name each other: no project
+		// path exists, so the prefix stays for task validation to refuse.
+		testhelpers.CreateSpecFile(t, filepath.Join(root, ".worktrees", "t", "loop"), "x.md", "# X\n")
+		if err := os.Symlink(filepath.Join(root, ".worktrees", "t", "loop"), filepath.Join(root, "loop")); err != nil {
+			t.Fatal(err)
+		}
+		// "draft" leads to docs.md#draft/, so the stored ref would name docs.md.
+		testhelpers.CreateSpecFile(t, root, "docs.md#draft/x.md", "# X\n")
+		if err := os.Symlink(filepath.Join(root, "specs", "docs.md#draft"), filepath.Join(root, "draft")); err != nil {
+			t.Fatal(err)
+		}
+		cases["link to a directory named with a fragment"] = refCase{ref: "draft/x.md#A", wantCause: artifactRefInvalidPathSyntaxCause}
+		cases["link into the worktree it is read from"] = refCase{ref: "loop/specs/x.md", want: ".worktrees/t/loop/specs/x.md"}
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			projectRoot := root
+			if tc.root != "" {
+				projectRoot = tc.root
+			}
+			got, err := RepoRelativeArtifactRef(projectRoot, "plan_ref", tc.ref, "task-1")
+			if tc.wantCause == "" {
+				if err != nil || got != tc.want {
+					t.Fatalf("RepoRelativeArtifactRef(%q) = %q, %v; want %q", tc.ref, got, err, tc.want)
+				}
+				return
+			}
+			var refErr *ArtifactRefError
+			if !errors.As(err, &refErr) || got != "" {
+				t.Fatalf("RepoRelativeArtifactRef(%q) = %q, %v; want an ArtifactRefError", tc.ref, got, err)
+			}
+			if refErr.Cause != tc.wantCause || refErr.Field != "plan_ref" || refErr.Value != tc.ref || refErr.TaskID != "task-1" {
+				t.Fatalf("error = %+v, want cause %q naming the submitted ref", refErr, tc.wantCause)
 			}
 		})
 	}

@@ -101,7 +101,7 @@ tasks:
       description: D
       status: DRAFT_CODE
       priority: 1
-      spec_ref: <FIXTURE>/specs/vision.md
+      spec_ref: specs/vision.md
       done_when: W
       scope: S
       created: <INSTANT Z>

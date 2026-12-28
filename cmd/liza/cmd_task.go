@@ -171,11 +171,14 @@ Example YAML file format:
 		}
 		if cmd.Flags().Changed("spec") {
 			specVal, _ := cmd.Flags().GetString("spec")
-			absSpec, err := filepath.Abs(specVal)
+			// The flag is relative to the working directory. Only its path is
+			// resolved: a heading may hold "//" or "..", which Abs would clean.
+			specFile := paths.SplitRefFile(specVal)
+			absSpec, err := filepath.Abs(specFile)
 			if err != nil {
 				return cliValidationWrap("failed to resolve spec path", err)
 			}
-			input.SpecRef = absSpec
+			input.SpecRef = absSpec + specVal[len(specFile):]
 		}
 		if cmd.Flags().Changed("done") {
 			input.DoneWhen, _ = cmd.Flags().GetString("done")

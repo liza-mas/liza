@@ -288,15 +288,8 @@ func runtimeInputsNeedStrictCarrier(task *models.Task) []models.FieldDiagnostic 
 // checkReplacementRuntimeInputs runs the runtime-input admission rules on the
 // replacement as the transaction will build it. Like the acceptance verdict,
 // it is reported only after replay.
-func checkReplacementRuntimeInputs(projectRoot string, state *models.State, source *models.Task, input ReplaceTaskInput, pb *pipelineBundle) func(operation string, observed *models.Task) error {
-	replacementInput := input.Replacement
-	replacement, err := buildReplacementTask(&replacementInput, pb.resolver)
-	if err != nil {
-		// The transaction rebuilds it and reports this error in its own order.
-		return func(string, *models.Task) error { return nil }
-	}
-	inheritReplacementLineage(&replacement, source)
-	if diagnostics := runtimeInputsNeedStrictCarrier(&replacement); diagnostics != nil {
+func checkReplacementRuntimeInputs(projectRoot string, state *models.State, source, replacement *models.Task) func(operation string, observed *models.Task) error {
+	if diagnostics := runtimeInputsNeedStrictCarrier(replacement); diagnostics != nil {
 		return func(operation string, observed *models.Task) error {
 			return runtimeInputAdmissionError(operation, observed, diagnostics, nil)
 		}

@@ -1487,7 +1487,7 @@ func TestInTransactionCores_AddTaskCoresMatchCommand(t *testing.T) {
 		t.Fatalf("loadResolver() error: %v", err)
 	}
 	coreInput := newInput()
-	built, err := buildReplacementTask(coreInput, resolver)
+	built, err := buildReplacementTask(tmpDir, coreInput, resolver)
 	if err != nil {
 		t.Fatalf("buildReplacementTask() error: %v", err)
 	}

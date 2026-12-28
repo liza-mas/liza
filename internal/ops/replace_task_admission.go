@@ -59,11 +59,12 @@ func checkReplaceTaskRequest(input ReplaceTaskInput, opts LifecycleRequestOption
 	return nil
 }
 
-// admit reads the source outside the lock, checks the caller's authority and
-// gathers every verdict that needs Git or the project tree. The preserved-base
-// error and the acceptance and runtime-input verdicts are held, not returned:
-// like the base, they are reported only after replay, so a completed request
-// still replays when today's carrier would refuse it.
+// admit reads the source outside the lock, checks the caller's authority,
+// builds the replacement and gathers every verdict that needs Git or the project
+// tree. The preserved-base and replacement errors and the acceptance and
+// runtime-input verdicts are held, not returned: they are reported only after
+// replay, so a completed request still replays when today's carrier would
+// refuse it.
 func (p *replacePass) admit(opts LifecycleRequestOptions) error {
 	if err := validateReplaceTaskInput(p.input); err != nil {
 		return err
@@ -87,8 +88,16 @@ func (p *replacePass) admit(opts LifecycleRequestOptions) error {
 	// Git stays outside the state lock, but its admission error must not
 	// invalidate a retained receipt after the successor worktree is cleaned up.
 	p.base, p.baseErr = validateReplacementBase(p.projectRoot, p.input)
-	p.acceptance = checkReplacementAcceptance(p.projectRoot, state, source, p.input, p.pb)
-	p.runtimeInputVerdict = checkReplacementRuntimeInputs(p.projectRoot, state, source, p.input, p.pb)
+	// Built once: its refs resolve links of the project tree, which may move
+	// before the lock, and the verdicts below hold only for what they judged.
+	p.replacement, p.replacementErr = buildReplacementTask(p.projectRoot, &p.input.Replacement, p.pb.resolver)
+	if p.replacementErr != nil {
+		return nil
+	}
+	judged := p.replacement
+	inheritReplacementLineage(&judged, source)
+	p.acceptance = checkCreatedTaskAcceptance(p.projectRoot, state, &judged)
+	p.runtimeInputVerdict = checkReplacementRuntimeInputs(p.projectRoot, state, source, &judged)
 	return nil
 }
 
@@ -123,19 +132,6 @@ func (p *replacePass) replayCompleted(source *models.Task) (bool, error) {
 	}
 	p.result = &ReplaceTaskResult{LifecycleOutcome: outcome, SourceTaskID: source.ID, ReplacementTaskID: source.SupersededBy[0], SourceOriginalStatus: receipt.Projection.SourceStatus, RetargetedConsumers: consumers}
 	return true, nil
-}
-
-// checkReplacementAcceptance runs the creation acceptance check on the
-// replacement as the transaction will build it, inherited lineage included.
-func checkReplacementAcceptance(projectRoot string, state *models.State, source *models.Task, input ReplaceTaskInput, pb *pipelineBundle) acceptanceCreationCheck {
-	replacementInput := input.Replacement
-	replacement, err := buildReplacementTask(&replacementInput, pb.resolver)
-	if err != nil {
-		// The transaction rebuilds it and reports this error in its own order.
-		return acceptanceCreationCheck{}
-	}
-	inheritReplacementLineage(&replacement, source)
-	return checkCreatedTaskAcceptance(projectRoot, state, &replacement)
 }
 
 func replacementCompletionConsumers(source *models.Task, transitionID string) ([]string, bool) {
