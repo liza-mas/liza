@@ -12,6 +12,11 @@ import (
 	"github.com/liza-mas/liza/internal/brand"
 )
 
+// runtimeAgentCommand is an argv of the branded binary with the given arguments.
+func runtimeAgentCommand(args ...string) []string {
+	return append([]string{brand.RuntimeValues().BinaryName}, args...)
+}
+
 func TestFindZombieAgents_DetectsScopedUnregisteredSupervisor(t *testing.T) {
 	projectRoot := t.TempDir()
 	procRoot := t.TempDir()
@@ -375,6 +380,7 @@ func TestIsLizaAgentArgvRejectsAnotherBrand(t *testing.T) {
 }
 
 func TestMatchesLizaAgentIdentity(t *testing.T) {
+	binaryPath := filepath.Join("/home/me/bin", brand.RuntimeValues().BinaryName)
 	tests := []struct {
 		name    string
 		argv    []string
@@ -422,6 +428,28 @@ func TestMatchesLizaAgentIdentity(t *testing.T) {
 			agentID: "coder-2",
 			want:    false,
 		},
+		// Valid launches that put flags first (DEV-1338: mismatched on macOS,
+		// where the command line is now read, so cleanup ignored a live agent).
+		{name: "flag before the role", argv: []string{binaryPath, "agent", "--cli", "codex", "coder"}, role: "coder", agentID: "coder-1", want: true},
+		{name: "short global flag before agent", argv: []string{binaryPath, "-C", "/work/project", "agent", "coder"}, role: "coder", agentID: "coder-1", want: true},
+		{name: "long global flag before agent", argv: []string{binaryPath, "--project-root=/work/project", "agent", "coder"}, role: "coder", agentID: "coder-1", want: true},
+		{name: "attached short value and grouped flags", argv: []string{binaryPath, "-vC/work/project", "agent", "-i", "coder"}, role: "coder", want: true},
+		{name: "global flag after agent", argv: []string{binaryPath, "agent", "-C", "/work/project", "coder", "task-1"}, role: "coder", want: true},
+		{name: "role after double dash", argv: []string{binaryPath, "agent", "--", "coder"}, role: "coder", want: true},
+		{name: "only a flag value is the role", argv: []string{binaryPath, "agent", "--cli", "coder", "reviewer"}, role: "coder", want: false},
+		{name: "only a global flag value is the role", argv: []string{binaryPath, "-C", "coder", "agent", "reviewer"}, role: "coder", want: false},
+		{name: "only the initial task is the role", argv: []string{binaryPath, "agent", "reviewer", "coder"}, role: "coder", want: false},
+		{name: "agent only as a flag value", argv: []string{binaryPath, "-C", "agent", "status", "coder"}, role: "coder", want: false},
+		{name: "unknown flag is not a match", argv: []string{binaryPath, "agent", "--future", "coder"}, role: "coder", want: false},
+		// The ID in effect is the CLI's: the last one given, trimmed, and never
+		// another flag's value or an argument after a double dash.
+		{name: "last agent ID wins", argv: []string{binaryPath, "agent", "coder", "--agent-id", "coder-2", "--agent-id=coder-1"}, role: "coder", agentID: "coder-1", want: true},
+		{name: "first agent ID is replaced", argv: []string{binaryPath, "agent", "coder", "--agent-id", "coder-1", "--agent-id=coder-2"}, role: "coder", agentID: "coder-1", want: false},
+		{name: "agent ID before the role", argv: []string{binaryPath, "--agent-id", "coder-2", "agent", "--agent-id", "coder-1", "coder"}, role: "coder", agentID: "coder-1", want: true},
+		{name: "padded agent ID", argv: []string{binaryPath, "agent", "coder", "--agent-id", " coder-1 "}, role: "coder", agentID: "coder-1", want: true},
+		{name: "blank agent ID is auto assigned", argv: []string{binaryPath, "agent", "coder", "--agent-id", " "}, role: "coder", agentID: "coder-1", want: true},
+		{name: "agent ID as another flag's value", argv: []string{binaryPath, "agent", "coder", "--model", "--agent-id=coder-2", "--agent-id", "coder-1"}, role: "coder", agentID: "coder-1", want: true},
+		{name: "agent ID after double dash", argv: []string{binaryPath, "agent", "coder", "--agent-id", "coder-1", "--", "--agent-id=coder-2"}, role: "coder", agentID: "coder-1", want: true},
 	}
 
 	for _, tt := range tests {
@@ -523,4 +551,34 @@ func writeProcCmdline(t *testing.T, procRoot string, pid int, argv []string) str
 		t.Fatal(err)
 	}
 	return procDir
+}
+
+// A launch whose flags this build cannot read may still be the agent: it stays
+// unknown and live, so cleanup keeps protecting it, while a readable mismatch
+// is still mismatched.
+func TestAgentProcessStatusForPID_ReadsFlagsBeforeTheRole(t *testing.T) {
+	procRoot := t.TempDir()
+	writeProcWithoutCWD(t, procRoot, 1001, runtimeAgentCommand("-C", "/work/project", "agent", "coder"))
+	writeProcWithoutCWD(t, procRoot, 1002, runtimeAgentCommand("--project-root=/work/project", "agent", "--cli", "codex", "coder"))
+	writeProcWithoutCWD(t, procRoot, 1003, runtimeAgentCommand("agent", "--future", "value", "coder"))
+	writeProcWithoutCWD(t, procRoot, 1004, runtimeAgentCommand("agent", "--cli", "coder", "reviewer"))
+	// An unreadable flag after the role hides which agent ID is in effect.
+	writeProcWithoutCWD(t, procRoot, 1005, runtimeAgentCommand("agent", "coder", "--agent-id", "coder-2", "--future", "--agent-id=coder-1"))
+	writeProcWithoutCWD(t, procRoot, 1006, runtimeAgentCommand("agent", "reviewer", "--future"))
+	// Another command of the same binary is not an agent, whatever its flags.
+	writeProcWithoutCWD(t, procRoot, 1007, runtimeAgentCommand("tui", "--headless"))
+	for pid, want := range map[int]AgentProcessState{
+		1001: AgentProcessLiveMatching,
+		1002: AgentProcessLiveMatching,
+		1003: AgentProcessUnknown,
+		1004: AgentProcessMismatched,
+		1005: AgentProcessUnknown,
+		1006: AgentProcessMismatched,
+		1007: AgentProcessMismatched,
+	} {
+		got := AgentProcessStatusForPID(pid, "coder", "coder-1", procRoot)
+		if got.State != want || !got.Alive || !got.IsLiveOrUnknown() == (want != AgentProcessMismatched) {
+			t.Errorf("pid %d: %+v, want %s and alive", pid, got, want)
+		}
+	}
 }

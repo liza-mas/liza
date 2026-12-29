@@ -129,7 +129,7 @@ func TestAgentProcessStatusForPID_NativeSourceUnavailableFallsBackToLiveness(t *
 // caught the reported symptom — every live agent reading as "unknown" on
 // Windows — since the test binary is demonstrably not an agent supervisor.
 func TestAgentProcessStatusForPID_ReadsThisProcessForReal(t *testing.T) {
-	if runtime.GOOS != "windows" && runtime.GOOS != "linux" {
+	if runtime.GOOS != "windows" && runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skipf("%s exposes neither procfs nor a native command-line source, so no identity can be established", runtime.GOOS)
 	}
 

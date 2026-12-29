@@ -50,4 +50,6 @@ const (
 	phaseHandoffMissingTaskStatus = "MISSING"
 	// processStatusRunning is the display status of a live, matching agent process.
 	processStatusRunning = "running"
+	// processStatusUnknown is the display status of a process the host cannot identify.
+	processStatusUnknown = "unknown"
 )

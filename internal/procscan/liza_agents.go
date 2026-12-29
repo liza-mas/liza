@@ -167,11 +167,12 @@ func findZombieAgentsNatively(opts ZombieScanOptions) (ZombieScanResult, error) 
 }
 
 func newZombieProcess(pid int, argv []string) ZombieProcess {
+	parsed := parseAgentArgv(argv)
 	return ZombieProcess{
 		PID:     pid,
-		Role:    roleFromArgv(argv),
-		CLI:     flagValue(argv, "--cli"),
-		GoalID:  flagValue(argv, "--goal-id"),
+		Role:    parsed.role,
+		CLI:     parsed.flags["cli"],
+		GoalID:  parsed.flags["goal-id"],
 		Cmdline: argv,
 		Reason:  "not_registered_in_state",
 	}
@@ -182,11 +183,146 @@ func newZombieProcess(pid int, argv []string) ZombieProcess {
 // The executable suffix is dropped before comparing: Go appends .exe for
 // GOOS=windows, so the image name gains an .exe suffix while the configured
 // binary name has none. Trimming it keeps one comparison for both platforms.
+//
+// Flags may come before the subcommand (`-C <root> agent coder`) or the role
+// (`agent --cli codex coder`): argv is read as the CLI parses it. An argv whose
+// flags cannot be read with certainty is not claimed as an agent here; status
+// checks report it as unknown instead (agentIdentity).
 func IsLizaAgentArgv(argv []string) bool {
-	if len(argv) < 2 {
-		return false
+	return parseAgentArgv(argv).kind == argvAgent
+}
+
+// argvParse is what argv says about being an agent supervisor.
+type argvParse uint8
+
+const (
+	argvNotAgent argvParse = iota
+	argvAgent
+	// argvAmbiguous is the agent image with a flag this build cannot classify:
+	// whether it consumes the next argument is unknown, so the role is too.
+	argvAmbiguous
+)
+
+// agentArgvFlags maps every flag of the root command (persistent) and of the
+// agent command to whether it takes a value (cmd/liza/main.go, cmd_agent.go).
+// TestAgentArgvFlagsMatchTheCLI keeps this list in step with the CLI.
+var agentArgvFlags = map[string]bool{
+	"help": false, "verbose": false, "project-root": true, "check-update": false, "update-channel": true,
+	"agent-id": true, "cli": true, "model": true, "profile": true, "models-item": true,
+	"explain-launch": false, "goal-id": true, "interactive": false, "no-log": false,
+	"supervisor-stdout-log": true, "supervisor-stderr-log": true, "supervisor-ready-file": true,
+}
+
+// agentArgvShortFlags maps the shorthand flags of agentArgvFlags to their names.
+var agentArgvShortFlags = map[byte]string{'h': "help", 'v': "verbose", 'C': "project-root", 'i': "interactive"}
+
+// AgentArgvFlag reports whether the agent command line knows flag name (without
+// dashes) and whether it takes a value. It exists for the CLI's own test.
+func AgentArgvFlag(name string) (takesValue, known bool) {
+	takesValue, known = agentArgvFlags[name]
+	return takesValue, known
+}
+
+// AgentArgvShorthand returns the flag name the agent command line reads for a
+// one-letter shorthand, or "". It exists for the CLI's own test.
+func AgentArgvShorthand(short byte) string {
+	return agentArgvShortFlags[short]
+}
+
+// agentArgv is an agent command line as the CLI reads it.
+type agentArgv struct {
+	kind argvParse
+	role string // "" when absent
+	// flags holds the value of each flag that takes one, by its long name: the last
+	// one given, as the CLI keeps it.
+	flags map[string]string
+	// flagsUncertain is set when a flag after the role cannot be read. The role is
+	// known, but a value read before or after that flag may not be the one in effect.
+	flagsUncertain bool
+}
+
+// agentID returns the --agent-id in effect, trimmed as the CLI trims it
+// (identity.Resolve), or "" when none is given.
+func (a agentArgv) agentID() string {
+	return strings.TrimSpace(a.flags["agent-id"])
+}
+
+// parseAgentArgv reads argv as the CLI does: flags and their values are read
+// wherever they stand, the first positional argument must be `agent`, and the
+// second is the role. Later positionals (an initial task), flag values and
+// anything after `--` never count as the role's flags.
+func parseAgentArgv(argv []string) agentArgv {
+	if len(argv) < 2 || !isAgentImageName(filepath.Base(argv[0])) {
+		return agentArgv{kind: argvNotAgent}
 	}
-	return isAgentImageName(filepath.Base(argv[0])) && argv[1] == "agent"
+	parsed := agentArgv{kind: argvAgent, flags: map[string]string{}}
+	var positional []string
+	for i := 1; i < len(argv); i++ {
+		arg := argv[i]
+		if arg == "--" {
+			positional = append(positional, argv[i+1:]...)
+			break
+		}
+		if len(arg) < 2 || arg[0] != '-' {
+			positional = append(positional, arg)
+			if positional[0] != "agent" {
+				return agentArgv{kind: argvNotAgent}
+			}
+			continue
+		}
+		name, value, needsNext, known := readAgentFlag(arg)
+		if known && needsNext {
+			if i++; i < len(argv) {
+				value = argv[i]
+			} else {
+				known = false
+			}
+		}
+		if !known {
+			if len(positional) < 2 {
+				return agentArgv{kind: argvAmbiguous}
+			}
+			parsed.flagsUncertain = true
+			continue
+		}
+		if name != "" {
+			parsed.flags[name] = value
+		}
+	}
+	if len(positional) == 0 || positional[0] != "agent" {
+		return agentArgv{kind: argvNotAgent}
+	}
+	if len(positional) > 1 {
+		parsed.role = positional[1]
+	}
+	return parsed
+}
+
+// readAgentFlag reads one flag argument: `--name`, `--name=value`, or a group of
+// shorthands (`-v`, `-vi`, `-C`, `-C<root>`, `-C=<root>`). name is the long name of
+// the flag that takes a value, "" when none does, and needsNext reports that the
+// value is the next argument. known is false for a flag this build does not know.
+func readAgentFlag(arg string) (name, value string, needsNext, known bool) {
+	if long, ok := strings.CutPrefix(arg, "--"); ok {
+		name, value, hasValue := strings.Cut(long, "=")
+		takesValue, known := agentArgvFlags[name]
+		if !known || !takesValue {
+			return "", "", false, known
+		}
+		return name, value, !hasValue, true
+	}
+	group := arg[1:]
+	for j := range len(group) {
+		long, known := agentArgvShortFlags[group[j]]
+		if !known {
+			return "", "", false, false
+		}
+		if agentArgvFlags[long] {
+			rest := group[j+1:]
+			return long, strings.TrimPrefix(rest, "="), rest == "", true
+		}
+	}
+	return "", "", false, true
 }
 
 // isAgentImageName reports whether an image name is the one agents run under.
@@ -221,20 +357,30 @@ func trimExecutableSuffix(base string) string {
 // Omitted --agent-id is valid because the agent command auto-assigns an ID when the
 // flag is not provided; explicit --agent-id values must still match.
 func MatchesLizaAgentIdentity(argv []string, role, agentID string) bool {
-	if !IsLizaAgentArgv(argv) {
-		return false
+	return agentIdentity(argv, role, agentID) == argvAgent
+}
+
+// agentIdentity is MatchesLizaAgentIdentity with its third answer: argvAgent for
+// the expected supervisor, argvNotAgent for another process, argvAmbiguous for the
+// agent image with flags this build cannot read, which may still be the agent.
+func agentIdentity(argv []string, role, agentID string) argvParse {
+	parsed := parseAgentArgv(argv)
+	if parsed.kind != argvAgent {
+		return parsed.kind
 	}
-	if role != "" && roleFromArgv(argv) != role {
-		return false
+	if role != "" && parsed.role != role {
+		return argvNotAgent
 	}
 	if agentID == "" {
-		return true
+		return argvAgent
 	}
-	argvAgentID := flagValue(argv, "--agent-id")
-	if argvAgentID != "" && argvAgentID != agentID {
-		return false
+	if parsed.flagsUncertain {
+		return argvAmbiguous
 	}
-	return true
+	if id := parsed.agentID(); id != "" && id != agentID {
+		return argvNotAgent
+	}
+	return argvAgent
 }
 
 func readCmdline(path string) ([]string, error) {
@@ -252,25 +398,6 @@ func ParseCmdlineBytes(data []byte) []string {
 		return nil
 	}
 	return strings.Split(raw, "\x00")
-}
-
-func roleFromArgv(argv []string) string {
-	if len(argv) < 3 {
-		return ""
-	}
-	return argv[2]
-}
-
-func flagValue(argv []string, name string) string {
-	for i, arg := range argv {
-		if arg == name && i+1 < len(argv) {
-			return argv[i+1]
-		}
-		if value, ok := strings.CutPrefix(arg, name+"="); ok {
-			return value
-		}
-	}
-	return ""
 }
 
 type scopeClassification uint8

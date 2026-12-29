@@ -1061,3 +1061,21 @@ func TestFormatAgentValue_IncludesProvider(t *testing.T) {
 		})
 	}
 }
+
+// DEV-1338: a process the host cannot identify was marked ✗ like a dead one.
+func TestFormatAgentsTableMarksOnlyDeadOrForeignProcessesWithACross(t *testing.T) {
+	for status, want := range map[string]string{
+		"running":    "4242 ✓",
+		"stopped":    "4242 ✗",
+		"mismatched": "4242 ✗",
+		"unknown":    "4242 unknown",
+	} {
+		output := formatAgentsTable([]agentInfo{{ID: "coder-1", PID: 4242, ProcessStatus: status}})
+		if !strings.Contains(output, want) {
+			t.Errorf("%s process: table does not contain %q:\n%s", status, want, output)
+		}
+		if status == "unknown" && strings.ContainsAny(output, "✓✗") {
+			t.Errorf("unknown process carries a verdict:\n%s", output)
+		}
+	}
+}

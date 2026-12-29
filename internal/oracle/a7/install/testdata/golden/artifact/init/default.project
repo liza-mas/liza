@@ -8,7 +8,7 @@
 + .claude/settings.json file 0644 2fc8e3268ad340ba9c691264ba66f6049687f2e853833e457d2a353500b96666
 + .claudeignore file 0644 b092f9f9b1817e1d963094f4807d14c1e1eaf4e5d0e507f2fdf50ecb095ac8a2
 + .liza directory 0755 -
-+ .liza/SUPPORT.md file 0644 4feb89e629d0d7b81dd60e9e187bf585a6683d0383997471342f4896aaa8bce5
++ .liza/SUPPORT.md file 0644 cf8cc97a01578c2edfe8ac4e976733c71247f3819eaa7edc81d0a5374477b819
 + .liza/archive directory 0755 -
 + .liza/models.yaml file 0644 03fbc75526f40ea34fde8c1784a486c0bf74164e74ab2a512ad2c51d44bbd321
 + .liza/pipeline.yaml file 0644 a1a9e025d50aee545914213316b2aa7a8d3e2ece777395e8e6acd7c32bed55c6

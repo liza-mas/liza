@@ -325,6 +325,9 @@ func formatAgentsTable(agents []agentInfo) string {
 			pidDisplay = "- n/a"
 		case agent.ProcessStatus == processStatusRunning:
 			pidDisplay = fmt.Sprintf("%d ✓", agent.PID)
+		case agent.ProcessStatus == processStatusUnknown:
+			// The host cannot tell, which is not a sign of a dead agent.
+			pidDisplay = fmt.Sprintf("%d %s", agent.PID, processStatusUnknown)
 		default:
 			pidDisplay = fmt.Sprintf("%d ✗", agent.PID)
 		}

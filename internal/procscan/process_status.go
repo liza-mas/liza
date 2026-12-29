@@ -89,13 +89,16 @@ func AgentProcessStatusForPID(pid int, role, agentID, procRoot string) AgentProc
 	data, err := os.ReadFile(cmdlinePath)
 	if err == nil {
 		argv := ParseCmdlineBytes(data)
-		if MatchesLizaAgentIdentity(argv, role, agentID) {
+		switch agentIdentity(argv, role, agentID) {
+		case argvAgent:
 			return AgentProcessStatus{
 				State:  AgentProcessLiveMatching,
 				Source: "procfs",
 				Detail: "cmdline matches expected agent supervisor",
 				Alive:  true,
 			}
+		case argvAmbiguous:
+			return ambiguousAgentStatus("procfs")
 		}
 		return AgentProcessStatus{
 			State:  AgentProcessMismatched,
@@ -112,13 +115,16 @@ func AgentProcessStatusForPID(pid int, role, agentID, procRoot string) AgentProc
 	// describing the host, and the machine underneath is not it.
 	if procRoot == defaultProcRoot {
 		if argv, nativeErr := nativeCommandLine(pid); nativeErr == nil {
-			if MatchesLizaAgentIdentity(argv, role, agentID) {
+			switch agentIdentity(argv, role, agentID) {
+			case argvAgent:
 				return AgentProcessStatus{
 					State:  AgentProcessLiveMatching,
 					Source: platformCommandLineSource,
 					Detail: "command line matches expected agent supervisor",
 					Alive:  true,
 				}
+			case argvAmbiguous:
+				return ambiguousAgentStatus(platformCommandLineSource)
 			}
 			return AgentProcessStatus{
 				State:  AgentProcessMismatched,
@@ -135,6 +141,18 @@ func AgentProcessStatusForPID(pid int, role, agentID, procRoot string) AgentProc
 	}
 
 	return signalProcessStatus(pid, err, procfsUnavailable)
+}
+
+// ambiguousAgentStatus is a live process of the agent image whose command line
+// carries a flag this build cannot read: it may be the expected agent, so it is
+// unknown, never mismatched, and cleanup keeps treating it as live.
+func ambiguousAgentStatus(source string) AgentProcessStatus {
+	return AgentProcessStatus{
+		State:  AgentProcessUnknown,
+		Source: source,
+		Detail: "pid runs the agent binary with a command line that could not be read with certainty",
+		Alive:  true,
+	}
 }
 
 // FindExplicitAgentIdentityPIDs returns observer-visible processes whose
@@ -167,11 +185,11 @@ func FindExplicitAgentIdentityPIDs(role, agentID, procRoot string) []int {
 		if err != nil {
 			continue
 		}
-		argv := ParseCmdlineBytes(data)
-		if !IsLizaAgentArgv(argv) || (role != "" && roleFromArgv(argv) != role) {
+		parsed := parseAgentArgv(ParseCmdlineBytes(data))
+		if parsed.kind != argvAgent || (role != "" && parsed.role != role) {
 			continue
 		}
-		if flagValue(argv, "--agent-id") == agentID {
+		if !parsed.flagsUncertain && parsed.agentID() == agentID {
 			pids = append(pids, pid)
 		}
 	}
