@@ -183,7 +183,7 @@ func TestRunSupervisorKeepsTheWorkOfARefusedSession(t *testing.T) {
 func TestPolicyRefusalsNeverCountAgainstTheProvider(t *testing.T) {
 	stub := newCodexStub(t, policyRefusalActivity+policyRefusalError+"\n"+policyRefusalTurn, "", "1")
 	f := newFleet(t, "task-a", "task-b", "task-c", "task-d")
-	f.backend = loggedCLIAgent(t)
+	f.newBackend = func() LLMAgent { return loggedCLIAgent(t) }
 	f.run(t, models.RoleCoder, "coder-1", "coder-2")
 
 	eventually(t, "every task is held, or the provider is stopped", func() bool {
