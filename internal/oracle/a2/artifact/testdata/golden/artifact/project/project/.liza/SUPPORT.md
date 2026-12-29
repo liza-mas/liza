@@ -332,7 +332,8 @@ written once per episode.
   the ask and run `liza plan-check <task-id> --clear`.
 - A BLOCKED task only a human can clear (`<task-id> blocked on a human action:
   <ask>`) names the ask its blocker recorded: a doer's `--human-action`, the
-  orchestrator's `assess-blocked --human-action`, or a missing runtime input.
+  orchestrator's `assess-blocked --human-action`, a missing runtime input, or
+  work a provider refused under its usage policy.
   Do the ask, then follow its closure step, or run
   `liza add-human-note <task-id> --note-file <path>` so the
   orchestrator unblocks it. `STALLED` lists these tasks as `awaiting human`.
@@ -1385,6 +1386,11 @@ also owed as a mandatory task deferral cannot use this exception.
 **Symptom**: Agents for a provider stop before doing useful work, often after startup/session errors such as Codex failing to access `~/.codex/sessions`, or Claude failing with `Failed to authenticate: OAuth session expired and could not be refreshed`. Signal file `.liza/provider-unavailable-<provider>` exists.
 **Diagnosis**: `ls .liza/provider-unavailable-*` or check `.liza/alerts.log` for `PROVIDER UNAVAILABLE`. `PROVIDER UNAVAILABLE SPAWN BLOCKED` means a spawn was attempted while the provider-unavailable signal was still set. Also inspect `.liza/agent-outputs/*.err` for provider startup errors; Claude reports its error in the final `result` event of `.liza/agent-outputs/*.txt` instead.
 **Fix**: Repair the provider environment first (for Codex, ensure the agent process can access `~/.codex/sessions`; for Claude, log the `claude` CLI in again as the OS user that runs the agents), then run `liza pause` and `liza resume` to clear provider-unavailable signals before restarting agents.
+
+### Work refused by a provider's usage policy
+**Symptom**: `AWAITING HUMAN` names a task with `<provider> refused this work under its usage policy (<why>)`, and the task is `BLOCKED`. Or `.liza/alerts.log` contains `PROVIDER POLICY REFUSAL`, usually with the run `PAUSED`.
+**Diagnosis**: The provider answered, and refused the content. The work was not retried or given to another agent, and does not count as a crash. The provider's own message is at the end of the session's log in `.liza/agent-outputs/`. A doer's uncommitted work was saved as a WIP commit on the task branch; if it could not be, the supervisor logs say so and the work is still in the task's worktree. The run is paused when the refused agent had no task (the orchestrator) or its task could not be blocked. An alert saying that the task `had moved on` needs no recovery: the work was already submitted or taken over. An alert saying that the claim `was not released` means the state could not be written: stop the run before the claim's lease ends, then repair the state.
+**Fix**: Decide whether the work should go ahead. To change it, correct the task or its documents first. To send the same work again, accept that the provider may refuse it again. Then run `liza unblock-task <task-id> --reason "<decision>"`, or `liza add-human-note <task-id> --note-file <path>` so the orchestrator does; for a paused run, `liza resume`. With `--no-log` or an interactive session a refusal cannot be recognized, and is handled as a crash.
 
 ### Provider audit degraded
 **Symptom**: Agent work may complete, but `.liza/agent-outputs/*.err` or `.liza/alerts.log` contains `PROVIDER AUDIT DEGRADED`, for example Codex `failed to record rollout items: thread ... not found`.

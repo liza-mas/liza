@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -41,6 +42,9 @@ func (w llmAgentEventWriter) Write(p []byte) (int, error) {
 type cliRunStreams struct {
 	stdout, stderr       strings.Builder
 	stdoutLog, stderrLog *streamingOutputFile
+	// stdoutEvents: the command was asked for JSON events, so what the session
+	// quotes is inside an event and never a line of its own.
+	stdoutEvents bool
 	// ready releases output events once the run's Started event was emitted.
 	ready chan struct{}
 }
@@ -49,7 +53,7 @@ type cliRunStreams struct {
 // the request is quiet), the returned-output buffers, the persisted logs (when
 // outputs are kept and the request is not quiet), the event sink and the progress watchdog.
 func (d *CLIAgent) attachRunStreams(ctx context.Context, cmd *exec.Cmd, req LLMAgentRunRequest, base LLMAgentEvent) *cliRunStreams {
-	s := &cliRunStreams{ready: make(chan struct{})}
+	s := &cliRunStreams{ready: make(chan struct{}), stdoutEvents: printsEvents(req.BackendName, cmd.Args)}
 	events := func(stream string) io.Writer {
 		return llmAgentEventWriter{ctx: ctx, sink: req.EventSink, base: base, stream: stream, ready: s.ready}
 	}
@@ -76,6 +80,19 @@ func (d *CLIAgent) attachRunStreams(ctx context.Context, cmd *exec.Cmd, req LLMA
 	cmd.Stdout = io.MultiWriter(stdout...)
 	cmd.Stderr = io.MultiWriter(stderr...)
 	return s
+}
+
+// printsEvents reports whether a started command prints its provider's JSON
+// events on stdout. It reads the command, not whether output is logged: a tool
+// override can log plain text. Only backends whose events are classified count.
+func printsEvents(backend string, args []string) bool {
+	switch backend {
+	case codexBackend:
+		return slices.Contains(args, "--json")
+	case claudeBackend:
+		return slices.Contains(args, "stream-json")
+	}
+	return false
 }
 
 // newAgentOutputLogs opens the timestamped stdout and stderr logs of one run.

@@ -52,6 +52,12 @@ func blockTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID string, auth
 // that decision, still holds. applied reports whether the BLOCKED transition
 // committed; a task that moved or is gone is no error.
 func blockObservedTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID string, authority models.AgentAuthority, reason string, expected ops.SupervisorBlockExpectation) (applied bool, err error) {
+	return blockObservedTaskForHuman(bb, projectRoot, taskID, authority, reason, "", expected)
+}
+
+// blockObservedTaskForHuman is blockObservedTaskFromSupervisor for a block only
+// a person can clear: humanAction is what they are asked to do (ADR-0172).
+func blockObservedTaskForHuman(bb *db.Blackboard, projectRoot, taskID string, authority models.AgentAuthority, reason, humanAction string, expected ops.SupervisorBlockExpectation) (applied bool, err error) {
 	pipelineTransitions, err := ops.LoadSupervisorBlockTransitions(projectRoot, expected.Owner)
 	if err != nil {
 		return false, fmt.Errorf("load pipeline transitions for supervisor block: %w", err)
@@ -59,7 +65,7 @@ func blockObservedTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID stri
 	if expected.Owner == ops.SupervisorBlockOwnerDoer {
 		commitBlockedDoerWIP(projectRoot, authority, taskID, reason)
 	}
-	outcome, err := applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, expected)
+	outcome, err := applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, humanAction, expected)
 	return outcome == ops.SupervisorBlockApplied && err == nil, err
 }
 
@@ -92,7 +98,7 @@ func blockExecutingTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID str
 	// in the executing state observed here.
 	expected := models.TaskTransitionID(task)
 	commitBlockedDoerWIP(projectRoot, authority, taskID, reason)
-	outcome, err := applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, ops.SupervisorBlockExpectation{Owner: ops.SupervisorBlockOwnerDoer, TransitionID: expected})
+	outcome, err := applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, "", ops.SupervisorBlockExpectation{Owner: ops.SupervisorBlockOwnerDoer, TransitionID: expected})
 	return outcome == ops.SupervisorBlockApplied && err == nil, err
 }
 
@@ -115,7 +121,7 @@ func blockReleasedTaskFromSupervisor(bb *db.Blackboard, projectRoot, taskID stri
 	if err != nil {
 		return fmt.Errorf("load pipeline transitions for supervisor block: %w", err)
 	}
-	_, err = applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, ops.SupervisorBlockExpectation{Owner: owner, TransitionID: released.TransitionID})
+	_, err = applySupervisorBlock(bb, pipelineTransitions, taskID, authority, reason, "", ops.SupervisorBlockExpectation{Owner: owner, TransitionID: released.TransitionID})
 	return err
 }
 
@@ -141,11 +147,11 @@ func commitBlockedDoerWIP(projectRoot string, authority models.AgentAuthority, t
 
 // applySupervisorBlock asks ops to move the task to BLOCKED while the observed
 // owner and lifecycle still hold, and reports a stale observation.
-func applySupervisorBlock(bb *db.Blackboard, pipelineTransitions map[models.TaskStatus][]models.TaskStatus, taskID string, authority models.AgentAuthority, reason string, expected ops.SupervisorBlockExpectation) (ops.SupervisorBlockOutcome, error) {
+func applySupervisorBlock(bb *db.Blackboard, pipelineTransitions map[models.TaskStatus][]models.TaskStatus, taskID string, authority models.AgentAuthority, reason, humanAction string, expected ops.SupervisorBlockExpectation) (ops.SupervisorBlockOutcome, error) {
 	if supervisorBlockBeforeModifyTestHook != nil {
 		supervisorBlockBeforeModifyTestHook()
 	}
-	outcome, err := ops.BlockSupervisorTask(bb, pipelineTransitions, authority, taskID, reason, expected)
+	outcome, err := ops.BlockSupervisorTaskForHuman(bb, pipelineTransitions, authority, taskID, reason, humanAction, expected)
 	if err == nil && outcome == ops.SupervisorBlockStale {
 		GetLogger().Warn("Supervisor block skipped: task lifecycle moved before the block; left to its current owner", "task_id", taskID, "agent_id", authority.ID)
 	}

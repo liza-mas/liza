@@ -40,7 +40,11 @@ func (a *ACPXAgent) completeRun(ctx context.Context, turn acpxTurn, output acpxO
 			errText += "\n" + refusal
 		}
 		emitLLMAgentFailed(ctx, sink, turn.base, errText)
-		return turn.result(1, resultOutput, usage), maskedError{message: errText, err: runErr}
+		result := turn.result(1, resultOutput, usage)
+		// acpx prints its own failures on stderr; what the session wrote is on
+		// stdout and never read for this.
+		result.PolicyRefusal = providersignal.DetectPolicyRefusal(failureEvidence, turn.req.BackendName)
+		return result, maskedError{message: errText, err: runErr}
 	}
 	if qe := providersignal.DetectQuotaExhaustion(output.Text, turn.acpxAgent); qe != nil {
 		emitLLMAgentQuotaExhausted(ctx, sink, turn.base, qe.Message)

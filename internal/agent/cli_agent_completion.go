@@ -33,11 +33,19 @@ func (d *CLIAgent) completeRun(ctx context.Context, req LLMAgentRunRequest, base
 		output = d.masker.MaskText(output)
 	}
 	emitLLMAgentUsage(ctx, req.EventSink, base, usage)
+	// Every run reported as failed below carries the refusal its events show.
+	failed := func(exitCode int) LLMAgentRunResult {
+		result := cliRunResult(req, exitCode, output, usage)
+		if streams.stdoutEvents {
+			result.PolicyRefusal = providersignal.DetectPolicyRefusal(streams.stdout.String(), req.BackendName)
+		}
+		return result
+	}
 	if waitErr != nil {
 		if exitErr, ok := waitErr.(*exec.ExitError); ok {
 			exitCode := exitErr.ExitCode()
 			emitLLMAgentExited(ctx, req.EventSink, base, exitCode)
-			return cliRunResult(req, exitCode, output, usage), nil
+			return failed(exitCode), nil
 		}
 		emitLLMAgentFailed(ctx, req.EventSink, base, waitErr.Error())
 		return cliRunResult(req, 0, output, usage), waitErr
@@ -46,7 +54,7 @@ func (d *CLIAgent) completeRun(ctx context.Context, req LLMAgentRunRequest, base
 	// session, as the ACPX backend does, so the supervisor's quota path runs.
 	if qe := providersignal.DetectQuotaExhaustion(output, req.BackendName); qe != nil {
 		emitLLMAgentQuotaExhausted(ctx, req.EventSink, base, qe.Message)
-		return cliRunResult(req, 1, output, usage), nil
+		return failed(1), nil
 	}
 	// Exit 0 is not proof that the session finished, either.
 	if reason := cliAbnormalEnd(req.BackendName, streams.stdout.String()); reason != "" {
@@ -54,7 +62,7 @@ func (d *CLIAgent) completeRun(ctx context.Context, req LLMAgentRunRequest, base
 			reason = abnormalEndUnrecognized
 		}
 		emitLLMAgentAbnormalEnd(ctx, req.EventSink, base, reason)
-		result := cliRunResult(req, 1, output, usage)
+		result := failed(1)
 		result.AbnormalEnd = reason
 		return result, nil
 	}

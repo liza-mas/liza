@@ -9,7 +9,6 @@ import (
 
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/models"
-	"github.com/liza-mas/liza/internal/pipeline"
 	"github.com/liza-mas/liza/internal/roles"
 )
 
@@ -90,7 +89,7 @@ func withHeldTask(bb *db.Blackboard, authority models.AgentAuthority, projectRoo
 		if task == nil {
 			return errAbnormalEndUnchanged
 		}
-		owner, held := heldTaskOwner(task, authority.ID, resolver)
+		owner, held := HeldTaskOwner(task, authority.ID, resolver)
 		if !held {
 			return errAbnormalEndUnchanged
 		}
@@ -102,10 +101,10 @@ func withHeldTask(bb *db.Blackboard, authority models.AgentAuthority, projectRoo
 	return err
 }
 
-// heldTaskOwner names the slot the agent works the task in. Holding the slot is
+// HeldTaskOwner names the slot the agent works the task in. Holding the slot is
 // not enough: a submission keeps its doer, and a reviewer waiting for a
 // resubmission stays recorded.
-func heldTaskOwner(task *models.Task, agentID string, resolver *pipeline.Resolver) (SupervisorBlockOwner, bool) {
+func HeldTaskOwner(task *models.Task, agentID string, resolver models.PipelineResolver) (SupervisorBlockOwner, bool) {
 	switch SupervisorTaskSlot(task, agentID) {
 	case roles.ClaimDoer:
 		return SupervisorBlockOwnerDoer, models.IsExecutingStatus(task, resolver)

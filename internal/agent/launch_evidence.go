@@ -37,7 +37,7 @@ func (l *sessionLaunch) launchFailure(run sessionRun, cliName string) providersi
 		return providersignal.LaunchQuotaExhausted
 	case providersignal.DetectProviderUnavailable(output, cliName) != nil:
 		return providersignal.LaunchProviderUnavailable
-	case refusedForSize(cliName, output, run.lastDiagnostic()):
+	case run.result.PolicyRefusal != "", refusedForSize(cliName, output, run.lastDiagnostic()):
 		return ""
 	default:
 		return providersignal.LaunchSessionCrashed

@@ -293,3 +293,27 @@ func TestSupervisorBlockTransitionsFollowTheReviewRelease(t *testing.T) {
 		t.Fatalf("checked %d pairs, %d with a quorum; want both kinds", pairs, quorumPairs)
 	}
 }
+
+// A block for a person records the ask where AWAITING HUMAN is raised from; any
+// other supervisor block names nobody.
+func TestBlockSupervisorTaskForHumanRecordsTheAsk(t *testing.T) {
+	for _, ask := range []string{"decide whether to send the same work again", ""} {
+		f := c6WorkingDoer(t, 1, nil)
+		task := f.read(t).FindTask("task-1")
+		expected := SupervisorBlockExpectation{Owner: SupervisorBlockOwnerDoer, TransitionID: models.TaskTransitionID(task)}
+
+		outcome, err := BlockSupervisorTaskForHuman(f.bb, f.release.Transitions, c6Authority("coder-1"), "task-1", c6BlockReason, ask, expected)
+		if err != nil || outcome != SupervisorBlockApplied {
+			t.Fatalf("block = (%v, %v), want applied", outcome, err)
+		}
+
+		blocked := f.read(t).FindTask("task-1")
+		human, ok := models.CurrentAwaitingHuman(blocked)
+		if ok != (ask != "") || human.Ask != ask {
+			t.Errorf("ask %q recorded as %q, %v", ask, human.Ask, ok)
+		}
+		if ask != "" && (len(blocked.BlockedQuestions) != 1 || blocked.BlockedQuestions[0] != ask) {
+			t.Errorf("questions = %q, want the ask alone", blocked.BlockedQuestions)
+		}
+	}
+}

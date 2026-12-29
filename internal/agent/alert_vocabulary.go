@@ -23,4 +23,5 @@ const (
 	alertCategoryCheckpointSummaryFailed = "CHECKPOINT SUMMARY FAILED"
 	alertCategoryLiveAgentTakeover       = "LIVE AGENT TAKEOVER"
 	alertCategoryPromptTooLarge          = "PROMPT TOO LARGE"
+	alertCategoryPolicyRefusal           = "PROVIDER POLICY REFUSAL"
 )

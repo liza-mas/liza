@@ -126,6 +126,13 @@ func (e SupervisorBlockExpectation) holds(task *models.Task, agentID string) boo
 // nothing later would stop them counting toward the next submission's quorum.
 // Any WIP save happens before the call, outside the state lock.
 func BlockSupervisorTask(bb *db.Blackboard, pipelineTransitions map[models.TaskStatus][]models.TaskStatus, authority models.AgentAuthority, taskID, reason string, expected SupervisorBlockExpectation) (SupervisorBlockOutcome, error) {
+	return BlockSupervisorTaskForHuman(bb, pipelineTransitions, authority, taskID, reason, "", expected)
+}
+
+// BlockSupervisorTaskForHuman is BlockSupervisorTask for a block only a person
+// can clear. humanAction, when set, is the one-line ask recorded on the blocked
+// entry, which raises AWAITING HUMAN once (ADR-0172).
+func BlockSupervisorTaskForHuman(bb *db.Blackboard, pipelineTransitions map[models.TaskStatus][]models.TaskStatus, authority models.AgentAuthority, taskID, reason, humanAction string, expected SupervisorBlockExpectation) (SupervisorBlockOutcome, error) {
 	agentID := authority.ID
 	outcome := SupervisorBlockTaskMissing
 	err := ModifyWithAgentAuthority(bb, authority, keepReleasedWork(bb, isTask(taskID), func(s *models.State) error {
@@ -147,6 +154,11 @@ func BlockSupervisorTask(bb *db.Blackboard, pipelineTransitions map[models.TaskS
 			"Is the task spec unclear or incomplete?",
 			"Is there an environment or tooling issue preventing progress?",
 		}
+		var extra map[string]any
+		if humanAction != "" {
+			task.BlockedQuestions = []string{humanAction}
+			extra = map[string]any{models.AwaitingHumanExtraKey: humanAction}
+		}
 		task.AssignedTo = nil
 		task.LeaseExpires = nil
 		models.AdvanceLifecycle(task)
@@ -162,6 +174,7 @@ func BlockSupervisorTask(bb *db.Blackboard, pipelineTransitions map[models.TaskS
 			Event:  models.TaskEventBlocked,
 			Agent:  &agentID,
 			Reason: &reason,
+			Extra:  extra,
 		})
 		outcome = SupervisorBlockApplied
 		return nil

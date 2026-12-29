@@ -27,6 +27,7 @@ func (lt *supervisorLifetime) executeTurn(turn *supervisorTurn) (loopFlow, error
 	config := lt.config
 	launch := &sessionLaunch{}
 	exitCode, output, abnormalEnd, err := executeLaunch(lt.supervisorCtx, config, turn.prompt, nil, turn.effectiveTask, turn.stateBefore.Config, launch)
+	lt.recordPolicyRefusal(turn, launch)
 	if errors.Is(err, ops.ErrDeepReviewBudget) {
 		if _, pauseErr := ops.Pause(config.ProjectRoot, err.Error(), config.AgentID); pauseErr != nil {
 			return flowExit, errors.Join(err, pauseErr)
@@ -73,8 +74,12 @@ func (lt *supervisorLifetime) releaseUnstarted(turn *supervisorTurn, halted, con
 }
 
 // releaseUncompleted releases a turn that is no completed one, charging none of
-// its task's loop budgets, and paces the next claim.
+// its task's loop budgets, and paces the next claim. Work its provider refused
+// is settled first.
 func (lt *supervisorLifetime) releaseUncompleted(turn *supervisorTurn, release func() error) (loopFlow, error) {
+	if _, err := lt.holdPolicyRefusal(turn); err != nil {
+		return flowExit, err
+	}
 	if releaseErr := release(); releaseErr != nil {
 		if ops.IsAgentAuthorityError(releaseErr) {
 			return flowExit, nil
@@ -93,18 +98,23 @@ func (lt *supervisorLifetime) releaseUncompleted(turn *supervisorTurn, release f
 	return flowContinue, nil
 }
 
-// completeTurn applies the completed-turn policy: an observed runtime failure
-// retries; otherwise a refused prompt blocks its task, an abnormal end is
-// charged to it and quota WIP is committed, all before the release, the release
-// is witnessed, the provider audit runs and, unless the prompt was refused, the
-// exit code selects the restart policy.
+// completeTurn applies the completed-turn policy: work the provider refused is
+// held for a person; an observed runtime failure retries; otherwise a prompt
+// refused for its size blocks its task, an abnormal end is charged to it and
+// quota WIP is committed, all before the release, the release is witnessed, the
+// provider audit runs and, unless the provider refused, the exit code selects
+// the restart policy.
 func (lt *supervisorLifetime) completeTurn(turn *supervisorTurn) (loopFlow, error) {
 	config := lt.config
 	trackers := &lt.trackers
+	policyRefused, err := lt.holdPolicyRefusal(turn)
+	if err != nil {
+		return flowExit, err // Not released: the exit settles the refusal first.
+	}
 	if answeredExitCode(turn.exitCode) {
 		lt.clearAbnormalEnd(turn)
 	}
-	if turn.exitCode == 0 && turn.effectiveTask != "" {
+	if turn.exitCode == 0 && turn.effectiveTask != "" && !policyRefused {
 		if failure := detectObservedRuntimeFailure(turn.output); failure != nil {
 			handleObservedRuntimeFailureRetry(lt.bb, config, turn.effectiveTask, turn.stateBefore.Config, *failure, trackers.runtimeFailure, trackers.spin)
 			if err := resetAgentAfterExit(lt.bb, config.Authority, config.ProjectRoot); err != nil {
@@ -117,7 +127,7 @@ func (lt *supervisorLifetime) completeTurn(turn *supervisorTurn) (loopFlow, erro
 		}
 	}
 
-	refused := lt.blockRefusedPrompt(turn)
+	refused := policyRefused || lt.blockRefusedPrompt(turn)
 	charged := !refused && lt.chargeAbnormalEnd(turn)
 	commitQuotaTerminationWIP(lt.supervisorCtx, config, turn.exitCode, turn.effectiveTask, turn.output)
 	// Reset runtime status after CLI exits, but preserve explicit command-driven
@@ -136,8 +146,13 @@ func (lt *supervisorLifetime) completeTurn(turn *supervisorTurn) (loopFlow, erro
 		trackers.exit42.reset(turn.taskID)
 		trackers.crash.reset(turn.effectiveTask)
 		trackers.runtimeFailure.reset(turn.effectiveTask)
-		trackers.spin.reset(turn.effectiveTask)
+		trackers.spin.reset(spinKey(turn.effectiveTask))
 		trackers.consecutiveCrashes = 0
+		// The hold is about the content. A quota or an outage in the same
+		// session is about the provider, and still stops its agents.
+		if policyRefused && handleClassifiedProviderCrash(config, turn.output) {
+			return flowExit, nil
+		}
 		return flowContinue, nil
 	}
 

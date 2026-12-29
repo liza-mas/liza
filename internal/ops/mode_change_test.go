@@ -2,6 +2,7 @@ package ops
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -1715,5 +1716,61 @@ func TestResume_CompletedSprintReportsStuckFanIn(t *testing.T) {
 		if !strings.Contains(result.TransitionError, want) {
 			t.Fatalf("TransitionError = %q, want %q", result.TransitionError, want)
 		}
+	}
+}
+
+// The mode is read in the transaction that writes it, so a circuit breaker that
+// trips while the pause waits for the state lock keeps its mode and trigger.
+func TestPauseRunningKeepsAModeSetMeanwhile(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []models.SystemMode{models.SystemModeRunning, models.SystemModePaused, models.SystemModeStopped, models.SystemModeCircuitBreakerTripped} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			tmpDir := t.TempDir()
+			stateFile, _ := testhelpers.SetupLizaDir(t, tmpDir)
+			testhelpers.WriteInitialState(t, stateFile, testhelpers.CreateValidState())
+			bb := db.New(stateFile)
+
+			type outcome struct {
+				result *ModeChangeResult
+				err    error
+			}
+			paused := make(chan outcome, 1)
+			setter := "watch"
+			if err := bb.Modify(func(s *models.State) error {
+				go func() {
+					result, err := PauseRunning(db.New(stateFile), "refused work", "coder-1")
+					paused <- outcome{result, err}
+				}()
+				select {
+				case got := <-paused:
+					return fmt.Errorf("PauseRunning = %+v, %v while another writer held the lock", got.result, got.err)
+				case <-time.After(50 * time.Millisecond):
+				}
+				s.Config.Mode, s.Config.ModeChangedBy = mode, &setter
+				return nil
+			}); err != nil {
+				t.Fatalf("set the mode: %v", err)
+			}
+
+			got := <-paused
+			if got.err != nil {
+				t.Fatalf("PauseRunning: %v", got.err)
+			}
+			wantMode, wantBy := mode, setter
+			if mode == models.SystemModeRunning {
+				wantMode, wantBy = models.SystemModePaused, "coder-1"
+			}
+			state, err := bb.Read()
+			if err != nil {
+				t.Fatalf("read state: %v", err)
+			}
+			if state.Config.Mode != wantMode || state.Config.ModeChangedBy == nil || *state.Config.ModeChangedBy != wantBy {
+				t.Errorf("mode = %s by %v, want %s by %s", state.Config.Mode, state.Config.ModeChangedBy, wantMode, wantBy)
+			}
+			if got.result.Previous != mode || got.result.New != wantMode {
+				t.Errorf("result = %s to %s, want %s to %s", got.result.Previous, got.result.New, mode, wantMode)
+			}
+		})
 	}
 }

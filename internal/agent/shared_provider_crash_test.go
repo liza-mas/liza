@@ -96,6 +96,7 @@ func (p *fleetProvider) recover() {
 type fleet struct {
 	root, statePath string
 	provider        *fleetProvider
+	backend         LLMAgent // replaces provider when set
 	interactive     bool
 	stop            context.CancelFunc
 	done            chan error
@@ -141,10 +142,14 @@ func (f *fleet) run(t *testing.T, role string, agentIDs ...string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), supervisorRunHangGuard)
 	f.stop, f.done, f.running = cancel, make(chan error, len(agentIDs)), len(agentIDs)
+	var backend LLMAgent = f.provider
+	if f.backend != nil {
+		backend = f.backend
+	}
 	for _, id := range agentIDs {
 		config := SupervisorConfig{
 			AgentID: id, Role: role, ProjectRoot: f.root, StatePath: f.statePath, LogPath: paths.New(f.root).LogPath(),
-			SpecsDir: filepath.Join(f.root, "specs"), CLIName: fleetCLI, LLMAgent: f.provider, ExecutionTimeout: 10 * time.Second,
+			SpecsDir: filepath.Join(f.root, "specs"), CLIName: fleetCLI, LLMAgent: backend, ExecutionTimeout: 10 * time.Second,
 			Interactive: f.interactive,
 		}
 		go func() { f.done <- RunSupervisor(ctx, config) }()

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/liza-mas/liza/internal/models"
+	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
@@ -265,4 +266,45 @@ func TestAwaitingHuman_OccurrenceLedger(t *testing.T) {
 			t.Fatalf("lines = %d, want 2", got)
 		}
 	})
+}
+
+// Work a provider refused is blocked by the supervisor, not by an agent's
+// command: its block raises the same single alert (ADR-0272).
+func TestAwaitingHuman_SupervisorHoldAlertsOnce(t *testing.T) {
+	// GIVEN a task its supervisor blocked for a person
+	config := newEmissionWatchConfig(t)
+	root := t.TempDir()
+	statePath, _ := testhelpers.SetupLizaDir(t, root)
+	testhelpers.SetupPipelineConfig(t, root)
+	taskID, agentID := "task-1", "coder-1"
+	state := testhelpers.CreateValidState()
+	task := testhelpers.BuildTaskByStatus(taskID, models.TaskStatusImplementing, time.Now().UTC())
+	task.AssignedTo = &agentID
+	state.Tasks = []models.Task{task}
+	agent := testhelpers.RegisteredTestAgent(models.RoleCoder)
+	agent.CurrentTask = &taskID
+	state.Agents = map[string]models.Agent{agentID: agent}
+	bb := testhelpers.WriteInitialState(t, statePath, state)
+	transitions, err := ops.LoadSupervisorBlockTransitions(root, ops.SupervisorBlockOwnerDoer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := ops.BlockSupervisorTaskForHuman(bb, transitions, models.AgentAuthority{ID: agentID, Generation: agent.Generation}, taskID, "refused", humanAsk,
+		ops.SupervisorBlockExpectation{Owner: ops.SupervisorBlockOwnerDoer, TransitionID: models.TaskTransitionID(&task)})
+	if err != nil || outcome != ops.SupervisorBlockApplied {
+		t.Fatalf("block = (%v, %v), want applied", outcome, err)
+	}
+	held, err := bb.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// WHEN the watch checks twice
+	first := awaitingHumanAlerts(RunChecksWithStateSnapshot(held, config))
+	second := awaitingHumanAlerts(RunChecksWithStateSnapshot(held, config))
+
+	// THEN one alert carries the ask
+	if len(first) != 1 || !strings.Contains(first[0].Message, humanAsk) || len(second) != 0 {
+		t.Fatalf("AWAITING HUMAN alerts = %v then %v, want one with the ask, then none", first, second)
+	}
 }

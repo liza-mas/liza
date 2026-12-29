@@ -35,6 +35,12 @@ type sessionLaunch struct {
 	// sharedCrash is decided once, when the session is settled: the failure is
 	// the provider's fleet's (#185), so it spends none of the task's budgets.
 	sharedCrash bool
+	// policyRefusal is the backend's PolicyRefusal: the provider answered, and
+	// refused the content (ADR-0272).
+	policyRefusal string
+	// unsettledSubmit says why a refused session's own submit has no known
+	// outcome, when its deadline ended it around that submit.
+	unsettledSubmit string
 	// failure is set when the run shows that the provider could not work.
 	failure    providersignal.LaunchFailureCode
 	deepTurnID string
@@ -260,6 +266,7 @@ func (s *agentSession) runInteractive(ctx context.Context, additionalDirs []stri
 // observe records what the backend's own result says about the provider.
 func (s *agentSession) observe(run sessionRun) {
 	s.launch.providerAnswered = run.providerAnswered()
+	s.launch.policyRefusal = run.policyRefusal()
 	s.launch.failure = s.launch.launchFailure(run, s.config.CLIName)
 	if run.crashed() {
 		s.launch.crash = &providersignal.SessionCrash{
@@ -360,6 +367,16 @@ func (r sessionRun) crashed() bool {
 	return !r.stoppedByUs() && r.result.AbnormalEnd == "" && !answeredExitCode(r.result.ExitCode)
 }
 
+// policyRefusal is the refusal of a session that did not finish its turn. It is
+// read with the provider's own exit code, so no code that classify returns can
+// drop it.
+func (r sessionRun) policyRefusal() string {
+	if answeredExitCode(r.result.ExitCode) {
+		return ""
+	}
+	return r.result.PolicyRefusal
+}
+
 // lastDiagnostic is what the session printed last about its failure. A backend
 // that withholds unclassified output reports it in its masked error.
 func (r sessionRun) lastDiagnostic() string {
@@ -393,13 +410,19 @@ func (s *agentSession) classify(run sessionRun) (int, string, error) {
 	// A session held past its timeout for its own submit ends with that
 	// submit's task settled, never silently released (D-174).
 	if cause := context.Cause(run.execCtx); errors.Is(cause, errInflightSubmitInterrupted) || errors.Is(cause, errSubmitHandbackEnded) {
+		if run.policyRefusal() != "" {
+			// The hold that follows blocks the task, asks a person and carries this.
+			s.launch.unsettledSubmit = submitDeadlineBlockReason(cause)
+			return 1, run.result.Output, nil
+		}
 		return endSessionAfterInflightSubmit(s.config, s.taskID, cause), run.result.Output, nil
 	}
 
 	// Check if execution timed out, or its context was cancelled even though
 	// Execute returned successfully.
 	if errors.Is(run.err, context.DeadlineExceeded) || executionTimedOut(run.execCtx) {
-		if isDeepReviewRole(s.config.Role) {
+		// A refused session that hung keeps its claim for the hold that follows.
+		if isDeepReviewRole(s.config.Role) && run.policyRefusal() == "" {
 			reason := "Deep Review execution deadline reached; review evidence and worktree were preserved."
 			err := blockTaskFromSupervisor(db.For(s.config.StatePath), s.config.ProjectRoot, s.taskID, s.config.Authority, reason)
 			return 0, run.result.Output, err
@@ -437,8 +460,9 @@ func (s *agentSession) classifyStalled(run sessionRun) (int, string, error) {
 	// A session the provider ended (quota, outage) looks stalled when a
 	// background job keeps the CLI alive. That is a provider failure, not
 	// a stalled task: the non-zero exit sends it down the supervisor's
-	// provider-failure path with the claim still held (D-101).
-	if providerEndedSession(run.result.Output, config.CLIName) {
+	// provider-failure path with the claim still held (D-101). So does a
+	// session the provider refused, whose task is then held for a person.
+	if run.policyRefusal() != "" || providerEndedSession(run.result.Output, config.CLIName) {
 		logger.Warn("Execution progress timeout after the provider ended the session; handling it as a provider failure",
 			"agent_id", config.AgentID,
 			"task_id", taskID)
@@ -455,7 +479,8 @@ func (s *agentSession) classifyStalled(run sessionRun) (int, string, error) {
 }
 
 // settleSharedCrash tells the provider's crash evidence how this start ended
-// (#185). A failure some classifier recognises keeps its own path. It runs
+// (#185). A failure some classifier recognises keeps its own path, and a policy
+// refusal is about the content, not the provider. It runs
 // before settleQuotaProbe: a probe that failed as the block's sessions did
 // renews the block and is then settled.
 func settleSharedCrash(config SupervisorConfig, launch *sessionLaunch, output string) {
@@ -463,7 +488,7 @@ func settleSharedCrash(config SupervisorConfig, launch *sessionLaunch, output st
 	switch {
 	case launch.providerAnswered:
 		err = providersignal.RecordSessionAnswer(config.ProjectRoot, config.CLIName, config.AgentID, launch.endedAt)
-	case launch.crash != nil && !providerEndedSession(output, config.CLIName) && !refusedForSize(config.CLIName, output, launch.crash.Diagnostic):
+	case launch.crash != nil && launch.policyRefusal == "" && !providerEndedSession(output, config.CLIName) && !refusedForSize(config.CLIName, output, launch.crash.Diagnostic):
 		launch.sharedCrash, err = providersignal.RecordSessionCrash(config.ProjectRoot, config.CLIName, *launch.crash)
 	}
 	if err != nil {

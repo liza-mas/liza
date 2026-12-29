@@ -52,6 +52,9 @@ type supervisorLifetime struct {
 	maxWait          time.Duration
 	initialTaskSpent bool
 	trackers         loopTrackers
+	// refusedTurn is a turn whose provider refused the work and whose refusal is
+	// not settled yet: no claim is released while it is set (ADR-0272).
+	refusedTurn *supervisorTurn
 }
 
 // loopTrackers hold the in-memory restart, spin and failure budgets that the
@@ -163,7 +166,7 @@ func (lt *supervisorLifetime) register() error {
 }
 
 // unregister removes the registration at shutdown, unless surplus retirement
-// already did.
+// already did. It releases the agent's claims, so refused work is held first.
 func (lt *supervisorLifetime) unregister() {
 	if lt.retired {
 		return
@@ -171,6 +174,10 @@ func (lt *supervisorLifetime) unregister() {
 	// Shutdown cleanup has an independent bounded context.
 	cleanupBB, cancelCleanup := supervisorCleanupBlackboard(lt.config.StatePath)
 	defer cancelCleanup()
+	lt.bb = cleanupBB
+	if !lt.settleRefusalAtExit() {
+		return
+	}
 	if err := unregisterAgent(cleanupBB, lt.authority, lt.config.ProjectRoot); err != nil {
 		GetLogger().Warn("Failed to unregister agent", "error", err, "agent_id", lt.authority.ID)
 	}

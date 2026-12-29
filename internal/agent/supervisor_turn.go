@@ -33,7 +33,10 @@ type supervisorTurn struct {
 	output        string
 	abnormalEnd   string // why a session that exited 0, or was active at its cap, did not finish
 	sharedCrash   bool   // the session failed as its provider's whole fleet does
-	released      ops.ReleasedTaskClaim
+	policyRefusal string // our wording for the provider's refusal of the content
+	// unsettledSubmit is why a refused session's submit has no known outcome.
+	unsettledSubmit string
+	released        ops.ReleasedTaskClaim
 }
 
 // activeBudgetExhausted reports whether the session was still active at its

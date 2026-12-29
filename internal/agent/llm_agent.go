@@ -105,6 +105,10 @@ type LLMAgentRunResult struct {
 	// AbnormalEnd is why a provider process that exited 0 says its session did
 	// not finish. Such a run is reported with a non-zero ExitCode.
 	AbnormalEnd string
+	// PolicyRefusal is our wording for the provider's refusal of the content
+	// under its usage policy. Only the backend sets it, on a failed run and from
+	// the provider's own events: Output no longer tells them from quoted text.
+	PolicyRefusal string
 }
 
 // LLMAgentUsage tracks provider token consumption for a single run.

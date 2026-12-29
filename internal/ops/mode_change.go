@@ -300,7 +300,8 @@ func validGoalCompleteStopToken(token goalCompleteStopToken) bool {
 // pending. Pausing an already PAUSED system writes nothing and only waits, which
 // makes a timed-out barrier safe to retry. No terminal I/O.
 func Pause(projectRoot, reason, changedBy string) (*ModeChangeResult, error) {
-	result, err := changeModeAllowingSame(projectRoot, reason, changedBy, models.SystemModePaused, true)
+	paused := func(mode models.SystemMode) bool { return mode == models.SystemModePaused }
+	result, err := changeModeUnless(db.For(paths.New(projectRoot).StatePath()), reason, changedBy, models.SystemModePaused, paused)
 	if err != nil {
 		return nil, err
 	}
@@ -310,18 +311,24 @@ func Pause(projectRoot, reason, changedBy string) (*ModeChangeResult, error) {
 	return result, nil
 }
 
+// PauseRunning pauses a RUNNING system and leaves any other mode as it is: a
+// halted or stopped system starts no work either, and PAUSED would replace a
+// tripped circuit breaker, whose resume does more. The mode is checked in the
+// transaction that writes it. Unlike Pause it does not wait for provider starts
+// already admitted. bb carries the caller's lock-acquisition policy.
+func PauseRunning(bb *db.Blackboard, reason, changedBy string) (*ModeChangeResult, error) {
+	return changeModeUnless(bb, reason, changedBy, models.SystemModePaused, func(mode models.SystemMode) bool { return !mode.IsRunning() })
+}
+
 // changeMode is the shared implementation for Start, Stop, and Pause.
 // It validates the transition via the systemModeTransitions table and applies it.
 func changeMode(projectRoot, reason, changedBy string, target models.SystemMode) (*ModeChangeResult, error) {
-	return changeModeAllowingSame(projectRoot, reason, changedBy, target, false)
+	return changeModeUnless(db.For(paths.New(projectRoot).StatePath()), reason, changedBy, target, nil)
 }
 
-// changeModeAllowingSame is changeMode; with allowSame, a system already in
-// target is left unwritten and reported as an unchanged transition.
-func changeModeAllowingSame(projectRoot, reason, changedBy string, target models.SystemMode, allowSame bool) (*ModeChangeResult, error) {
-	statePath := paths.New(projectRoot).StatePath()
-	blackboard := db.For(statePath)
-
+// changeModeUnless is changeMode; a system whose mode satisfies keep, when set,
+// is left unwritten and reported as an unchanged transition.
+func changeModeUnless(blackboard *db.Blackboard, reason, changedBy string, target models.SystemMode, keep func(models.SystemMode) bool) (*ModeChangeResult, error) {
 	timestamp := time.Now()
 	var previousMode models.SystemMode
 	errUnchanged := errors.New("mode unchanged")
@@ -331,7 +338,7 @@ func changeModeAllowingSame(projectRoot, reason, changedBy string, target models
 		if previousMode == "" {
 			previousMode = models.SystemModeRunning
 		}
-		if allowSame && previousMode == target {
+		if keep != nil && keep(previousMode) {
 			return errUnchanged // Aborts the transaction: nothing to write.
 		}
 
@@ -354,7 +361,9 @@ func changeModeAllowingSame(projectRoot, reason, changedBy string, target models
 		return nil
 	})
 
-	if err != nil && !errors.Is(err, errUnchanged) {
+	if errors.Is(err, errUnchanged) {
+		target = previousMode
+	} else if err != nil {
 		return nil, err
 	}
 
