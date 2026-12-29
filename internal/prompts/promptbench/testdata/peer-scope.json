@@ -5,107 +5,107 @@
     {
       "role": "architect",
       "variant": "architecture-main-pair",
-      "before_bytes": 298843,
-      "after_bytes": 294067,
+      "before_bytes": 298850,
+      "after_bytes": 294074,
       "delta_bytes": -4776,
-      "reference_before_bytes": 285449,
-      "reference_after_bytes": 280673
+      "reference_before_bytes": 285502,
+      "reference_after_bytes": 280726
     },
     {
       "role": "architecture-reviewer",
       "variant": "architecture-main-pair",
-      "before_bytes": 294896,
-      "after_bytes": 290120,
+      "before_bytes": 294903,
+      "after_bytes": 290127,
       "delta_bytes": -4776,
-      "reference_before_bytes": 281552,
-      "reference_after_bytes": 276776
+      "reference_before_bytes": 281605,
+      "reference_after_bytes": 276829
     },
     {
       "role": "architect",
       "variant": "architecture-pair",
-      "before_bytes": 295631,
-      "after_bytes": 290855,
+      "before_bytes": 295638,
+      "after_bytes": 290862,
       "delta_bytes": -4776,
-      "reference_before_bytes": 285449,
-      "reference_after_bytes": 280673
+      "reference_before_bytes": 285502,
+      "reference_after_bytes": 280726
     },
     {
       "role": "architecture-reviewer",
       "variant": "architecture-pair",
-      "before_bytes": 291918,
-      "after_bytes": 287142,
+      "before_bytes": 291925,
+      "after_bytes": 287149,
       "delta_bytes": -4776,
-      "reference_before_bytes": 281552,
-      "reference_after_bytes": 276776
+      "reference_before_bytes": 281605,
+      "reference_after_bytes": 276829
     },
     {
       "role": "code-planner",
       "variant": "code-planning-main-pair",
-      "before_bytes": 290931,
-      "after_bytes": 286155,
+      "before_bytes": 290938,
+      "after_bytes": 286162,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266753,
-      "reference_after_bytes": 261977
+      "reference_before_bytes": 266806,
+      "reference_after_bytes": 262030
     },
     {
       "role": "code-plan-reviewer",
       "variant": "code-planning-main-pair",
-      "before_bytes": 289444,
-      "after_bytes": 284668,
+      "before_bytes": 289451,
+      "after_bytes": 284675,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266770,
-      "reference_after_bytes": 261994
+      "reference_before_bytes": 266823,
+      "reference_after_bytes": 262047
     },
     {
       "role": "code-planner",
       "variant": "code-planning-pair",
-      "before_bytes": 303176,
-      "after_bytes": 298400,
+      "before_bytes": 303183,
+      "after_bytes": 298407,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266753,
-      "reference_after_bytes": 261977
+      "reference_before_bytes": 266806,
+      "reference_after_bytes": 262030
     },
     {
       "role": "code-plan-reviewer",
       "variant": "code-planning-pair",
-      "before_bytes": 296735,
-      "after_bytes": 291959,
+      "before_bytes": 296742,
+      "after_bytes": 291966,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266770,
-      "reference_after_bytes": 261994
+      "reference_before_bytes": 266823,
+      "reference_after_bytes": 262047
     },
     {
       "role": "coder",
       "variant": "coding-pair",
-      "before_bytes": 292698,
-      "after_bytes": 287922,
+      "before_bytes": 292705,
+      "after_bytes": 287929,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266962,
-      "reference_after_bytes": 262186
+      "reference_before_bytes": 267015,
+      "reference_after_bytes": 262239
     },
     {
       "role": "code-reviewer",
       "variant": "coding-pair",
-      "before_bytes": 290481,
-      "after_bytes": 285705,
+      "before_bytes": 290429,
+      "after_bytes": 285653,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266978,
-      "reference_after_bytes": 262202
+      "reference_before_bytes": 267031,
+      "reference_after_bytes": 262255
     },
     {
       "role": "deep-review-analyst",
       "variant": "deep-review-pair",
-      "before_bytes": 280884,
-      "after_bytes": 276108,
+      "before_bytes": 280891,
+      "after_bytes": 276115,
       "delta_bytes": -4776,
-      "reference_before_bytes": 270622,
-      "reference_after_bytes": 265846
+      "reference_before_bytes": 270675,
+      "reference_after_bytes": 265899
     },
     {
       "role": "deep-review-reviewer",
       "variant": "deep-review-pair",
-      "before_bytes": 280455,
-      "after_bytes": 275679,
+      "before_bytes": 280462,
+      "after_bytes": 275686,
       "delta_bytes": -4776,
       "reference_before_bytes": 266621,
       "reference_after_bytes": 261845
@@ -113,98 +113,98 @@
     {
       "role": "epic-planner",
       "variant": "epic-planning-main-pair",
-      "before_bytes": 293772,
-      "after_bytes": 288996,
+      "before_bytes": 293779,
+      "after_bytes": 289003,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266753,
-      "reference_after_bytes": 261977
+      "reference_before_bytes": 266806,
+      "reference_after_bytes": 262030
     },
     {
       "role": "epic-plan-reviewer",
       "variant": "epic-planning-main-pair",
-      "before_bytes": 293773,
-      "after_bytes": 288997,
+      "before_bytes": 293780,
+      "after_bytes": 289004,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266770,
-      "reference_after_bytes": 261994
+      "reference_before_bytes": 266823,
+      "reference_after_bytes": 262047
     },
     {
       "role": "epic-planner",
       "variant": "epic-planning-pair",
-      "before_bytes": 291228,
-      "after_bytes": 286452,
+      "before_bytes": 291235,
+      "after_bytes": 286459,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266753,
-      "reference_after_bytes": 261977
+      "reference_before_bytes": 266806,
+      "reference_after_bytes": 262030
     },
     {
       "role": "epic-plan-reviewer",
       "variant": "epic-planning-pair",
-      "before_bytes": 291231,
-      "after_bytes": 286455,
+      "before_bytes": 291238,
+      "after_bytes": 286462,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266770,
-      "reference_after_bytes": 261994
+      "reference_before_bytes": 266823,
+      "reference_after_bytes": 262047
     },
     {
       "role": "integration-analyst",
       "variant": "integration-pair",
-      "before_bytes": 292440,
-      "after_bytes": 287664,
+      "before_bytes": 292447,
+      "after_bytes": 287671,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266753,
-      "reference_after_bytes": 261977
+      "reference_before_bytes": 266806,
+      "reference_after_bytes": 262030
     },
     {
       "role": "integration-reviewer",
       "variant": "integration-pair",
-      "before_bytes": 289543,
-      "after_bytes": 284767,
+      "before_bytes": 289550,
+      "after_bytes": 284774,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266770,
-      "reference_after_bytes": 261994
+      "reference_before_bytes": 266823,
+      "reference_after_bytes": 262047
     },
     {
       "role": "integration-analyst",
       "variant": "slice-integration-pair",
-      "before_bytes": 292440,
-      "after_bytes": 287664,
+      "before_bytes": 292447,
+      "after_bytes": 287671,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266753,
-      "reference_after_bytes": 261977
+      "reference_before_bytes": 266806,
+      "reference_after_bytes": 262030
     },
     {
       "role": "integration-reviewer",
       "variant": "slice-integration-pair",
-      "before_bytes": 289543,
-      "after_bytes": 284767,
+      "before_bytes": 289550,
+      "after_bytes": 284774,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266770,
-      "reference_after_bytes": 261994
+      "reference_before_bytes": 266823,
+      "reference_after_bytes": 262047
     },
     {
       "role": "us-writer",
       "variant": "us-writing-pair",
-      "before_bytes": 286212,
-      "after_bytes": 281436,
+      "before_bytes": 286219,
+      "after_bytes": 281443,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266753,
-      "reference_after_bytes": 261977
+      "reference_before_bytes": 266806,
+      "reference_after_bytes": 262030
     },
     {
       "role": "us-reviewer",
       "variant": "us-writing-pair",
-      "before_bytes": 288863,
-      "after_bytes": 284087,
+      "before_bytes": 288870,
+      "after_bytes": 284094,
       "delta_bytes": -4776,
-      "reference_before_bytes": 266770,
-      "reference_after_bytes": 261994
+      "reference_before_bytes": 266823,
+      "reference_after_bytes": 262047
     },
     {
       "role": "orchestrator",
       "variant": "wake INITIAL_PLANNING",
-      "before_bytes": 19871,
-      "after_bytes": 19871,
+      "before_bytes": 19825,
+      "after_bytes": 19825,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0
@@ -212,8 +212,8 @@
     {
       "role": "orchestrator",
       "variant": "wake BLOCKED_TASKS",
-      "before_bytes": 32163,
-      "after_bytes": 32163,
+      "before_bytes": 32117,
+      "after_bytes": 32117,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0
@@ -221,8 +221,8 @@
     {
       "role": "orchestrator",
       "variant": "wake HYPOTHESIS_EXHAUSTED",
-      "before_bytes": 20543,
-      "after_bytes": 20543,
+      "before_bytes": 20497,
+      "after_bytes": 20497,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0
@@ -230,8 +230,8 @@
     {
       "role": "orchestrator",
       "variant": "wake IMMEDIATE_DISCOVERY",
-      "before_bytes": 19306,
-      "after_bytes": 19306,
+      "before_bytes": 19260,
+      "after_bytes": 19260,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0
@@ -239,8 +239,8 @@
     {
       "role": "orchestrator",
       "variant": "wake PLANNING_COMPLETE",
-      "before_bytes": 18651,
-      "after_bytes": 18651,
+      "before_bytes": 18605,
+      "after_bytes": 18605,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0
@@ -248,8 +248,8 @@
     {
       "role": "orchestrator",
       "variant": "wake MANY_TO_ONE_READY",
-      "before_bytes": 18343,
-      "after_bytes": 18343,
+      "before_bytes": 18297,
+      "after_bytes": 18297,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0
@@ -257,8 +257,8 @@
     {
       "role": "orchestrator",
       "variant": "wake CODING_COMPLETE",
-      "before_bytes": 18042,
-      "after_bytes": 18042,
+      "before_bytes": 17996,
+      "after_bytes": 17996,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0
@@ -266,8 +266,8 @@
     {
       "role": "orchestrator",
       "variant": "wake SPRINT_COMPLETE",
-      "before_bytes": 18120,
-      "after_bytes": 18120,
+      "before_bytes": 18074,
+      "after_bytes": 18074,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0
@@ -275,8 +275,8 @@
     {
       "role": "orchestrator",
       "variant": "wake HUMAN_NOTE",
-      "before_bytes": 17671,
-      "after_bytes": 17671,
+      "before_bytes": 17625,
+      "after_bytes": 17625,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0
@@ -284,8 +284,8 @@
     {
       "role": "orchestrator",
       "variant": "wake DECOMPOSITION_CONCERN",
-      "before_bytes": 17565,
-      "after_bytes": 17565,
+      "before_bytes": 17519,
+      "after_bytes": 17519,
       "delta_bytes": 0,
       "reference_before_bytes": 0,
       "reference_after_bytes": 0

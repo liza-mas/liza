@@ -381,6 +381,14 @@ The next doer reads the draft, writes its checkpoint and reapplies what it needs
 
 A doer that meets the same refusal in its own session reruns `write-checkpoint` with `--set-aside-drafts`. The drafts go to `§BRAND_PROJECT_DIRNAME§/set-aside/<task-id>/`, which nothing deletes: remove it once you no longer need them.
 
+### Check refused: it would run in another checkout
+
+**Message to the agent:** `Check refused (<command>): it would run in the main checkout (<path>), so its result would not describe task <task-id>. Run it in <worktree> …`
+
+A provider session starts in the main checkout, so a relative test, lint or build command there would check files that are not the task's. The agent reruns it in the directory the message names; you have nothing to do.
+
+A command counts as a check when a task's `validation` declares the same program and operation. If one is refused that has nothing to do with the task, such as a build of a scratch file, run it after `cd` to the worktree or to a directory outside the project.
+
 ### Invalid reference: task/<task-id>
 
 Task branch doesn't exist:

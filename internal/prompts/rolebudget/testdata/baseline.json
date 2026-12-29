@@ -345,7 +345,7 @@
     {
       "variant": "us-writer",
       "role": "us-writer",
-      "rendered_bytes": 19788,
+      "rendered_bytes": 20780,
       "base_prompt_bytes": 9104,
       "mandatory_read_bytes": 33814,
       "reads": [

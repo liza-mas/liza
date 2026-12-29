@@ -12,7 +12,7 @@ import (
 // the providers that have one. It is hidden: only the hook should call it.
 var hookWriteGateCmd = &cobra.Command{
 	Use:       "hook-write-gate [" + commands.WriteGateFormatCopilot + "]",
-	Short:     "Refuse a doer's worktree write without a current checkpoint (PreToolUse hook backend)",
+	Short:     "Refuse undeclared worktree writes and checks aimed at the wrong checkout (PreToolUse hook backend)",
 	Hidden:    true,
 	Args:      cobra.MatchAll(cobra.MaximumNArgs(1), cobra.OnlyValidArgs),
 	ValidArgs: []string{commands.WriteGateFormatCopilot},

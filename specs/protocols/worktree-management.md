@@ -66,7 +66,11 @@ Merge to main is human-triggered, not part of Liza flow.
 5. A provider session starts in the project root, not in the task worktree
    ([validation-prerequisites.md](validation-prerequisites.md#execution-context)).
    The `worktree-rules` prompt block tells every doer and reviewer so, and how to
-   run a command that has no directory flag in the worktree
+   run a command that has no directory flag in the worktree. Where the provider has
+   pre-tool hooks, a check that a task's `validation` declares is refused in the main
+   checkout and in another task's worktree. A copy outside the project, such as one
+   of a base revision, is free
+   ([ADR-0271](../architecture/ADR/0271-tie-direct-checks-to-their-checkout-and-commit.md))
 
 **Worktree readiness:** When `config.post_worktree_cmd` is set, it runs in the
 task worktree before any provider session starts — on initial claim, doer resume

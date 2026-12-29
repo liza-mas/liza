@@ -85,7 +85,9 @@ signed validation artifacts are deferred and cannot authorize execution.
 The supervisor resolves one effective environment snapshot for each attempt and
 passes that snapshot to preflight and provider subprocesses. Executable lookup
 uses its PATH, not the supervisor's ambient PATH. Probes run in the task worktree;
-the provider retains its configured project-root startup directory. Configured
+the provider retains its configured project-root startup directory, so a check the
+session starts itself is refused when it would work in another checkout than the
+task's ([ADR-0271](../architecture/ADR/0271-tie-direct-checks-to-their-checkout-and-commit.md)). Configured
 env-file overlays refresh for CLI and ACPX launches, including interactive runs.
 Explicitly configured files that cannot be read fail the attempt. Catalog defaults
 may be absent, even when a fetched catalog differs from the embedded version;

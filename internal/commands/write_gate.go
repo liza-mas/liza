@@ -90,6 +90,14 @@ func (in *toolInput) field(keys ...string) string {
 	return ""
 }
 
+// shellCommand is the command line of a shell tool call.
+func (in *toolInput) shellCommand() string {
+	if command := in.field("command"); command != "" {
+		return command
+	}
+	return in.text
+}
+
 type writeGateDecision struct {
 	HookEventName            string `json:"hookEventName,omitempty"`
 	PermissionDecision       string `json:"permissionDecision"`
@@ -98,8 +106,9 @@ type writeGateDecision struct {
 
 // WriteGateCommand is the backend of the PreToolUse hook that refuses a doer's
 // write to a task worktree without a current checkpoint declaring the file
-// (ADR-0268). It writes a deny decision to out, or nothing to let the tool run.
-// Only agent sessions are judged. projectRoot resolves the project for the
+// (ADR-0268), and a doer's or reviewer's check aimed at another checkout than
+// its task's worktree (ADR-0271). It writes a deny decision to out, or nothing to
+// let the tool run. Only agent sessions are judged. projectRoot resolves the project for the
 // session's working directory; outside a project there is nothing to judge.
 func WriteGateCommand(in io.Reader, out io.Writer, getenv func(string) string, format string, projectRoot func(dir string) (string, error)) error {
 	agentID := brand.LookupEnv(getenv, "AGENT_ID").Value
@@ -114,20 +123,27 @@ func WriteGateCommand(in io.Reader, out io.Writer, getenv func(string) string, f
 	if err := json.Unmarshal(input, &envelope); err != nil {
 		return nil // Not a tool call this hook knows; the surviving-change rule still applies.
 	}
-	dir := envelope.Cwd
-	if dir == "" {
-		dir, _ = os.Getwd()
+	cwd := envelope.Cwd
+	if cwd == "" {
+		cwd, _ = os.Getwd()
 	}
-	writes := toolWrites(envelope, dir, getenv)
-	if len(writes) == 0 {
-		return nil
-	}
-	root, err := projectRoot(dir)
-	if err != nil {
-		return nil
+	dir := cwd
+	if workdir := envelope.ToolInput.field("workdir", "projectPath"); workdir != "" {
+		dir = joinPath(dir, workdir)
 	}
 	authority := models.AgentAuthority{ID: agentID, Generation: brand.LookupEnv(getenv, "AGENT_GENERATION").Value}
-	reason := ops.CheckWorktreeWrite(root, ops.WorktreeWriteAttempt{Authority: authority, Tool: envelope.ToolName, Writes: writes})
+	reason := ""
+	if writes := toolWrites(envelope, dir, getenv); len(writes) > 0 {
+		if root, err := projectRoot(cwd); err == nil {
+			reason = ops.CheckWorktreeWrite(root, ops.WorktreeWriteAttempt{Authority: authority, Tool: envelope.ToolName, Writes: writes})
+		}
+	}
+	if reason == "" && envelope.ToolName == writeGateShellTool {
+		reason = ops.GateDirectChecks(ops.DirectCheckAttempt{
+			Authority: authority, TaskID: brand.LookupEnv(getenv, "TASK_ID").Value,
+			Command: envelope.ToolInput.shellCommand(), Dir: dir, Getenv: getenv,
+		}, projectRoot)
+	}
 	if reason == "" {
 		return nil
 	}
@@ -141,18 +157,11 @@ func WriteGateCommand(in io.Reader, out io.Writer, getenv func(string) string, f
 	return encoder.Encode(map[string]writeGateDecision{"hookSpecificOutput": decision})
 }
 
-// toolWrites lists what a tool call would write.
+// toolWrites lists what a tool call made in dir would write.
 func toolWrites(envelope writeGateEnvelope, dir string, getenv func(string) string) []shellwrite.Write {
 	input := &envelope.ToolInput
-	if workdir := input.field("workdir", "projectPath"); workdir != "" {
-		dir = joinPath(dir, workdir)
-	}
 	if envelope.ToolName == writeGateShellTool {
-		command := input.field("command")
-		if command == "" {
-			command = input.text
-		}
-		return shellwrite.Recognize(command, dir, getenv)
+		return shellwrite.Recognize(input.shellCommand(), dir, getenv)
 	}
 	name := envelope.ToolName
 	if at := strings.LastIndex(name, "__"); at >= 0 {

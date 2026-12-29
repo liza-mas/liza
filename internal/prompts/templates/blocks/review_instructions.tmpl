@@ -27,7 +27,7 @@ INSTRUCTIONS:
    git -C {{.Worktree}} diff --name-only {{.BaseCommit}}..{{.ReviewCommit}}
    git -C {{.Worktree}} diff --stat {{.BaseCommit}}..{{.ReviewCommit}}
    Read touched files/artifacts from this list before any broad repository search; use supporting rg/glob only after the changed-file map gives you a specific question.
-3. Run tests from the worktree without `cd &&`: use the test runner's directory flag or the execution tool's working-directory option. Examples: go -C {{.Worktree}} test ./..., make -C {{.Worktree}} test, npm --prefix {{.Worktree}} test, cargo test --manifest-path {{.Worktree}}/Cargo.toml.
+3. Run tests from the worktree without `cd &&`: use the test runner's directory flag or the execution tool's working-directory option. Examples: go -C {{.Worktree}} test ./..., make -C {{.Worktree}} test, npm --prefix {{.Worktree}} test.
    If tests fail, TRIAGE ONLY — do not debug:
    Use the changed-file map from step 2.
    Check: does any changed file share a package with the failing test?

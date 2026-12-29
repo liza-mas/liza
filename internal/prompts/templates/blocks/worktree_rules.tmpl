@@ -9,6 +9,7 @@ Then:
   Use the command's own directory flag or the execution tool's working-directory option. With neither, if your
   shell keeps its directory between calls, run `cd {{.ShellIntegrationWorktree}}` alone in one call and `pwd` in the
   next; run the command only once `pwd` shows the worktree. If none of these works, do not run it.
+  A declared check is refused in any other checkout.
 - ALL file operations use {{.Worktree}}/ prefix (Read, Edit, Glob, Grep tools)
 - All git commands MUST use: git -C {{.Worktree}}
 - NEVER use the project root path for file operations

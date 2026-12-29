@@ -59,6 +59,8 @@ func TestRecognize(t *testing.T) {
 		{"cat > gen.py <<'EOF'\nopen('b.txt','w')\nEOF", "gen.py"},
 		{"cat < in.txt", ""},
 		{"{ echo a; echo b; } > block.txt", "block.txt"},
+		// A directory given to env.
+		{"env -C existing touch a.txt", "existing/a.txt"},
 		// Utilities.
 		{"echo x | tee -a a.txt b.txt", "a.txt, b.txt"},
 		{"sed -i 's/a/b/' a.txt", "a.txt"},

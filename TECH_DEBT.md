@@ -1842,7 +1842,11 @@ doers in regular runs.
 **What:** every provider session starts in the project root
 (`validation-prerequisites.md`, Execution context), so a command with no
 directory of its own acts on the main checkout unless the agent follows the
-`worktree-rules` prompt block. Nothing enforces it (issue 268).
+`worktree-rules` prompt block (issue 268). Two hooks catch part of it: undeclared
+writes to another task's worktree ([ADR-0268](specs/architecture/ADR/0268-bind-writes-to-a-checkpoint-of-the-current-claim.md))
+and declared checks outside the task's worktree ([ADR-0271](specs/architecture/ADR/0271-tie-direct-checks-to-their-checkout-and-commit.md)).
+Neither sees a write to the main checkout, a check no task declares, or anything on
+a provider without pre-tool hooks.
 
 **Why deferred:** the root start is what loads the project's hooks. Started in a
 worktree without its own copy of that configuration, Claude Code 2.1.358 and

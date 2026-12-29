@@ -33,7 +33,7 @@ BASH CONSTRAINTS (all roles — CLI sandboxes may block these patterns):
 - NEVER use `cd <path> && ...` to locate a command. Use explicit path arguments,
   per-command directory flags, or the execution tool's working-directory option.
   Examples: git -C <path> <cmd>, go -C <path> <cmd>, make -C <path> <target>,
-  npm --prefix <path> <script>, cargo test --manifest-path <path>/Cargo.toml.
+  npm --prefix <path> <script>.
 - NEVER combine cd and git in one command. Use: git -C <path> <cmd>
 - NEVER use $() command substitution, backticks, or ANSI-C quoting ($'...') in Bash commands.
   For git commits use heredoc on stdin: git -C <path> commit -F - <<'EOF'\n<message>\nEOF
@@ -132,6 +132,7 @@ Then:
   Use the command's own directory flag or the execution tool's working-directory option. With neither, if your
   shell keeps its directory between calls, run `cd '<ROOT>/project'` alone in one call and `pwd` in the
   next; run the command only once `pwd` shows the worktree. If none of these works, do not run it.
+  A declared check is refused in any other checkout.
 - ALL file operations use <ROOT>/project/ prefix (Read, Edit, Glob, Grep tools)
 - All git commands MUST use: git -C <ROOT>/project
 - NEVER use the project root path for file operations
@@ -198,7 +199,7 @@ INSTRUCTIONS:
    git -C <ROOT>/project diff --name-only f703a28cc3a710a179df60cb3b8e2bcfea744387..eb4f83d700fc4a9e8a7545a743a28d9b99f2e87e
    git -C <ROOT>/project diff --stat f703a28cc3a710a179df60cb3b8e2bcfea744387..eb4f83d700fc4a9e8a7545a743a28d9b99f2e87e
    Read touched files/artifacts from this list before any broad repository search; use supporting rg/glob only after the changed-file map gives you a specific question.
-3. Run tests from the worktree without `cd &&`: use the test runner's directory flag or the execution tool's working-directory option. Examples: go -C <ROOT>/project test ./..., make -C <ROOT>/project test, npm --prefix <ROOT>/project test, cargo test --manifest-path <ROOT>/project/Cargo.toml.
+3. Run tests from the worktree without `cd &&`: use the test runner's directory flag or the execution tool's working-directory option. Examples: go -C <ROOT>/project test ./..., make -C <ROOT>/project test, npm --prefix <ROOT>/project test.
    If tests fail, TRIAGE ONLY — do not debug:
    Use the changed-file map from step 2.
    Check: does any changed file share a package with the failing test?

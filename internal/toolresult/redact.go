@@ -61,6 +61,9 @@ var urlCredentials = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://)[^\s/@:]*:[^\
 var knownToken = regexp.MustCompile(`\b(?:sk-[a-zA-Z0-9_-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[a-zA-Z0-9]{20,}|npm_[A-Za-z0-9]{36}|EAA[A-Za-z0-9]{100,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b`)
 var credentialBlock = regexp.MustCompile(`(?i)^[ \t]*["']?` + credentialKeyPattern + `["']?\s*:\s*[|>][0-9+-]*\s*(?:#.*)?$`)
 
+// Redact removes the credentials recognized in text, as in a stored result.
+func Redact(text string) string { return newSanitizer(nil)(text) }
+
 func newSanitizer(secrets []string) func(string) string {
 	masker := secretmask.New()
 	values := append([]string(nil), secrets...)

@@ -33,7 +33,7 @@ BASH CONSTRAINTS (all roles — CLI sandboxes may block these patterns):
 - NEVER use `cd <path> && ...` to locate a command. Use explicit path arguments,
   per-command directory flags, or the execution tool's working-directory option.
   Examples: git -C <path> <cmd>, go -C <path> <cmd>, make -C <path> <target>,
-  npm --prefix <path> <script>, cargo test --manifest-path <path>/Cargo.toml.
+  npm --prefix <path> <script>.
 - NEVER combine cd and git in one command. Use: git -C <path> <cmd>
 - NEVER use $() command substitution, backticks, or ANSI-C quoting ($'...') in Bash commands.
   For git commits use heredoc on stdin: git -C <path> commit -F - <<'EOF'\n<message>\nEOF
@@ -172,6 +172,7 @@ Then:
   Use the command's own directory flag or the execution tool's working-directory option. With neither, if your
   shell keeps its directory between calls, run `cd '<ROOT>/project'` alone in one call and `pwd` in the
   next; run the command only once `pwd` shows the worktree. If none of these works, do not run it.
+  A declared check is refused in any other checkout.
 - ALL file operations use <ROOT>/project/ prefix (Read, Edit, Glob, Grep tools)
 - All git commands MUST use: git -C <ROOT>/project
 - NEVER use the project root path for file operations

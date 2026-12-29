@@ -1027,7 +1027,6 @@ func TestBasePromptRegressionGuard(t *testing.T) {
 		"go -C <path> <cmd>",
 		"make -C <path> <target>",
 		"npm --prefix <path> <script>",
-		"cargo test --manifest-path <path>/Cargo.toml",
 		"NEVER use $() command substitution",
 		"ANSI-C quoting",
 		"NEVER install OS packages, language runtimes, IDE tooling",

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -169,4 +170,46 @@ func TestWriteGateCommandJudgesEveryFileOfACopilotPatch(t *testing.T) {
 	stale := models.AgentAuthority{ID: doer, Generation: "replaced-generation"}
 	requireDenied("a replaced session", run(stale, "Update File: a.go"), "no longer the current registration")
 	requireDenied("a session without a generation", run(models.AgentAuthority{ID: doer}, "Update File: a.go"), "no longer the current registration")
+}
+
+// A check is judged where the call puts it: the payload's directory, moved by
+// the tool's own working directory and by the command.
+func TestWriteGateCommandRefusesChecksAimedElsewhere(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	statePath, _ := testhelpers.SetupLizaDir(t, root)
+	state := testhelpers.CreateValidState()
+	task := testhelpers.BuildTaskByStatus("task-1", models.TaskStatusImplementing, time.Now().UTC())
+	task.Validation = []string{"go test ./..."}
+	doer := *task.AssignedTo
+	state.Tasks = []models.Task{task}
+	registration := testhelpers.RegisteredTestAgent("coder")
+	registration.CurrentTask = &task.ID
+	state.Agents[doer] = registration
+	testhelpers.WriteInitialState(t, statePath, state)
+	wt := filepath.Join(root, ".worktrees", "task-1")
+	if err := os.MkdirAll(wt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		cwd   string
+		input any
+		deny  string
+	}{
+		"relative, from the main checkout":     {root, map[string]any{"command": "go test ./..."}, "Check refused (go test ./...)"},
+		"relative, from the worktree":          {wt, map[string]any{"command": "go test ./..."}, ""},
+		"with a working directory":             {root, map[string]any{"command": "go test ./...", "workdir": wt}, ""},
+		"with the main checkout as workdir":    {wt, map[string]any{"command": "go test ./...", "workdir": root}, "Check refused"},
+		"encoded arguments":                    {root, `{"command":"go test ./..."}`, "Check refused"},
+		"read-only, from the main checkout":    {root, map[string]any{"command": "git log -1; cat go.mod"}, ""},
+		"an undeclared write is refused first": {root, map[string]any{"command": "echo x > .worktrees/task-1/a.go; go test ./..."}, "has no checkpoint yet"},
+	} {
+		for _, format := range []string{"", WriteGateFormatCopilot} {
+			payload := map[string]any{"tool_name": "Bash", "tool_input": tc.input, "cwd": tc.cwd}
+			out := runWriteGate(t, doer, format, payload, func(string) (string, error) { return root, nil })
+			if (out != "") != (tc.deny != "") || !strings.Contains(out, tc.deny) {
+				t.Errorf("%s (format %q): output %q, want a refusal containing %q", name, format, out, tc.deny)
+			}
+		}
+	}
 }

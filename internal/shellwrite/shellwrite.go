@@ -1,8 +1,9 @@
-// Package shellwrite recognizes the file writes a shell command line makes
-// explicitly: redirections, the common file utilities and the git subcommands
-// that change a worktree. It never runs anything, and it reports nothing for
-// what it cannot resolve: a program that writes files of its own accord is
-// invisible to it (ADR-0268).
+// Package shellwrite recognizes what a shell command line does explicitly: the
+// files it writes (Recognize) through redirections, the common file utilities
+// and the git subcommands that change a worktree, and the programs it runs with
+// the directory each one starts in (Calls). It never runs anything, and it
+// reports nothing for what it cannot resolve: a program that writes files of its
+// own accord is invisible to it (ADR-0268).
 package shellwrite
 
 import (
@@ -49,9 +50,9 @@ type Checkout struct {
 	AsRevision, AsFiles []Write
 }
 
-// unresolved stands for a word only running the command would tell. It keeps
+// Unresolved stands for a word only running the command would tell. It keeps
 // the other operands in their place and never becomes a path.
-const unresolved = "\x00"
+const Unresolved = "\x00"
 
 var errProcSubst = errors.New("process substitution is not run")
 
@@ -62,32 +63,48 @@ const maxNesting = 4
 // the variables the command does not assign itself. A command that does not
 // parse yields nothing, and so does one the parser fails on: a crash of the
 // calling hook would block the tool call.
-func Recognize(command, dir string, getenv func(string) string) (writes []Write) {
+func Recognize(command, dir string, getenv func(string) string) []Write {
+	return scan(&scanner{getenv: getenv}, command, dir).writes
+}
+
+func scan(s *scanner, command, dir string) (scanned *scanner) {
 	defer func() {
 		if recover() != nil {
-			writes = nil
+			scanned = &scanner{}
 		}
 	}()
-	s := &scanner{getenv: getenv}
 	s.script(command, &env{dir: dir, known: dir != "", vars: map[string]string{}}, 0)
-	return s.writes
+	return s
 }
 
 type scanner struct {
 	getenv func(string) string
 	writes []Write
+
+	// What Calls reports; see calls.go.
+	calls   []Call
+	carried func(args []string) []string
+	source  string // the script being read, which positions refer to
+	acted   bool   // something other than an assignment or a cd came before
+	guarded int    // above 0 where the command may not run, or run repeatedly
+	stdin   bool   // the current command is given its standard input
+	unsure  bool   // a file whose path cannot be told was written
 }
 
 // env is the shell state that decides where a relative path points.
 type env struct {
 	dir   string
-	known bool              // dir is certain
+	known bool              // dir is certain, provided every cd ran and succeeded
 	vars  map[string]string // assigned literally by the command itself
 	unset map[string]bool   // assigned to something unresolvable
+	doubt bool              // a cd may not have run, or may have failed
+	// chained is set after a cd that ran only if the command before it
+	// succeeded: certain for the rest of that && chain, in doubt after it.
+	chained bool
 }
 
 func (e *env) sub() *env {
-	return &env{dir: e.dir, known: e.known, vars: maps.Clone(e.vars), unset: maps.Clone(e.unset)}
+	return &env{dir: e.dir, known: e.known, vars: maps.Clone(e.vars), unset: maps.Clone(e.unset), doubt: e.doubt, chained: e.chained}
 }
 
 func (s *scanner) script(source string, e *env, depth int) {
@@ -98,12 +115,16 @@ func (s *scanner) script(source string, e *env, depth int) {
 	if err != nil {
 		return
 	}
+	outer := s.source
+	s.source = source
 	s.stmts(file.Stmts, e, depth)
+	s.source = outer
 }
 
 func (s *scanner) stmts(stmts []*syntax.Stmt, e *env, depth int) {
 	for _, stmt := range stmts {
 		s.stmt(stmt, e, depth)
+		e.doubt, e.chained = e.doubt || e.chained, false
 	}
 }
 
@@ -123,7 +144,10 @@ func (s *scanner) stmt(stmt *syntax.Stmt, e *env, depth int) {
 	if stmt.Background {
 		e = e.sub()
 	}
+	outer := s.stdin
+	s.stdin = outer || slices.ContainsFunc(stmt.Redirs, givesInput)
 	s.command(stmt.Cmd, e, depth)
+	s.stdin = outer
 }
 
 func (s *scanner) command(command syntax.Command, e *env, depth int) {
@@ -134,34 +158,45 @@ func (s *scanner) command(command syntax.Command, e *env, depth int) {
 		s.assign(c.Args, e, depth)
 	case *syntax.BinaryCmd:
 		if c.Op == syntax.Pipe || c.Op == syntax.PipeAll {
+			first := len(s.calls)
 			s.stmt(c.X, e.sub(), depth)
+			right, outer, written := len(s.calls), s.stdin, len(s.writes)
+			s.stdin = true
 			s.stmt(c.Y, e.sub(), depth)
+			s.stdin = outer
+			// Both sides run at once: what the right one writes, the left one
+			// may see.
+			for i := first; i < right; i++ {
+				s.calls[i].Writes = slices.Concat(s.calls[i].Writes, s.writes[written:])
+				s.calls[i].WritesUnknown = s.calls[i].WritesUnknown || s.unsure
+			}
 			return
 		}
-		s.stmt(c.X, e, depth)
-		s.stmt(c.Y, e, depth)
+		s.andOr(c, e, depth)
 	case *syntax.Block:
 		s.stmts(c.Stmts, e, depth)
 	case *syntax.Subshell:
 		s.stmts(c.Stmts, e.sub(), depth)
 	case *syntax.IfClause:
 		for clause := c; clause != nil; clause = clause.Else {
-			s.stmts(clause.Cond, e, depth)
-			s.stmts(clause.Then, e, depth)
+			s.perhaps(clause.Cond, e, depth)
+			s.perhaps(clause.Then, e, depth)
 		}
 	case *syntax.WhileClause:
-		s.stmts(c.Cond, e, depth)
-		s.stmts(c.Do, e, depth)
+		s.perhaps(c.Cond, e, depth)
+		s.perhaps(c.Do, e, depth)
 	case *syntax.ForClause:
 		s.loop(c, e, depth)
 	case *syntax.CaseClause:
 		for _, item := range c.Items {
-			s.stmts(item.Stmts, e, depth)
+			s.perhaps(item.Stmts, e, depth)
 		}
 	case *syntax.TimeClause:
 		s.stmt(c.Stmt, e, depth)
 	case *syntax.FuncDecl:
-		s.stmt(c.Body, e.sub(), depth)
+		s.perhaps([]*syntax.Stmt{c.Body}, e.sub(), depth)
+	default:
+		s.acted = true // A test such as [[ ... ]] can decide what follows.
 	}
 }
 
@@ -169,18 +204,18 @@ func (s *scanner) command(command syntax.Command, e *env, depth int) {
 func (s *scanner) loop(c *syntax.ForClause, e *env, depth int) {
 	words, ok := c.Loop.(*syntax.WordIter)
 	if !ok {
-		s.stmts(c.Do, e, depth)
+		s.perhaps(c.Do, e, depth)
 		return
 	}
 	values, resolved := s.resolve(e, words.Items...)
 	if !resolved || len(values) == 0 {
 		e.forget(words.Name.Value)
-		s.stmts(c.Do, e, depth)
+		s.perhaps(c.Do, e, depth)
 		return
 	}
 	for _, value := range values {
 		e.set(words.Name.Value, value)
-		s.stmts(c.Do, e, depth)
+		s.perhaps(c.Do, e, depth)
 	}
 }
 
@@ -256,7 +291,7 @@ func (s *scanner) resolve(e *env, words ...*syntax.Word) (fields []string, ok bo
 		expanded, err := expand.Fields(s.config(e), word)
 		if err != nil {
 			ok = false
-			fields = append(fields, unresolved)
+			fields = append(fields, Unresolved)
 			continue
 		}
 		fields = append(fields, expanded...)
@@ -264,7 +299,7 @@ func (s *scanner) resolve(e *env, words ...*syntax.Word) (fields []string, ok bo
 	return fields, ok
 }
 
-// fields expands words, with unresolved in place of those it cannot tell.
+// fields expands words, with Unresolved in place of those it cannot tell.
 func (s *scanner) fields(e *env, words ...*syntax.Word) []string {
 	fields, _ := s.resolve(e, words...)
 	return fields
@@ -274,7 +309,7 @@ func (s *scanner) fields(e *env, words ...*syntax.Word) []string {
 // unknown working directory.
 func (e *env) absolute(operand string) (string, bool) {
 	switch {
-	case operand == "" || operand == "-" || strings.Contains(operand, unresolved):
+	case operand == "" || operand == "-" || strings.Contains(operand, Unresolved):
 		return "", false
 	case filepath.IsAbs(operand):
 		return filepath.Clean(operand), true
@@ -297,7 +332,13 @@ func (s *scanner) add(e *env, kind Write, operands ...string) {
 func (s *scanner) file(e *env, operands ...string) { s.add(e, Write{}, operands...) }
 
 // through is file for an operation that opens its target, following links.
-func (s *scanner) through(e *env, operands ...string) { s.add(e, Write{Follows: true}, operands...) }
+func (s *scanner) through(e *env, operands ...string) {
+	s.unsure = s.unsure || slices.ContainsFunc(operands, func(operand string) bool {
+		_, ok := e.absolute(operand)
+		return !ok
+	})
+	s.add(e, Write{Follows: true}, operands...)
+}
 
 func (s *scanner) call(c *syntax.CallExpr, e *env, depth int) {
 	for _, word := range c.Args {
@@ -309,57 +350,49 @@ func (s *scanner) call(c *syntax.CallExpr, e *env, depth int) {
 	}
 	// Assignments before a command reach only that command, whose operands
 	// were expanded without them.
-	args := s.fields(e, c.Args...)
-	name, args := unwrap(args)
+	words, dirs := unwrapped(s.fields(e, c.Args...))
+	for s.carried != nil {
+		inner := s.carried(words)
+		if inner == nil {
+			break
+		}
+		var more []string
+		words, more = unwrapped(inner)
+		dirs = append(dirs, more...)
+	}
+	if len(dirs) > 0 {
+		e = e.sub()
+		for _, dir := range dirs {
+			s.enter(e, dir)
+		}
+	}
+	if len(words) == 0 {
+		return
+	}
+	name, args := filepath.Base(words[0]), words[1:]
 	switch name {
 	case "cd", "pushd":
 		s.changeDir(e, args)
+		return
 	case "popd":
 		e.known = false
+		return
 	case "bash", "sh", "zsh", "dash":
 		if at := slices.IndexFunc(args, func(arg string) bool {
 			return strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && strings.HasSuffix(arg, "c")
 		}); at >= 0 && at+1 < len(args) {
 			s.script(args[at+1], e.sub(), depth+1)
+			return
 		}
 	case "eval":
 		s.script(strings.Join(args, " "), e, depth+1)
+		return
 	case "git":
 		s.git(e, args)
 	default:
 		s.utility(e, name, args)
 	}
-}
-
-// wrapperOperands are commands that run another command, with how many of their
-// own operands come first.
-var wrapperOperands = map[string]int{"rtk": 0, "command": 0, "exec": 0, "nohup": 0, "time": 0, "env": 0, "nice": 0, "stdbuf": 0, "sudo": 0, "builtin": 0, "timeout": 1, "xargs": 0}
-
-// wrapperValueFlags are wrapper flags whose value is the next word.
-var wrapperValueFlags = map[string]bool{"-n": true, "-k": true, "-s": true, "-u": true, "-I": true, "-P": true, "-L": true}
-
-// unwrap strips wrappers such as rtk, env or timeout and returns the command
-// they run and its arguments.
-func unwrap(args []string) (string, []string) {
-	for len(args) > 0 {
-		name := filepath.Base(args[0])
-		operands, wrapper := wrapperOperands[name]
-		if !wrapper {
-			return name, args[1:]
-		}
-		args = args[1:]
-		if name == "rtk" && len(args) > 0 && args[0] == "proxy" {
-			args = args[1:]
-		}
-		for len(args) > 0 && (strings.HasPrefix(args[0], "-") || (name == "env" && strings.Contains(args[0], "="))) {
-			if wrapperValueFlags[args[0]] && len(args) > 1 {
-				args = args[1:]
-			}
-			args = args[1:]
-		}
-		args = args[min(operands, len(args)):]
-	}
-	return "", nil
+	s.ran(c, e, words)
 }
 
 func (s *scanner) changeDir(e *env, args []string) {
@@ -368,7 +401,14 @@ func (s *scanner) changeDir(e *env, args []string) {
 		e.known = false
 		return
 	}
-	e.dir, e.known = e.absolute(args[0])
+	s.enter(e, args[0])
+}
+
+func (s *scanner) enter(e *env, dir string) {
+	e.dir, e.known = e.absolute(dir)
+	if info, err := os.Stat(e.dir); e.known && (err != nil || !info.IsDir()) {
+		e.doubt, s.acted = true, true // It fails, or an earlier command creates it.
+	}
 }
 
 // operands splits args into flags and operands. valueFlags names the flags
@@ -677,7 +717,7 @@ func (s *scanner) restore(e *env, args []string) {
 		// In a cluster such as -SWs or -sHEAD, s takes what follows it.
 		if at := strings.IndexByte(flag, 's'); at > 0 && len(flag) > 2 && flag[1] != '-' {
 			if source = flag[at+1:]; source == "" {
-				source = unresolved
+				source = Unresolved
 			}
 		}
 	}
