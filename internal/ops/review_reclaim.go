@@ -202,6 +202,7 @@ func (r *reclaimTransaction) project(modErr error) (*AwaitResubmissionResult, er
 		BaseCommit:   r.baseCommit,
 		ReviewCommit: r.reviewCommit,
 		ReviewCycle:  r.reviewCycle,
+		DirectChecks: sessionDirectChecks(r.projectRoot, r.taskID, r.agentID, r.reviewCommit),
 	}, nil
 }
 

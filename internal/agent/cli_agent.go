@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/envgate"
 	"github.com/liza-mas/liza/internal/models"
+	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/providers"
 	"github.com/liza-mas/liza/internal/subprocess"
 )
@@ -117,7 +119,7 @@ func (d *CLIAgent) RunInteractive(ctx context.Context, req LLMAgentInteractiveRe
 		return 0, err
 	}
 	logSystemPromptFallback(plan, agentID)
-	cmdEnv = systemPromptContractsEnv(agentTaskEnv(cmdEnv, req.TaskID), plan)
+	cmdEnv = systemPromptContractsEnv(sessionLaunchEnv(cmdEnv, req.TaskID), plan)
 	cmd, err := snapshotCommand(ctx, plan.Executable, projectRoot, cmdEnv, plan.Args...)
 	if err != nil {
 		return 0, err
@@ -344,20 +346,32 @@ func agentProcessEnv(base []string, agentID, generation string) []string {
 	return out
 }
 
+// sessionLaunchEnv binds a provider launch to its task and gives it an identity
+// of its own, so that what its hooks record is told from what another launch of
+// the same agent recorded.
+func sessionLaunchEnv(base []string, taskID string) []string {
+	return withBrandedEnv(agentTaskEnv(base, taskID), ops.SessionLaunchIDEnvSuffix, rand.Text())
+}
+
 // agentTaskEnv binds subprocess telemetry to this request, never inherited state.
 // An empty task explicitly clears both aliases rather than inventing an identity.
 func agentTaskEnv(base []string, taskID string) []string {
-	name := brand.EnvName("TASK_ID")
-	legacyName := brand.LegacyEnvName("TASK_ID")
+	return withBrandedEnv(base, "TASK_ID", taskID)
+}
+
+// withBrandedEnv replaces a variable under its branded and legacy names.
+func withBrandedEnv(base []string, suffix, value string) []string {
+	name := brand.EnvName(suffix)
+	legacyName := brand.LegacyEnvName(suffix)
 	out := make([]string, 0, len(base)+2)
 	for _, entry := range base {
 		if !strings.HasPrefix(entry, name+"=") && !strings.HasPrefix(entry, legacyName+"=") {
 			out = append(out, entry)
 		}
 	}
-	out = append(out, name+"="+taskID)
+	out = append(out, name+"="+value)
 	if name != legacyName {
-		out = append(out, legacyName+"="+taskID)
+		out = append(out, legacyName+"="+value)
 	}
 	return out
 }

@@ -461,13 +461,13 @@ func spawnDeferredValidationRunner(projectRoot string) error {
 }
 
 // taskIDEnvSuffix is the suffix brand turns into the session's task variable;
-// agentIDEnvSuffix and agentGenerationEnvSuffix name the other two identity
-// variables a spawned runner must not inherit.
+// agentIDEnvSuffix, agentGenerationEnvSuffix and SessionLaunchIDEnvSuffix name the
+// other identity variables a spawned runner must not inherit.
 const taskIDEnvSuffix = "TASK_ID"
 
 func withoutAgentIdentity(environ []string) []string {
 	drop := map[string]bool{}
-	for _, name := range []string{agentIDEnvSuffix, agentGenerationEnvSuffix, taskIDEnvSuffix} {
+	for _, name := range []string{agentIDEnvSuffix, agentGenerationEnvSuffix, taskIDEnvSuffix, SessionLaunchIDEnvSuffix} {
 		drop[brand.EnvName(name)] = true
 		drop[brand.LegacyEnvName(name)] = true
 	}

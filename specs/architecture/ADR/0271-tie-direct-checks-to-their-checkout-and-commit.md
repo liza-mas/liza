@@ -56,19 +56,72 @@ tool that is not in it is judged by the shell's directory.
 **What cannot be told lets the command run**, unreadable state included. A false
 refusal stops work, and nothing here is a security boundary.
 
+**Attempts are recorded, never results.** The hook sees a command before it runs.
+It cannot know that the check ran, let alone passed: `false && check` runs
+nothing. So each check leaves one line in `direct-checks/<task>.jsonl`, with its
+directory, the commit, the version of each uncommitted path, and why it cannot be
+tied to those files if it cannot. The line has no outcome and can never replace a
+receipt. The command is shown without the credentials it carries, and a digest tells
+apart two commands that then read the same.
+
+**Each attempt is compared with the commit in question.** The first label that
+applies is its label:
+
+| Label | When |
+|---|---|
+| `wrong_checkout` | The hook refused it |
+| `unverified` | Its checkout is uncertain; or it was not the first action of its command, so it may not have run or an earlier command may have changed the files; or its own command line writes to the checkout, as `> file` does before the check starts; or its files could not be identified |
+| `stale` | A file of the commit had other content or another mode, or a file the commit lacks was tracked |
+| `unverified` | Untracked files the commit lacks were present; they are named |
+| `matches` | The files were exactly the commit's |
+
+Files are compared, not commits: a check of uncommitted work still matches once
+that work is committed unchanged, and no longer does after a rebase that brought
+other changes.
+
+**An exclusion stays.** Every check that is not `matches` is listed by
+`submit-for-review`, `await-resubmission` and `submit-verdict`, and kept in the
+verdict's history entry. Neither a later attempt nor a receipt removes one: a
+narrow check on the commit says nothing about a stale full run, and a repeated
+command may have been cancelled. Attempts that differ only in their time share a
+line.
+
+**No gate reads the labels.** Approval, rejection, receipts and canonical admission
+are unchanged. Blocking on evidence that only shows attempts would be wrong both
+ways: it would refuse sound reviews and be satisfied by a command that never ran.
+
+**A record belongs to one launch and one task.** Each provider launch gets a random
+`SESSION_LAUNCH_ID`, which grants nothing. A session that reclaims its task keeps
+its attempts; a relaunch starts empty, since it did not see the earlier results.
+The registration generation is never stored.
+
 ## Consequences
 
 - A check in the wrong checkout no longer reaches the agent's context.
 - A replay of 12,395 commands from one run refused 111 checks. One was a false
   refusal: a scratch file built with a declared program from the project root.
   `cd` to the worktree clears any refusal.
-- Where the provider has no pre-tool hook, nothing is refused.
-- An environment variable that points a tool at other files is not seen, nor is a
-  path to run in another checkout.
+- Sessions often edit and check in one command. In the same replay three checks
+  out of four were not the first action, so they are `unverified` even where they
+  did run on the commit's files. The label is right: the hook saw the files as they
+  were before the edit. An agent that wants a check to count starts it on its own.
+- Where the provider has no pre-tool hook, nothing is refused or recorded. Sessions
+  over ACP are refused where their provider runs the hook, and not recorded.
+- Git-ignored files are not compared, nor are environment variables that point a
+  tool at other files, nor a path to run in another checkout.
 - A check started through a script or a wrapper the shell parser does not know is
   not seen.
+- An agent can ignore the list. The verdict's history then shows it.
 
 ## Alternatives Considered
 
+- **A command that runs the check and records its result.** Exact, but agents must
+  remember it, and it is a second receipt.
 - **Start sessions in the worktree.** The structural fix for the directory, but
   providers then load no project hook (`TECH_DEBT.md`), and results still go stale.
+- **Refuse an approval that rests only on stale checks.** Rejected in review: an
+  attempt on the right commit would lift the refusal without having run.
+- **A post-tool hook.** It would show that the call ended, not that a check inside
+  it ran, and needs new wiring for three providers.
+- **Compare commits instead of files.** Doers check before they commit, so most
+  sound checks would be stale.

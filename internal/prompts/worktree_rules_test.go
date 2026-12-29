@@ -56,6 +56,7 @@ func TestTaskRolesLearnWhereTheirShellStarts(t *testing.T) {
 				"only once `pwd` shows the worktree",
 				"If none of these works, do not run it.",
 				"A declared check is refused in any other checkout.",
+				"Rerun it if an edit or a rebase changes the files.",
 			} {
 				if !strings.Contains(strings.Join(strings.Fields(rules), " "), want) {
 					t.Errorf("worktree rules lack %q:\n%s", want, rules)

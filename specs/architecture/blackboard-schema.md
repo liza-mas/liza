@@ -13,6 +13,7 @@
 | `lifecycle-metrics/` | Fixed operation/outcome counters per sprint, with observation-window metadata; a non-empty subset of the known counts matrix is available with missing cells at zero, and the next recording materializes the full matrix; missing files are unavailable, while existing empty, truncated, malformed, bad-identity or unknown-key files remain unavailable and are never overwritten | Locked atomic replacement per sprint |
 | `usage/` | Durable provider-turn usage outside `state.yaml`; day-rolled `records-YYYY-MM-DD.jsonl` and numbered size-rotation parts; a missing directory means unavailable, not zero | Append-only JSONL under a leaf day lock; no retention pruning |
 | `alerts.log` | Persistent watcher alerts | Append-only |
+| `direct-checks/` | `<task>.jsonl`: one line per check a session was about to run, with its launch, directory, commit and uncommitted content, never an outcome ([ADR-0271](ADR/0271-tie-direct-checks-to-their-checkout-and-commit.md)) | Append-only by the pre-tool hook; no pruning |
 | `archive/` | `sprint-N.yaml` sprint records written at sprint advance; `objects/<sha[0:2]>/<sha>.json` immutable receipt-field and terminal-record objects (see [Archived Task Fields](#archived-task-fields) and [Terminal Task Records](#terminal-task-records)) | Write-once; never rewritten or pruned |
 | `reviewer-providers.json` | Per reviewer role and `models.yaml` list item: the entry it runs, since when, whether a preflight passed, the entry it replaced, and the first claim and answer since; `pending` only while `switch-provider` publishes ([ADR-0269](ADR/0269-check-and-watch-a-provider-switch.md)) | Locked atomic replacement by the watcher and `switch-provider` |
 | `reviewer-launches.json` | Per reviewer role, provider and model: last failed launch (time, fixed code) and last answered session (time) | Locked atomic replacement by supervisors |
@@ -1072,6 +1073,8 @@ rejection_reason: |
 history:
   - { time: "...", event: "rejected", agent: "code-reviewer-1", reason: "Blockers: 1\n- [blocker] ..." }
 ```
+
+**Direct checks:** an `approved` or `rejected` entry may carry `direct_checks`, the checks the reviewer's session attempted itself, compared with the reviewed commit: `counts` (per label: `matches`, `stale`, `unverified`, `wrong_checkout`), `excluded` (up to ten lines, latest first, 300 bytes each), `excluded_omitted` and `problem`. It is absent when the session recorded none. No gate reads it.
 
 ### Task Dependencies
 

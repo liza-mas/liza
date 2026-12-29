@@ -319,6 +319,25 @@ taken by a rebase left out. `--set-aside-drafts` refuses, changing nothing, when
 path holds more than one version: a committed change, or staged content that
 differs from the file. The refusal names the way out for each case.
 
+### Checks the Session Starts Itself
+
+The submission gate runs the canonical commands and signs a receipt. Whatever else
+a doer or reviewer runs proves nothing to the engine, but agents quote it. Where the
+provider has pre-tool hooks, the engine therefore compares each such check with the
+commit it is quoted for ([ADR-0271](../architecture/ADR/0271-tie-direct-checks-to-their-checkout-and-commit.md)):
+
+| Moment | What happens |
+|--------|--------------|
+| Before the check runs | Refused in the main checkout or another task's worktree. Otherwise its directory and the files it would see are recorded |
+| `submit-for-review` | Lists the checks whose files were not the submitted commit's |
+| `await-resubmission` | Lists the reviewer's checks that do not describe the new commit |
+| `submit-verdict` | Lists those that do not describe the reviewed commit, and keeps the list in the verdict's history entry |
+
+Each listed check is `wrong_checkout`, `stale` (other content) or `unverified` (its
+checkout, its files or its place in the command leave a doubt). It stays listed when
+the same command is attempted again. The list blocks nothing: the agent reruns what it
+relies on, as a command of its own.
+
 ### Doer Claim Precedence
 
 After handoff and owned-executing recovery, doer supervisors try eligible

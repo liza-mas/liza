@@ -44,6 +44,8 @@ type AwaitResubmissionResult struct {
 	ReviewCommit string            `json:"review_commit"` // New commit SHA to review (on RESUBMITTED)
 	ReviewCycle  int               `json:"review_cycle"`  // Current review cycle count
 	SafeAction   string            `json:"safe_action,omitempty"`
+	// DirectChecks compares the checks this session attempted with ReviewCommit.
+	DirectChecks *DirectCheckReport `json:"direct_checks,omitempty"`
 }
 
 type awaitResubmissionWatcher interface {

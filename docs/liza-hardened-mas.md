@@ -405,7 +405,13 @@ any write to a worktree the agent does not hold or by a session that was replace
 Bounds: it judges what a command shows. A script that writes by itself, or a path the shell
 computes, runs, and so does everything on a provider without pre-tool hooks; the engine then
 refuses the surviving change ([ADR-0268](../specs/architecture/ADR/0268-bind-writes-to-a-checkpoint-of-the-current-claim.md)).
-Reviewers, orchestrators and interactive Pairing sessions are not judged.
+Reviewers, orchestrators and interactive Pairing sessions are not judged for writes.
+
+The same hook judges the checks doers and reviewers start themselves. One that a task's validation
+declares is refused in the main checkout and in another task's worktree. The others are recorded with
+the files they would see, and submission and verdict list those that do not describe the commit. It
+records attempts, not results, and blocks no verdict
+([ADR-0271](../specs/architecture/ADR/0271-tie-direct-checks-to-their-checkout-and-commit.md)).
 
 ### Background-Job Stop Guard
 

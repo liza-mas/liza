@@ -109,7 +109,7 @@ func (a *ACPXAgent) RunInteractive(ctx context.Context, req LLMAgentInteractiveR
 	if err != nil {
 		return 0, err
 	}
-	env = agentTaskEnv(env, req.TaskID)
+	env = sessionLaunchEnv(env, req.TaskID)
 	cmd, err := snapshotCommand(ctx, executable, req.ProjectRoot, env)
 	if err != nil {
 		return 0, err

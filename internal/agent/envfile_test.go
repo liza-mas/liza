@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/liza-mas/liza/internal/brand"
+	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/sessionvalidation"
 )
 
@@ -27,6 +28,24 @@ func TestAgentTaskEnvReplacesInheritedIdentity(t *testing.T) {
 		if !reflect.DeepEqual(base, before) {
 			t.Fatal("input environment mutated")
 		}
+	}
+}
+
+// Each launch has an identity of its own, whatever its parent process carries.
+func TestSessionLaunchEnvNamesEachLaunch(t *testing.T) {
+	name, legacy := brand.EnvName(ops.SessionLaunchIDEnvSuffix), brand.LegacyEnvName(ops.SessionLaunchIDEnvSuffix)
+	base := []string{"KEEP=unchanged", name + "=inherited", legacy + "=inherited"}
+	launch := func() string {
+		t.Helper()
+		env := sessionLaunchEnv(base, "task-778")
+		value := envValue(env, name)
+		if value == "" || value == "inherited" || envValue(env, legacy) != value || envValue(env, brand.EnvName("TASK_ID")) != "task-778" || envValue(env, "KEEP") != "unchanged" {
+			t.Fatal("the launch does not carry its own identity and its task under both names")
+		}
+		return value
+	}
+	if first, second := launch(), launch(); first == second {
+		t.Fatal("two launches share an identity")
 	}
 }
 

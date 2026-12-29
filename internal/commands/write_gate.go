@@ -140,7 +140,7 @@ func WriteGateCommand(in io.Reader, out io.Writer, getenv func(string) string, f
 	}
 	if reason == "" && envelope.ToolName == writeGateShellTool {
 		reason = ops.GateDirectChecks(ops.DirectCheckAttempt{
-			Authority: authority, TaskID: brand.LookupEnv(getenv, "TASK_ID").Value,
+			Authority: authority, TaskID: brand.LookupEnv(getenv, "TASK_ID").Value, LaunchID: brand.LookupEnv(getenv, ops.SessionLaunchIDEnvSuffix).Value,
 			Command: envelope.ToolInput.shellCommand(), Dir: dir, Getenv: getenv,
 		}, projectRoot)
 	}

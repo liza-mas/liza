@@ -296,7 +296,20 @@ func (a *verdictAttempt) appendApproval(state *models.State, task *models.Task) 
 	if a.impact != "" {
 		historyEntry.Extra = map[string]any{verdictImpactExtraKey: a.impact}
 	}
+	a.keepDirectChecks(&historyEntry)
 	task.History = append(task.History, historyEntry)
+}
+
+// keepDirectChecks adds the session's direct checks to the verdict's history
+// entry, when they were compared with the commit it is about.
+func (a *verdictAttempt) keepDirectChecks(entry *models.TaskHistoryEntry) {
+	if a.directChecks == nil || a.directChecks.Commit != optionalValue(entry.Commit) {
+		return
+	}
+	if entry.Extra == nil {
+		entry.Extra = map[string]any{}
+	}
+	entry.Extra[directChecksExtraKey] = a.directChecks.history()
 }
 
 // completeApproval routes a task whose quorum is met to clean or approved and
@@ -361,13 +374,15 @@ func (a *verdictAttempt) reject(state *models.State, task *models.Task) error {
 	// history entry, which models.InVerdictHandoff reads. If escalation
 	// triggers below, a renewed lease is cleared along with the assignment.
 	renewOrReleaseDoerClaim(state, task, agentID, a.now)
-	task.History = append(task.History, models.TaskHistoryEntry{
+	historyEntry := models.TaskHistoryEntry{
 		Time:   a.now,
 		Event:  models.TaskEventRejected,
 		Agent:  &agentID,
 		Reason: &reason,
 		Commit: task.ReviewCommit,
-	})
+	}
+	a.keepDirectChecks(&historyEntry)
+	task.History = append(task.History, historyEntry)
 	clearAttemptState(task, attemptStateReviewRejection)
 
 	return a.escalateRejection(state, task, gatingCommit)

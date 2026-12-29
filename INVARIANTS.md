@@ -391,6 +391,7 @@ applicable.
 | Blackboard is source of truth; no direct `state.yaml` edits | contract |
 | A doer's worktree content is declared by a checkpoint of its current claim before it is written; content that is not is never claimed, checkpointed or submitted as if it were ([ADR-0268](specs/architecture/ADR/0268-bind-writes-to-a-checkpoint-of-the-current-claim.md)) | contract, code: surviving changes at claim, checkpoint and submission (`write_boundary.go`, `claim_checkpoint.go`, `released_work.go`); recognized writes before they run (`worktree_write_gate.go`), on providers with pre-tool hooks only |
 | A doer or reviewer that holds a task does not run a declared check in the main checkout or in another task's worktree; what cannot be told runs ([ADR-0271](specs/architecture/ADR/0271-tie-direct-checks-to-their-checkout-and-commit.md)) | code (`direct_check.go`), on providers with pre-tool hooks only |
+| A check a session started itself is never credited by the engine: each attempt whose files were not the commit's, or cannot be told, is listed at submission, resubmission and verdict, and no later attempt or receipt removes it. No gate reads the list (ADR-0271) | code (`direct_check_record.go`), on providers with pre-tool hooks only |
 | Loop detection self-abort: 3× same command or 5× close variations without progress → stop | contract |
 
 ### Subagent
@@ -477,6 +478,7 @@ What these invariants collectively protect against:
 | Lost work | Commit SHA verification, clean sync, handoff protocol (§7, §13) |
 | Unreviewed code | Approval gates, merge authority (§6, §7) |
 | Undeclared or stale-authorized edits | Checkpoint bound to the current claim (§11) |
+| Checks of the wrong checkout or of other content than the commit's | Refusal and exclusion of direct checks (§11), canonical receipts bound to the review commit (§6) |
 | Fixes that stop at the instance | The prevention record submit check (§6) |
 | A local check that drifts from the gate | One shared submission check list and parity fixtures (§6) |
 | Invalid plan correction authority | Atomic amendment fences (§5, §12), immutable attribution and historical/current evidence separation (§6) |

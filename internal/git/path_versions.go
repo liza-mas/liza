@@ -23,6 +23,9 @@ const (
 	modeSymlink    = "120000"
 )
 
+// recordFields counts what ls-tree and ls-files --stage print before a path.
+const recordFields = 3
+
 // versionOther marks a working path git cannot store, such as a socket or a
 // nested repository.
 const versionOther = "other"
@@ -35,11 +38,36 @@ func IsAbsent(err error) bool {
 
 // TreeVersions returns the version treeish holds of each path.
 func (g *Git) TreeVersions(wtPath, treeish string, paths []string) (map[string]string, error) {
+	all, err := g.allTreeVersions(wtPath, treeish)
+	if err != nil {
+		return nil, err
+	}
+	versions := make(map[string]string, len(paths))
+	for _, path := range paths {
+		versions[path] = VersionAbsent
+		if version, ok := all[path]; ok {
+			versions[path] = version
+		}
+	}
+	return versions, nil
+}
+
+// allTreeVersions returns the version treeish holds of every path in it.
+func (g *Git) allTreeVersions(wtPath, treeish string) (map[string]string, error) {
 	output, err := gitenv.Output(wtPath, "ls-tree", "-r", "-z", "--full-tree", treeish)
 	if err != nil {
 		return nil, fmt.Errorf("list %s: %w", treeish, err)
 	}
-	return versionsOf(paths, output, func(fields []string) string { return fields[0] + " " + fields[2] })
+	versions := map[string]string{}
+	for _, record := range splitNUL(output) {
+		meta, path, ok := strings.Cut(record, "\t")
+		fields := strings.Fields(meta)
+		if !ok || len(fields) != recordFields {
+			return nil, fmt.Errorf("unexpected git entry %q", record)
+		}
+		versions[path] = fields[0] + " " + fields[2]
+	}
+	return versions, nil
 }
 
 // LayerVersions returns the distinct versions HEAD, the index and the working
@@ -53,7 +81,11 @@ func (g *Git) LayerVersions(wtPath string, paths []string) (map[string][]string,
 	if err != nil {
 		return nil, err
 	}
-	working, err := workingVersions(wtPath, paths, index)
+	entries, err := dirtyEntries(wtPath)
+	if err != nil {
+		return nil, err
+	}
+	working, err := workingVersions(wtPath, paths, index, entries)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +117,6 @@ func versionsOf(paths []string, output []byte, version func(fields []string) str
 	for _, path := range paths {
 		versions[path] = VersionAbsent
 	}
-	const recordFields = 3
 	for _, record := range splitNUL(output) {
 		meta, path, ok := strings.Cut(record, "\t")
 		fields := strings.Fields(meta)
@@ -117,11 +148,7 @@ func (g *Git) NamesRevision(dir, operand string) bool {
 	return err == nil && len(remote) > 0
 }
 
-func workingVersions(wtPath string, paths []string, index map[string]string) (map[string]string, error) {
-	entries, err := dirtyEntries(wtPath)
-	if err != nil {
-		return nil, err
-	}
+func workingVersions(wtPath string, paths []string, index map[string]string, entries []dirtyEntry) (map[string]string, error) {
 	changed := make(map[string]bool, len(entries))
 	for _, entry := range entries {
 		changed[entry.path] = changed[entry.path] || entry.worktree

@@ -37,6 +37,7 @@ func (s *submissionRun) finalize() (*SubmitForReviewResult, error) {
 		TaskID:           s.taskID,
 		ReviewCommit:     s.postRebaseCommit,
 		AgentID:          s.agentID,
+		DirectChecks:     sessionDirectChecks(s.projectRoot, s.taskID, s.agentID, s.postRebaseCommit),
 	}
 	if receipt != nil {
 		result.DeferredCommands = receipt.Deferred

@@ -27,6 +27,8 @@ type SubmitForReviewResult struct {
 	// DeferredCommands lists the canonical commands admission skipped; the
 	// deferred-validation batch runs them on integration (ADR-0204).
 	DeferredCommands []models.AcceptanceDeferredCommand `json:"deferred_commands,omitempty"`
+	// DirectChecks compares the checks this session attempted with ReviewCommit.
+	DirectChecks *DirectCheckReport `json:"direct_checks,omitempty"`
 }
 
 var (

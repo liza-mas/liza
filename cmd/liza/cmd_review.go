@@ -592,6 +592,7 @@ func printAwaitResubmissionResult(result *commands.AwaitResubmissionResult) {
 	if result.TimeoutSeconds > 0 {
 		fmt.Printf("Timeout seconds: %d\n", result.TimeoutSeconds)
 	}
+	commands.PrintDirectChecks(result.DirectChecks)
 }
 
 // updateReviewCommitCmd is RBAC-exempt (--changed-by): operator recovery action,

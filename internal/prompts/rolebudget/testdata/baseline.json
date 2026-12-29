@@ -4,7 +4,7 @@
     {
       "variant": "architect",
       "role": "architect",
-      "rendered_bytes": 28851,
+      "rendered_bytes": 30301,
       "base_prompt_bytes": 9104,
       "mandatory_read_bytes": 32069,
       "reads": [
@@ -345,7 +345,7 @@
     {
       "variant": "us-writer",
       "role": "us-writer",
-      "rendered_bytes": 20780,
+      "rendered_bytes": 20833,
       "base_prompt_bytes": 9104,
       "mandatory_read_bytes": 33814,
       "reads": [

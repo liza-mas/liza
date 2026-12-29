@@ -37,6 +37,9 @@ type VerdictResult struct {
 	RejectionRCAGated   bool   `json:"rejection_rca_gated,omitempty"` // escalation is the churn gate, not a limit
 	NewAttemptTriggered bool   `json:"new_attempt_triggered"`
 	ConcernNotice       string `json:"decomposition_concern_notice,omitempty"`
+	// DirectChecks compares the checks this session attempted with the reviewed
+	// commit. It never decides the verdict.
+	DirectChecks *DirectCheckReport `json:"direct_checks,omitempty"`
 }
 
 // impactOrder defines the ordering for impact levels.
@@ -346,6 +349,7 @@ type verdictAttempt struct {
 	pipe            *verdictPipeline
 	effectiveImpact string
 	cleanSource     *cleanIntegrationSourceVerification
+	directChecks    *DirectCheckReport
 	now             time.Time
 	effects         verdictEffects
 }
@@ -400,6 +404,7 @@ func (a *verdictAttempt) run(completionLinearized bool) (*VerdictResult, error) 
 			return nil, err
 		}
 	}
+	a.directChecks = sessionDirectChecks(a.projectRoot, a.taskID, a.agentID, optionalValue(task.ReviewCommit))
 	a.now = time.Now().UTC()
 	if err := a.prepareCleanSourceVerification(task); err != nil {
 		return nil, err
@@ -502,5 +507,6 @@ func (a *verdictAttempt) commit() (*VerdictResult, error) {
 		RejectionRCAGated:    a.effects.rejectionRCAGated,
 		NewAttemptTriggered:  !a.effects.escalatedToBlocked && a.effects.newAttemptNeeded,
 		ConcernNotice:        a.effects.concernNotice,
+		DirectChecks:         a.directChecks,
 	}, nil
 }

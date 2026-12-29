@@ -20,10 +20,13 @@ import (
 type DirectCheckAttempt struct {
 	Authority models.AgentAuthority
 	// TaskID is the task the session was launched for, if any.
-	TaskID  string
-	Command string
-	Dir     string
-	Getenv  func(string) string
+	TaskID string
+	// LaunchID identifies the launch of the provider. Without one, nothing is
+	// recorded.
+	LaunchID string
+	Command  string
+	Dir      string
+	Getenv   func(string) string
 }
 
 // directCheck is one check of an attempt, with the checkout it acts on.
@@ -61,6 +64,7 @@ func GateDirectChecks(attempt DirectCheckAttempt, projectRoot func(dir string) (
 		return ""
 	}
 	checks := declaredChecks(root, task.ID, state, candidates)
+	attempt.record(root, task.ID, checks)
 	for _, check := range checks {
 		if check.wrong(task.ID) {
 			return attempt.refuse(root, task.ID, check)

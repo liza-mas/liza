@@ -26,6 +26,7 @@ func SubmitForReviewCommand(projectRoot, taskID, commitRef, agentID string) erro
 	for _, warning := range result.Warnings {
 		fmt.Fprintf(os.Stderr, "warning: %s\n", warning)
 	}
+	PrintDirectChecks(result.DirectChecks)
 	return nil
 }
 
@@ -50,5 +51,6 @@ func SubmitForReviewCommandWithAuthorityAndOptions(projectRoot, taskID, commitRe
 	for _, warning := range result.Warnings {
 		fmt.Fprintf(os.Stderr, "warning: %s\n", warning)
 	}
+	PrintDirectChecks(result.DirectChecks)
 	return nil
 }

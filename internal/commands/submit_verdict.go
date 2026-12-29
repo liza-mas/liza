@@ -65,4 +65,5 @@ func printVerdictResult(r *ops.VerdictResult) {
 			}
 		}
 	}
+	PrintDirectChecks(r.DirectChecks)
 }
