@@ -17,8 +17,9 @@ const (
 )
 
 // retrySharingViolation tolerates a transient Windows sharing collision on a
-// pending verdict envelope. Identical concurrent submissions share one
-// content-addressed file; while one renames over or removes it, that handle
+// small file another caller opens briefly, such as an in-flight submit marker
+// or a pending verdict envelope. Identical concurrent verdict submissions share
+// one content-addressed file; while one renames over or removes it, that handle
 // holds delete access, which an open by another caller cannot share. Only
 // ERROR_SHARING_VIOLATION is retried: ERROR_ACCESS_DENIED also reports real
 // permission failures and surfaces immediately.

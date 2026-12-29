@@ -193,3 +193,24 @@ func TestAcceptanceOwnershipFenceIgnoresUnreadableState(t *testing.T) {
 		t.Fatal("stop did not release the fence context")
 	}
 }
+
+// The supervisor polls the marker, so its submit may end during a read.
+func TestInflightSubmitMarkerIsRemovedDespiteAConcurrentRead(t *testing.T) {
+	root := t.TempDir()
+	remove := WriteInflightSubmitMarkerForTest(root, inflightTestAuthority, "task-1", time.Now().Add(time.Hour))
+	markers, err := filepath.Glob(filepath.Join(paths.New(root).InflightSubmitDir(), "*"+inflightSubmitFileExt))
+	if err != nil || len(markers) != 1 {
+		t.Fatalf("markers = %v (%v), want one", markers, err)
+	}
+	reader, err := os.Open(markers[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(50*time.Millisecond, func() { _ = reader.Close() })
+
+	remove()
+
+	if _, err := os.Stat(markers[0]); !os.IsNotExist(err) {
+		t.Fatalf("marker still present after its removal (stat error %v)", err)
+	}
+}

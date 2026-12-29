@@ -83,7 +83,8 @@ func writeInflightSubmitMarker(projectRoot string, authority models.AgentAuthori
 		return noop
 	}
 	return func() {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		// The supervisor may be reading the marker, which blocks its removal on Windows.
+		if err := retrySharingViolation(func() error { return os.Remove(path) }); err != nil && !os.IsNotExist(err) {
 			log.Printf("WARNING: in-flight submit marker for task %s not removed: %v", taskID, err)
 		}
 	}
