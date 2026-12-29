@@ -7,7 +7,9 @@ Thank you for your interest in contributing to Liza.
 ### Requirements
 
 - Go 1.25.5+
-- Git 2.38+
+- Git 2.38+; to reproduce CI failures, upgrade to the version CI runs (its
+  checkout step logs it). Git's output changes between versions: 2.43 writes UTC
+  dates as `+00:00`, 2.56 as `Z`, so a test can pass locally and fail in CI
 - [pre-commit](https://pre-commit.com/)
 
 ### Setup

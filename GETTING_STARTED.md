@@ -18,7 +18,9 @@ contract files, activating a project, and choosing Pairing or Multi-Agent mode.
   Terminal, or an interactive PowerShell session. The TUI and guided CLI
   selection cannot run with redirected stdin; use a terminal window, not a
   piped or non-interactive shell.
-- Git 2.38+ for worktree support.
+- Git 2.38+: merges and worktree checks run `git merge-tree --write-tree`, which
+  older versions lack. Ubuntu 22.04 ships an older Git; upgrade it from the
+  `ppa:git-core/ppa` archive.
 - A supported coding agent CLI: Claude Code, Codex, OpenCode, Kimi, Mistral,
   or Gemini.
   Claude and Codex are the recommended providers.
