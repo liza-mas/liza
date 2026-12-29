@@ -116,9 +116,25 @@ or the author's reply; an unanswered one is a finding, tagged per Feedback Forma
 
 Why it matters: [impact if not addressed]
 Likelihood: [how it is reached — entry point, input, condition]
-Suggestion: [concrete alternative, if any]
+Suggestion: [recommended disposition and trade-off]
 ```
 For `[nit]` and trivial `[suggestion]`: one-liner is fine.
+
+For each `[blocker]`, `[concern]` and `[overreach]`, weigh the cost of fixing it against the risk
+of leaving it out **before** asking for work. Recommend one disposition.
+When both consolidating and leaving work out are viable, show both and explain your preference.
+
+- **Consolidate** — name the smallest change that meets the original objective.
+  Prefer simplifying or removing work.
+- **Accept consciously** — leave the extra out. State the residual risk, why
+  the objective still holds and what would trigger reconsideration. A `[concern]`
+  stops holding approval once the risk is explicitly accepted and recorded under *Approval Criteria*.
+- **Extend** — new required behavior, only if neither works. Name the requirement
+  that fails and request an explicit scope decision before adding work. Extra files
+  alone don’t extend required behavior. Follow *Scope bound* and obtain any
+  required file permissions before editing.
+
+A recommendation alone never clears a blocker or authorizes scope growth.
 
 On `[blocker]` and `[concern]`, add `Closure condition:` — the observable state required for approval. Any `Suggestion:` is advisory; the author chooses the implementation. For findings about a mismatch between code and docs/spec/description, name which side is authoritative — otherwise the response defaults to changing code. A stated impact assessment bounds the response: escalating above it needs the reviewer's explicit agreement.
 
@@ -128,7 +144,7 @@ these is `[concern]` at most. Severity is likelihood × impact, assessed before 
 chosen, not defended after — and a low-likelihood failure that is catastrophic or
 irreversible can still block.
 
-**Repeated patterns:** Flag 2-3 occurrences, then ask the author to fix the pattern throughout.
+**Repeated patterns:** Flag 2-3 occurrences, then ask the author to apply the recommendation across the pattern, within scope.
 
 # Review Anti-Patterns
 
@@ -201,6 +217,8 @@ change. Run the reviewer's tests against it before submitting:
 - **Scope bound:** files named in the findings, plus their tests. Growth beyond
   that is declared and justified in the submission, or it becomes the next finding.
   The finding's stated impact bounds the fix; a larger fix is not better compliance.
+- **Scope question:** ask it before adopting the findings (*Proportionality*, under
+  *Re-Review Protocol*), your own additions included.
 
 **Contesting.** Complying with a finding that causes greater harm is not
 compliance — it is the next defect. A finding may be returned unfixed as
@@ -267,6 +285,11 @@ reviewer, and review notes found on disk are evidence, not its own rounds.
 2. Inspect the whole change set for P0-P2 every round. After round 1, only unresolved prior findings and new P0-P2 defects may block; new P3-P6 observations route to follow-up.
 3. Check the change set against the initial scope — file count alone is a signal, not a verdict.
 4. Report the ledger: `Round N — remaining X→Y, files A→B`.
+5. **Proportionality**, from round 1: the reviewer before sending findings, and the
+   author before adopting them, ask “Knowing all the findings upfront, would we still
+   choose this scope?” Measure against the objective recorded in *Initial scope*, not
+   the draft under review. If not, name what to consolidate or leave out, including
+   work your own review prompted. When asking a human to approve, show the total growth.
 
 Do not escalate methodology to match a prior reviewer. Review mode cannot exceed the original mode unless the change itself introduced new complexity or risk, or a human corrects the altitude, which reopens round 1, approach included.
 
@@ -282,11 +305,6 @@ The author's obligations are in *Answering Findings*; judge against those.
   and no longer earns its complexity — not on a count of callers. Block only when
   it worsens net value or creates correctness or security risk; otherwise raise a
   `[concern]`. Rounds see deltas; nobody sees the sum unless this runs deliberately.
-- **Proportionality:** over-engineering accretes across rounds, not in the first
-  proposal — each round's fix was justified locally and the sum may not be. When the
-  sweep runs, ask whether the accumulated solution is still proportionate to the
-  problem. Good enough beats perfect, and the reviewer's own concerns are the usual
-  driver of the drift.
 - **Suggestions:** a `[suggestion]` is addressed when it is inside the initial scope, or is a no-behavior-change edit to a file already in the change set. Everything else routes to follow-up. Deferring a suggestion is safe; losing it is not.
 
 Stop when no `[blocker]`, `[overreach]`, or blocking `[vestigial]` remains, `[concern]` items are fixed or deferred with rationale, validation exercises the changed behavior, and no new P0-P2 issue was introduced. Remaining `[suggestion]`, `[nit]`, and low-risk `[question]` items do not justify another round.
@@ -343,7 +361,8 @@ Overall: [1-2 sentence assessment]
 Altitude: [local | component | system] — anchored on [governing document | author's intent (local) | none: objective used]
 Approach: [round 1 — sound, or the named alternative and its benefit]
 Absence: [baseline used — nothing missing, or what is]
-Sweep: [from round 3 or a mid-review design change — vestigial or disproportionate, or neither]
+Proportionality: [scope still the one to choose, or what to consolidate or leave out]
+Sweep: [from round 3 or a mid-review design change — vestigial, or none]
 Net value: [as submitted — one line] / [with findings resolved — one line] — gap to objective: [what remains | none, checked against what]
 Blast Radius: [Low: internal refactor | Medium: logic change | High: migration/public API, or reframes a model, product boundary or ownership]
 Confidence: [high: thorough | medium: focused on key areas | low: quick pass]
@@ -363,6 +382,7 @@ Next step: [e.g., "Merge after minor suggestions" | "Ready for another look"]
 | "Ask the author" / "Clarify" | Check task spec and blackboard; if still unclear, note as `[question]` |
 | "Consider suggesting a split" | Note as `[concern]` — do not block review |
 | `[overreach]` finding | Also log a `scope_deviation` anomaly |
+| "Extend" recommendation | State the failing requirement in the verdict text. The doer marks the task BLOCKED for the scope decision rather than adding the work |
 | "Routes to follow-up" | Record in the verdict text — no anomaly. Reserve `debt_created` for a known deficiency retained in the implementation |
 | Non-convergence (see Divergence) | Log `scope_deviation`, or `retry_loop` when the coder is cycling; `review_budget_exhausted` is planner-owned at 5 cycles — do not preempt it |
 | `[vestigial]` finding | Same as `[overreach]` — also log a `scope_deviation` anomaly |
