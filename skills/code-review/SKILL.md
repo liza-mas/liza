@@ -128,11 +128,11 @@ When both consolidating and leaving work out are viable, show both and explain y
   Prefer simplifying or removing work.
 - **Accept consciously** — leave the extra out. State the residual risk, why
   the objective still holds and what would trigger reconsideration. A `[concern]`
-  stops holding approval once the risk is explicitly accepted and recorded under *Approval Criteria*.
+  stops holding approval once the risk is explicitly accepted and recorded under *Approval Criteria*:
+  by the human in Pairing, by the reviewer in the verdict in multi-agent mode.
 - **Extend** — new required behavior, only if neither works. Name the requirement
   that fails and request an explicit scope decision before adding work. Extra files
-  alone don’t extend required behavior. Follow *Scope bound* and obtain any
-  required file permissions before editing.
+  alone don’t extend required behavior: *Scope bound* covers them.
 
 A recommendation alone never clears a blocker or authorizes scope growth.
 
