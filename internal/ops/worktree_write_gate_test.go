@@ -3,6 +3,7 @@ package ops
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -365,7 +366,11 @@ func TestWriteGateKeepsNamedTargetsInScope(t *testing.T) {
 	}
 	requireAllowed(t, "restore from the staged original", f.shell(doer, "git restore -- pkg/b.txt"))
 	// A quoted pattern is git's to expand: that no file has its name proves nothing.
-	for _, pattern := range []string{"'pkg/*.txt'", "'pkg/?.txt'", "'pkg/[ab].txt'", `'pkg/\b.txt'`} {
+	patterns := []string{"'pkg/*.txt'", "'pkg/?.txt'", "'pkg/[ab].txt'"}
+	if runtime.GOOS != "windows" { // where a backslash separates directories, so this names pkg/b.txt
+		patterns = append(patterns, `'pkg/\b.txt'`)
+	}
+	for _, pattern := range patterns {
 		for _, command := range []string{"git restore -SW -- ", "git restore -- ", "git rm -- ", "git checkout HEAD -- "} {
 			requireRefused(t, command+pattern, f.shell(doer, command+pattern), "declares it")
 		}
