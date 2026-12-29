@@ -6,17 +6,19 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
-
-	"github.com/liza-mas/liza/internal/procscan"
 )
 
+// configureProcess keeps the default cancellation, which kills the process
+// through its handle; subprocess.Start extends it to every descendant.
 func configureProcess(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
-	cmd.Cancel = func() error { return killProcess(cmd) }
 }
+
+// killProcess also runs after Wait, when the PID may name an unrelated
+// process. It must therefore never look processes up by PID.
 func killProcess(cmd *exec.Cmd) error {
 	if cmd.Process == nil {
 		return os.ErrProcessDone
 	}
-	return procscan.KillProcessTree(cmd.Process.Pid)
+	return cmd.Cancel()
 }

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/liza-mas/liza/internal/subprocess"
 	"github.com/liza-mas/liza/internal/toolresult"
 )
 
@@ -92,7 +93,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	if err = cmd.Start(); err != nil {
+	if err = subprocess.Start(cmd); err != nil {
 		return errors.New("cannot launch native ACP agent")
 	}
 	p := &proxy{config: cfg, ctx: ctx, agent: &wireWriter{writer: input}, host: &wireWriter{writer: cfg.Out}, reads: map[string]toolresult.Result{}, sessions: map[string]string{}, newSessions: map[string]string{}, terminals: map[string]*terminal{}, cancelled: map[string]bool{}}

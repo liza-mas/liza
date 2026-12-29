@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/liza-mas/liza/internal/subprocess"
 	"github.com/liza-mas/liza/internal/toolresult"
 )
 
@@ -115,7 +116,7 @@ func startTerminal(ctx context.Context, req terminalRequest, defaultDir string) 
 	t := &terminal{cmd: cmd, done: make(chan struct{}), command: command, session: req.SessionID, limit: req.OutputByteLimit}
 	cmd.Stdout = t
 	cmd.Stderr = t
-	if err := cmd.Start(); err != nil {
+	if err := subprocess.Start(cmd); err != nil {
 		return nil, errors.New("cannot start terminal command")
 	}
 	go func() {

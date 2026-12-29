@@ -3,7 +3,9 @@
 package procscan
 
 import (
+	"os/exec"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 )
@@ -66,5 +68,48 @@ func TestOrderProcessTree_RecycledPIDIsExcludedByCreationTime(t *testing.T) {
 func TestKillTreeDeadlineIsFiveSeconds(t *testing.T) {
 	if killTreeDeadline != 5*time.Second {
 		t.Fatalf("killTreeDeadline = %s, want 5s", killTreeDeadline)
+	}
+}
+
+// TestProcessTreeOfAnExitedRootIsEmpty covers a running process whose recorded
+// parent PID is that of an exited root. The parent may have been an earlier,
+// unrelated process with the same number, so the running one must not be taken
+// for a descendant of root and killed.
+func TestProcessTreeOfAnExitedRootIsEmpty(t *testing.T) {
+	root := exec.Command("cmd.exe", "/c", "ping -n 60 127.0.0.1")
+	if err := root.Start(); err != nil {
+		t.Fatalf("start root: %v", err)
+	}
+	rootPID := uint32(root.Process.Pid)
+
+	isPing := func(pid uint32) bool {
+		argv, err := ProcessCommandLine(int(pid))
+		return err == nil && len(argv) == 4 && argv[1] == "-n"
+	}
+	var orphans []uint32
+	for deadline := time.Now().Add(10 * time.Second); len(orphans) == 0 && time.Now().Before(deadline); {
+		tree, err := ProcessTreeDeepestFirst(rootPID)
+		if err != nil {
+			t.Fatalf("read tree of the running root: %v", err)
+		}
+		orphans = slices.DeleteFunc(tree, func(pid uint32) bool { return !isPing(pid) })
+	}
+	t.Cleanup(func() {
+		for _, pid := range orphans {
+			_ = KillProcessTree(int(pid))
+		}
+	})
+	_ = root.Process.Kill()
+	_ = root.Wait()
+	if len(orphans) == 0 {
+		t.Fatal("the root did not start ping within 10s")
+	}
+
+	tree, err := ProcessTreeDeepestFirst(rootPID)
+	if err != nil {
+		t.Fatalf("read tree of the exited root: %v", err)
+	}
+	if len(tree) != 0 {
+		t.Fatalf("tree of the exited root = %v, want none (orphans %v)", tree, orphans)
 	}
 }

@@ -13,7 +13,8 @@ import (
 // killTreeDeadline bounds the wait for every terminated process in a tree.
 const killTreeDeadline = 5 * time.Second
 
-// KillProcessTree terminates pid and its descendants, deepest first.
+// KillProcessTree terminates pid and its descendants, deepest first. It kills
+// nothing when pid is gone (see ProcessTreeDeepestFirst).
 //
 // An agent spawns a provider CLI as a child, and that child may spawn its own.
 // Terminating only the recorded PID leaves them running and reparented, which
@@ -67,7 +68,22 @@ func KillProcessTree(pid int) error {
 // number after the parent exits, and Windows recycles PIDs aggressively, so an
 // unrelated process started later can appear to be a child. Comparing creation
 // times settles it — a real child cannot predate its parent.
+//
+// Once root is gone there is no creation time to compare with, so nothing can
+// be told from an unrelated process that inherited its number: the tree is
+// empty. A caller that must reach descendants outliving their root needs a Job
+// Object, which subprocess.Start provides.
 func ProcessTreeDeepestFirst(root uint32) ([]uint32, error) {
+	// Held until the walk ends: Windows does not recycle the PID of a process
+	// that still has an open handle.
+	rootHandle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, root)
+	if err == windows.ERROR_INVALID_PARAMETER {
+		return nil, nil
+	}
+	if err == nil {
+		defer windows.CloseHandle(rootHandle)
+	}
+
 	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
 		return nil, fmt.Errorf("snapshot processes: %w", err)
