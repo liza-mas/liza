@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -288,7 +289,6 @@ func TestRepoRelativeArtifactRef(t *testing.T) {
 		"worktree marker of a nested project":  {ref: "vendor/.worktrees/t/x.md", want: "vendor/.worktrees/t/x.md"},
 		"worktree prefix that cannot be cut":   {ref: ".worktrees/t/../x.md", want: ".worktrees/x.md"},
 		"worktree ref climbing to the project": {ref: ".worktrees/t/../../specs/goal.md", want: "specs/goal.md"},
-		"drive path inside a worktree":         {ref: ".worktrees/t/C:/x.md", want: ".worktrees/t/C:/x.md"},
 
 		"no path before the fragment": {ref: "#A", wantCause: artifactRefEmptyPathCause},
 		"project root itself":         {ref: root, wantCause: artifactRefEmptyPathCause},
@@ -297,6 +297,9 @@ func TestRepoRelativeArtifactRef(t *testing.T) {
 		"sibling sharing the prefix":  {ref: root + "-other/x.md", wantCause: artifactRefAbsoluteOutsideRepoCause},
 		"drive path":                  {ref: "C:/x.md", wantCause: artifactRefAbsoluteOutsideRepoCause},
 		"drive path joined to root":   {ref: filepath.ToSlash(root) + "/C:/x.md", wantCause: artifactRefAbsoluteOutsideRepoCause},
+	}
+	if runtime.GOOS != "windows" { // where no file can have this name
+		cases["drive path inside a worktree"] = refCase{ref: ".worktrees/t/C:/x.md", want: ".worktrees/t/C:/x.md"}
 	}
 	alias := filepath.Join(base, "alias")
 	if err := os.Symlink(root, alias); err != nil {

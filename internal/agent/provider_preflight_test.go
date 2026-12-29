@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -212,7 +213,11 @@ if [ $run = version ]; then echo '`+version+`'; exit 0; fi
 			if err := runPreflight(root, cli); err != nil {
 				t.Fatalf("preflight = %v, want it to pass", err)
 			}
-			for _, run := range []string{"version", "call"} {
+			runs := []string{"version", "call"}
+			if cli == "codex" && runtime.GOOS == "windows" {
+				runs = []string{"call"} // Launched without the tool-result boundary, so not probed.
+			}
+			for _, run := range runs {
 				if !fileExists(t, filepath.Join(seen, run)) || !fileExists(t, filepath.Join(seen, run+"-allowed")) {
 					t.Errorf("the %s run was not observed with the allowed variable", run)
 				}

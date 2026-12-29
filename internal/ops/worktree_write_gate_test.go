@@ -194,7 +194,7 @@ func TestWriteGateIgnoredFilesAndLinks(t *testing.T) {
 	if err := os.Symlink(f.wt, alias); err != nil {
 		t.Fatal(err)
 	}
-	requireRefused(t, "aliased path", f.shell(f.role.doer, "echo x > "+filepath.Join(alias, "a.txt")), noCheckpoint)
+	requireRefused(t, "aliased path", f.shell(f.role.doer, "echo x > "+filepath.ToSlash(filepath.Join(alias, "a.txt"))), noCheckpoint)
 }
 
 func TestWriteGateRefusesWhenStateCannotBeRead(t *testing.T) {
@@ -312,7 +312,7 @@ func TestWriteGateKeepsNamedTargetsInScope(t *testing.T) {
 	writeAndCommit(t, f.root, "pkg/b.txt", "b\n", "test: its sibling")
 	f.claim()
 	f.mustDeclare("pkg/a.txt", "new/deep/c.txt")
-	scratch := t.TempDir()
+	scratch := filepath.ToSlash(t.TempDir())
 	for link, target := range map[string]string{"tracked": "pkg/b.txt", "declared": "pkg/a.txt", "dangling": "pkg/new.txt"} {
 		if err := os.Symlink(filepath.Join(f.wt, target), filepath.Join(scratch, link)); err != nil {
 			t.Fatal(err)
@@ -323,13 +323,13 @@ func TestWriteGateKeepsNamedTargetsInScope(t *testing.T) {
 		"rm -rf pkg", "mv pkg /tmp/pkg", "mv pkg/b.txt /tmp/b.txt", "cp /tmp/x pkg/b.txt",
 		"git checkout -- pkg", "git checkout HEAD~1 -- pkg/b.txt", "git checkout HEAD -- .",
 		"git clean -fd pkg", "git stash push -- pkg/b.txt", "git restore :/", "patch pkg/b.txt < /tmp/x.diff",
-		"echo x > " + filepath.Join(scratch, "tracked"), "echo x | tee " + filepath.Join(scratch, "dangling"), "cp /tmp/x " + filepath.Join(scratch, "tracked"),
+		"echo x > " + scratch + "/tracked", "echo x | tee " + scratch + "/dangling", "cp /tmp/x " + scratch + "/tracked",
 	} {
 		requireRefused(t, command, f.shell(doer, command), "declares it")
 	}
 	for _, command := range []string{
 		"mkdir -p new/deep", "mkdir pkg", "rm pkg/a.txt", "git checkout -- pkg/a.txt", "patch pkg/a.txt < /tmp/x.diff",
-		"echo x > " + filepath.Join(scratch, "declared"), "rm " + filepath.Join(scratch, "tracked"), "git checkout -b task/other", "patch -p1 < /tmp/x.diff",
+		"echo x > " + scratch + "/declared", "rm " + scratch + "/tracked", "git checkout -b task/other", "patch -p1 < /tmp/x.diff",
 	} {
 		requireAllowed(t, command, f.shell(doer, command))
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -194,8 +195,8 @@ func TestClaimCheckpointSummaryAfterOperatorStopAndStart(t *testing.T) {
 // A claim that read STOPPED and then failed to write still reports the stop;
 // one that never read the state reports nothing.
 func TestClaimCheckpointSummaryReportsTheStopWhenTheWriteFails(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("directory permissions do not stop Windows or root")
 	}
 	goalComplete, err := encodeGoalCompleteStopToken(goalCompleteStopToken{
 		AnalysisKey: "global:1", Generation: 1, SourceCommit: "source-a", OperationID: "AAAAAAAAAAAAAAAAAAAAAA",

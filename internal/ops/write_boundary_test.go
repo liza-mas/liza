@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -547,7 +548,7 @@ func TestSetAsideHandlesEveryFileKind(t *testing.T) {
 	if status := f.git("status", "--porcelain"); status != "" {
 		t.Fatalf("worktree not restored: %s", status)
 	}
-	if info, err := os.Stat(filepath.Join(f.wt, "tool.sh")); err != nil || info.Mode()&0o111 == 0 {
+	if info, err := os.Stat(filepath.Join(f.wt, "tool.sh")); err != nil || runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
 		t.Fatalf("tool.sh = %v, %v, want an executable", info, err)
 	}
 	files := filepath.Join(f.task().WriteBoundary.SetAside[0], setAsideFilesDir)
@@ -658,7 +659,7 @@ func setAsideContents(t *testing.T, dirs []string) map[string]bool {
 			}
 			data, err := os.ReadFile(path)
 			rel, _ := filepath.Rel(root, path)
-			kept[rel+"="+string(data)] = true
+			kept[filepath.ToSlash(rel)+"="+string(data)] = true
 			return err
 		}); err != nil {
 			t.Fatal(err)

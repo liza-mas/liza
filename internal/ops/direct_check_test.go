@@ -61,9 +61,9 @@ func newCheckoutFixture(t *testing.T) *checkoutFixture {
 	return f
 }
 
-// expand fills in the fixture's directories.
+// expand fills in the fixture's directories, as a shell command can hold them.
 func (f *checkoutFixture) expand(text string) string {
-	return strings.NewReplacer("ROOT", f.root, "WT", f.wt, "OTHER", f.other, "TMP", f.tmp, "ENGINE", brand.RuntimeValues().BinaryName).Replace(text)
+	return strings.NewReplacer("ROOT", filepath.ToSlash(f.root), "WT", filepath.ToSlash(f.wt), "OTHER", filepath.ToSlash(f.other), "TMP", filepath.ToSlash(f.tmp), "ENGINE", brand.RuntimeValues().BinaryName).Replace(text)
 }
 
 func (f *checkoutFixture) attempt(agent, dir, command string) DirectCheckAttempt {
@@ -256,7 +256,7 @@ func TestDirectCheckRefusalNamesBothCheckouts(t *testing.T) {
 	t.Parallel()
 	f := newCheckoutFixture(t)
 	reason := f.gate(f.attempt("coder-1", "ROOT", "SERVICE_TOKEN=abc123 go -C apps/cli test ./... -url postgres://me:hunter2@db/x -id "+testhelpers.TestAgentGeneration))
-	for _, want := range []string{"go -C apps/cli test", "the main checkout (" + filepath.Join(f.root, "apps/cli") + ")", "task " + checkedTask, "cd " + filepath.Join(f.wt, "apps/cli")} {
+	for _, want := range []string{"go -C apps/cli test", "the main checkout (" + filepath.Join(f.root, "apps/cli") + ")", "task " + checkedTask, "cd " + filepath.ToSlash(filepath.Join(f.wt, "apps/cli"))} {
 		if !strings.Contains(reason, want) {
 			t.Errorf("reason %q does not hold %q", reason, want)
 		}

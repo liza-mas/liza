@@ -339,11 +339,11 @@ func (c checkCommand) pointsElsewhere(root, dir string) bool {
 }
 
 func joinKnown(dir string, known bool, path string) (string, bool) {
-	switch {
-	case path == "" || strings.Contains(path, shellwrite.Unresolved):
+	if path == "" || strings.Contains(path, shellwrite.Unresolved) {
 		return "", false
-	case filepath.IsAbs(path):
-		return filepath.Clean(path), true
+	}
+	if absolute, ok := shellwrite.AbsolutePath(path); ok {
+		return absolute, true
 	}
 	return filepath.Join(dir, path), known
 }

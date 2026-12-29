@@ -205,6 +205,7 @@ func (attempt DirectCheckAttempt) refuse(root, taskID string, check directCheck)
 	if same := filepath.Join(worktree, filepath.FromSlash(check.place.rel)); isDirectory(same) {
 		worktree = same
 	}
+	// The command is for the shell, which takes a backslash for an escape.
 	return fmt.Sprintf("Check refused (%s): it would run in %s, so its result would not describe task %s. Run it in %s: use the tool's own directory option or your execution tool's working directory, or run `cd %s` first. Reading, git and %s commands are not concerned. To check another revision, use a copy outside the project.",
-		attempt.masked(check.call), check.place.describe(), taskID, worktree, worktree, brand.RuntimeValues().BinaryName)
+		attempt.masked(check.call), check.place.describe(), taskID, worktree, filepath.ToSlash(worktree), brand.RuntimeValues().BinaryName)
 }

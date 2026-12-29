@@ -65,6 +65,11 @@ and the same home-directory resolver as production. POSIX permission bits are
 not Windows ACLs; tests requiring privacy must check access control rather than
 equating a writable attribute with a private file.
 
+A path put into a shell command needs `filepath.ToSlash`: Git Bash reads a
+backslash as an escape. Compare paths as text only after the same conversion. To
+check a Windows fix before it reaches `main`, push a branch and run
+`gh workflow run CI --ref <branch>`: pull requests skip the Windows job.
+
 The CI job shards the suite into a `test-windows-shard` matrix planned by
 `scripts/ci/testshard`, and the aggregate job's `reconcile` step proves every
 test ran exactly once in its assigned shard. The `ops` group shards the

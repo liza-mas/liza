@@ -3,6 +3,7 @@ package git
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/liza-mas/liza/internal/testhelpers"
@@ -16,6 +17,10 @@ func TestLayerVersionsMatchWhatGitStores(t *testing.T) {
 		t.Run("core.fileMode="+fileMode, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
+			odd := "new\n\"odd\""
+			if runtime.GOOS == "windows" {
+				odd = "new 'odd'" // Windows allows neither a newline nor a quote.
+			}
 			run := func(args ...string) string { t.Helper(); return testhelpers.MustGit(t, dir, args...) }
 			write := func(name, content string, mode os.FileMode) {
 				t.Helper()
@@ -46,7 +51,7 @@ func TestLayerVersionsMatchWhatGitStores(t *testing.T) {
 			write("edited", "changed\n", 0o755)
 			write("script", "changed\n", 0o755)
 			write("new.crlf", "a\r\nb\r\n", 0o644)
-			write("new\n\"odd\"", "x\n", 0o644)
+			write(odd, "x\n", 0o644)
 			for _, name := range []string{"deleted", "dir/replaced", "dir"} {
 				if err := os.Remove(filepath.Join(dir, name)); err != nil {
 					t.Fatal(err)
@@ -56,7 +61,7 @@ func TestLayerVersionsMatchWhatGitStores(t *testing.T) {
 			if err := os.Symlink("edited", filepath.Join(dir, "link")); err != nil {
 				t.Fatal(err)
 			}
-			paths := []string{"clean", "edited", "script", "deleted", "dir/replaced", "dir", "new.crlf", "new\n\"odd\"", "link"}
+			paths := []string{"clean", "edited", "script", "deleted", "dir/replaced", "dir", "new.crlf", odd, "link"}
 			g := New(dir)
 			layers, err := g.LayerVersions(dir, paths)
 			if err != nil {

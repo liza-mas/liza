@@ -65,6 +65,7 @@ func TestCalls(t *testing.T) {
 			at := "?"
 			if call.DirKnown {
 				at, _ = filepath.Rel(dir, call.Dir)
+				at = filepath.ToSlash(at)
 			}
 			line := at + ": " + strings.ReplaceAll(strings.Join(call.Args, " "), Unresolved, "?")
 			if !call.First {
@@ -90,7 +91,7 @@ func TestCallsNameTheWritesTheyMaySee(t *testing.T) {
 		"check < in.txt":                "",
 		"check > out.txt":               "/w/out.txt",
 		"check >> out.txt 2> err.txt":   "/w/out.txt /w/err.txt",
-		"check &> /tmp/log":             "/tmp/log",
+		"check &> /abs/log":             "/abs/log",
 		"> out.txt; check":              "/w/out.txt",
 		": > out.txt && check":          "/w/out.txt",
 		"{ check; } > out.txt":          "/w/out.txt",
@@ -107,7 +108,7 @@ func TestCallsNameTheWritesTheyMaySee(t *testing.T) {
 			}
 			var got []string
 			for _, write := range call.Writes {
-				got = append(got, write.Path)
+				got = append(got, filepath.ToSlash(write.Path))
 			}
 			if call.WritesUnknown {
 				got = append(got, "?")

@@ -3,6 +3,7 @@ package ops
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -151,6 +152,9 @@ func TestEndedClaimComparesEveryLayer(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "mode" && runtime.GOOS == "windows" {
+				t.Skip("Windows files have no executable bit")
+			}
 			t.Parallel()
 			f := newBoundaryFixture(t)
 			f.claim()

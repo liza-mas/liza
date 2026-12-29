@@ -20,7 +20,7 @@ import (
 
 // Write is one recognized write.
 type Write struct {
-	// Path is absolute and lexically clean.
+	// Path is absolute, as AbsolutePath defines it, and lexically clean.
 	Path string
 	// Tree marks a git operation that may change any file of the worktree
 	// holding Path.
@@ -308,12 +308,13 @@ func (s *scanner) fields(e *env, words ...*syntax.Word) []string {
 // absolute resolves a path operand; it reports false when it depends on an
 // unknown working directory.
 func (e *env) absolute(operand string) (string, bool) {
-	switch {
-	case operand == "" || operand == "-" || strings.Contains(operand, Unresolved):
+	if operand == "" || operand == "-" || strings.Contains(operand, Unresolved) {
 		return "", false
-	case filepath.IsAbs(operand):
-		return filepath.Clean(operand), true
-	case !e.known:
+	}
+	if path, ok := AbsolutePath(operand); ok {
+		return path, true
+	}
+	if !e.known {
 		return "", false
 	}
 	return filepath.Join(e.dir, operand), true

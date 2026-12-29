@@ -353,7 +353,7 @@ func TestDirectCheckWhoseCommandWritesItsCheckoutIsUnverified(t *testing.T) {
 	f := newRecordFixture(t)
 	doer := f.role.doer
 	f.start()
-	head, outside := f.git("rev-parse", "HEAD"), filepath.Join(t.TempDir(), "log")
+	head, outside := f.git("rev-parse", "HEAD"), filepath.ToSlash(filepath.Join(t.TempDir(), "log"))
 	for command, doubt := range map[string]string{
 		"go test ./... > a.go":           doubtWrites,
 		"> a.go; go test ./...":          doubtPlacement,
@@ -383,7 +383,7 @@ func TestDirectCheckThatCannotBeTiedToFilesIsUnverified(t *testing.T) {
 		{"./generate.sh; go test ./...", doubtPlacement},
 		{"if true; then go test ./...; fi", doubtPlacement},
 		{"for i in 1 2; do go test ./...; done", doubtPlacement},
-		{"go test -o " + f.root + "/out ./...", doubtDirectory},
+		{"go test -o " + filepath.ToSlash(f.root) + "/out ./...", doubtDirectory},
 		{"cd \"$ELSEWHERE\"; go test ./...", doubtDirectory},
 	} {
 		f.session("launch for " + tc.command)

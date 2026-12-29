@@ -211,8 +211,8 @@ func patchTargets(patch string) []string {
 }
 
 func joinPath(dir, file string) string {
-	if filepath.IsAbs(file) {
-		return filepath.Clean(file)
+	if absolute, ok := shellwrite.AbsolutePath(file); ok {
+		return absolute
 	}
 	return filepath.Join(dir, file)
 }

@@ -22,6 +22,7 @@ func recognized(t *testing.T, dir, command string) []string {
 		if rel, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(rel) {
 			path = rel
 		}
+		path = filepath.ToSlash(path)
 		if write.Tree {
 			path += " (tree)"
 		}
@@ -108,7 +109,7 @@ func TestRecognize(t *testing.T) {
 		{"$UNKNOWN rm a.txt", ""},
 		{"diff <(sort a) <(tee b < a) > out", "b, out"},
 		// Git.
-		{"git status && git diff > /tmp/d", "/tmp/d"},
+		{"git status && git diff > /abs/d", "/abs/d"},
 		{"git add -A && git commit -m x", ""},
 		{"git -C wt restore --source=abc123 --staged --worktree -- a.txt", "wt/a.txt from abc123"},
 		{"git -C wt restore -s abc123 -SW -- a.txt", "wt/a.txt from abc123"},
@@ -206,7 +207,7 @@ func TestRecognizeLeavesAnAmbiguousCheckoutOpen(t *testing.T) {
 
 func TestRecognizeNeedsAKnownDirectory(t *testing.T) {
 	t.Parallel()
-	if got := Recognize("touch a; touch /abs/b", "", func(string) string { return "" }); len(got) != 1 || got[0].Path != "/abs/b" {
+	if got := Recognize("touch a; touch /abs/b", "", func(string) string { return "" }); len(got) != 1 || filepath.ToSlash(got[0].Path) != "/abs/b" {
 		t.Fatalf("writes = %+v, want only the absolute one", got)
 	}
 }
