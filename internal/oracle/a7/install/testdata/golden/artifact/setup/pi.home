@@ -42,7 +42,7 @@
 + .liza/skills/code-quality-assessment/references directory 0755 -
 + .liza/skills/code-quality-assessment/references/report-format.md file 0644 c72dd282fbcac5a21f2b07d7a32380e1c67d2cd53b9fbf8e059c181c05f460d2
 + .liza/skills/code-review directory 0755 -
-+ .liza/skills/code-review/SKILL.md file 0644 ac93dd351fd0c1d48df9c157eacfe1f110627a81b6603d94e15f43ce6676cd20
++ .liza/skills/code-review/SKILL.md file 0644 ea53b4471265dd75280a6ef156cda2d76bd59ecdb125be46f2f6405765ca42e1
 + .liza/skills/code-spec-backfill directory 0755 -
 + .liza/skills/code-spec-backfill/SKILL.md file 0644 2edc68d6d2c9513013208a788bef0608d31854fd22b1bf55cef25758240ab9a9
 + .liza/skills/code-spec-backfill/references directory 0755 -

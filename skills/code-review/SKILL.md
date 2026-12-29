@@ -16,7 +16,7 @@ Before reviewing, establish context:
 - **Scope:** Default to staged files (`git diff --cached --name-only`, then `git diff --cached --stat`, then targeted path diffs). For PRs or commits, inspect changed files and stats before reading targeted hunks. Only broaden if explicitly asked.
 - **Local working tree:** For local reviews, triage unstaged and untracked files before review. If related but not staged, surface this explicitly and include only if the review target is "pending changes"; if unrelated, ignore; if unclear, ask before including.
 - **Altitude:** Before the initial scope, place the change by what it decides, not what it is made of: *local* (implementation inside a component), *component* (interface, contract, boundary or ownership between components), *system* (model, product capability, direction others build on). A Markdown proposal reframing a capability is system; a three-line auth fix is local with a high blast radius. Place it from stated intent and stat; re-place after the first diff read, re-anchoring if it rises. Altitude sets three things. The anchor is the governing document the change answers to (system: the system model, product spec or decision record); above local, the author's framing is under review, not the anchor; where none exists yet (a founding proposal), anchor on the best available objective, record the gap under Absence, and cap confidence. Those documents are read before any finding, not only the diff. Approach alternatives stay at the same altitude: another framing, beneficiary or owner, not a variant of the same plan. Unrelated to the Altitude rule some invariant files carry.
-- **Initial scope:** Before reading the diff, record in one line what the change set out to do and the objective it serves (goal entry, parent task, ticket) — intent is what it does, objective is why. Take them from the author's stated intent when supplied (Pairing: Change Summary; multi-agent: task description and done-when; PRs: description and linked ticket), derive them only when they are not, and clarify with the author when unclear. Above local altitude, also record where the governing document's objective differs from the author's. This is the anchor for every later round: it bounds which *behavior* is required, not which code is inspected. Every submitted line is still reviewed for P0-P2 defects. Work beyond the initial scope is scope creep, not thoroughness — review it, then flag it `[overreach]`.
+- **Initial scope:** Before reading the diff, record in one line what the change set out to do and the objective it serves (goal entry, parent task, ticket) — intent is what it does, objective is why. Take them from the author's stated intent when supplied (Pairing: Change Summary; multi-agent: task description and done-when; PRs: description and linked ticket). Otherwise infer them from a source independent of the change: the conversation, a ticket, the task, a spec, a parent goal. Never infer them from the diff or its commit messages alone: that reviews the change against itself. A bug fix's objective is its defect: the behavior reported and the cause its prevention record names; check that the fix removes that cause, not only the symptom. Inferring needs no question. Ask when no such source supports the intent, or when sources conflict: do not pick one, and do not approve until it is settled. Above local altitude, also record where the governing document's objective differs from the author's. This is the anchor for every later round: it bounds which *behavior* is required, not which code is inspected. Every submitted line is still reviewed for P0-P2 defects. Work beyond the initial scope is scope creep, not thoroughness — review it, then flag it `[overreach]`.
 - **Timing:** Is now the right time for this functionality? Half-baked or premature additions warrant a `[question]`.
 - **Approach:** Round 1 only. Is the approach sound, not merely correct — would another team take this shape, and was the first workable rung of CORE's Minimality Ladder taken? Raise an alternative only when it is named and its benefit demonstrable (`have-you-considered`); "I'd have done it differently" is not a finding. `[question]` when exploratory, `[concern]` when materially cheaper and still cheap to switch. After round 1 the approach is settled — reopening it is relitigation, unless a human corrects the altitude (see *Re-Review Protocol*).
 - **Absence:** Review what should be here and is not. Take the baseline from the author's declarations (Pairing: Change Summary success criteria, doc impact, test impact; multi-agent: done-when) and check each against the diff. Diff-first reading optimizes for what is present; absence has to be sought deliberately. Where no declarations exist, say so — it caps confidence. Declared limits — out of scope, accepted risks, withheld paths — are evidence, not closure: assess what each leaves unmet of the objective (user-facing: dead ends, what grows with use; technical: the architectural target).
@@ -279,9 +279,11 @@ Prior rounds are the ones this reviewer ran in this session. In Pairing the
 session boundary is the reviewer boundary — a fresh session is an independent
 reviewer, and review notes found on disk are evidence, not its own rounds.
 
+**A verdict covers only the tree it read.** After a fix, every reviewer reviews the fixed tree, one that had approved included.
+
 **Every round:**
 
-1. Reconcile each prior finding and classify it: **RESOLVED**, **ACCEPTED** (rationale accepted, no code change), **PARTIALLY ADDRESSED**, or **STILL PRESENT**. Thread resolution, acknowledgement, and outdated diff markers are not evidence.
+1. Reconcile each prior finding and classify it: **RESOLVED**, **ACCEPTED** (rationale accepted, no code change), **PARTIALLY ADDRESSED**, or **STILL PRESENT**. A finding the author dismisses with a reason is handled once the reviewer accepts the reason; the dismissal alone closes nothing. Thread resolution, acknowledgement, and outdated diff markers are not evidence.
 2. Inspect the whole change set for P0-P2 every round. After round 1, only unresolved prior findings and new P0-P2 defects may block; new P3-P6 observations route to follow-up.
 3. Check the change set against the initial scope — file count alone is a signal, not a verdict.
 4. Report the ledger: `Round N — remaining X→Y, files A→B`.
@@ -345,6 +347,7 @@ The format is the content:
 **Compact** (Approve/Comment, zero blockers/concerns, ≤3 suggestions, approach sound, high confidence — size is not a criterion):
 ```
 Review: [mode] — Approve
+Intent: [one line] (from [source])
 Altitude: [local | component | system] — anchored on [governing document | author's intent (local) | none: objective used]
 Net value: [one sentence: benefit obtained, complexity retained, versus not merging — gap to objective: what remains, or none]
 ```
@@ -358,6 +361,7 @@ Concerns: [count or "None"]
 Suggestions: [count or "None"]   ← None/None/None is a complete review
 
 Overall: [1-2 sentence assessment]
+Intent: [one line] (from [source] | inferred from the diff: unverified, cannot Approve)
 Altitude: [local | component | system] — anchored on [governing document | author's intent (local) | none: objective used]
 Approach: [round 1 — sound, or the named alternative and its benefit]
 Absence: [baseline used — nothing missing, or what is]

@@ -102,7 +102,7 @@
       "role": "code-reviewer",
       "rendered_bytes": 24465,
       "base_prompt_bytes": 9116,
-      "mandatory_read_bytes": 46029,
+      "mandatory_read_bytes": 48615,
       "reads": [
         "skills/code-review/SKILL.md",
         "skills/shared/references/prevention-record.md",
@@ -139,7 +139,7 @@
       "role": "deep-review-analyst",
       "rendered_bytes": 15461,
       "base_prompt_bytes": 9134,
-      "mandatory_read_bytes": 36918,
+      "mandatory_read_bytes": 39355,
       "reads": [
         "skills/code-review/SKILL.md",
         "skills/shared/references/prevention-record.md"
@@ -150,7 +150,7 @@
       "role": "deep-review-reviewer",
       "rendered_bytes": 14553,
       "base_prompt_bytes": 8863,
-      "mandatory_read_bytes": 36918,
+      "mandatory_read_bytes": 39355,
       "reads": [
         "skills/code-review/SKILL.md",
         "skills/shared/references/prevention-record.md"
@@ -213,7 +213,7 @@
       "role": "integration-analyst",
       "rendered_bytes": 25959,
       "base_prompt_bytes": 9134,
-      "mandatory_read_bytes": 52516,
+      "mandatory_read_bytes": 55279,
       "reads": [
         "skills/clean-code/SKILL.md",
         "skills/code-review/SKILL.md",
