@@ -357,6 +357,10 @@ func (a *verdictAttempt) reject(state *models.State, task *models.Task) error {
 	if task.ReviewCommit != nil {
 		gatingCommit = *task.ReviewCommit
 	}
+	// Settled before the rejection is recorded: the verdict stays the last
+	// history entry, which models.InVerdictHandoff reads. If escalation
+	// triggers below, a renewed lease is cleared along with the assignment.
+	renewOrReleaseDoerClaim(state, task, agentID, a.now)
 	task.History = append(task.History, models.TaskHistoryEntry{
 		Time:   a.now,
 		Event:  models.TaskEventRejected,
@@ -365,10 +369,6 @@ func (a *verdictAttempt) reject(state *models.State, task *models.Task) error {
 		Commit: task.ReviewCommit,
 	})
 	clearAttemptState(task, attemptStateReviewRejection)
-
-	// Refresh lease — coder needs time to address rejection.
-	// If escalation triggers below, lease is cleared along with assignment.
-	renewLease(state, task)
 
 	return a.escalateRejection(state, task, gatingCommit)
 }

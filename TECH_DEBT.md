@@ -41,6 +41,22 @@ integration ancestry, or the next change to `wt-merge` preparation handling.
 Fix: re-validate the preparation revision under the integration mutation lock
 before the CAS.
 
+## A failed merge renews a dead doer's claim and registration
+
+**What:** `markIntegrationFailedWithDiagnosticAuthority` renews the doer's task
+lease when a reviewer's merge fails, without checking that the doer is alive, and
+copies the new lease onto the doer's registration. A doer that died before the
+merge then looks live for one more lease duration. If its row still has the task
+as `current_task`, `IntegrationFixHolder` refuses every other doer until then.
+
+**Why deferred:** DEV-1324 fixed the same defect in the rejection transition only,
+its stated scope. `TestMarkIntegrationFailed_RefreshesLease` asserts that an
+expired registration is refreshed here, so changing it is a decision of its own.
+`renewOrReleaseDoerClaim` in `internal/ops/lease.go` is the intended replacement.
+
+**Payback trigger:** an INTEGRATION_FAILED task that no doer can claim while its
+assigned doer is dead, or the next change to merge-failure ownership.
+
 ## Unstarted serial children cannot be bundled in flight
 
 **What:** ADR-0202 makes planners bundle a linear run of units into one task,

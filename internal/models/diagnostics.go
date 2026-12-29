@@ -253,16 +253,20 @@ func AgentLivenessWindow(config Config) time.Duration {
 // nilLeaseHeartbeatWindow. Every reader of "is this agent live" shares it so
 // they agree by construction.
 func AgentRegistrationLive(agent Agent, now time.Time, nilLeaseHeartbeatWindow time.Duration) bool {
-	if agent.Role == "" {
-		return false
-	}
+	return agent.Role != "" && AgentRegistrationExpires(agent, nilLeaseHeartbeatWindow).After(now)
+}
+
+// AgentRegistrationExpires is when an agent's registration stops being live
+// unless it beats again: its lease or, without one, its last heartbeat plus
+// nilLeaseHeartbeatWindow. It is the zero time when the row records neither.
+func AgentRegistrationExpires(agent Agent, nilLeaseHeartbeatWindow time.Duration) time.Time {
 	if agent.LeaseExpires != nil {
-		return agent.LeaseExpires.After(now)
+		return *agent.LeaseExpires
 	}
 	if agent.Heartbeat.IsZero() {
-		return false
+		return time.Time{}
 	}
-	return agent.Heartbeat.After(now.Add(-nilLeaseHeartbeatWindow))
+	return agent.Heartbeat.Add(nilLeaseHeartbeatWindow)
 }
 
 // CountClaimableTasks preserves the legacy lifecycle-level count for a role.

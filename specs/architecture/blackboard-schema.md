@@ -1779,7 +1779,8 @@ agents:
 - Supervisor assigns review by setting `reviewing_by` and `review_lease_expires` before spawning Code Reviewer
 - If Code Reviewer crashes, review lease expires and supervisor can assign to another Code Reviewer
 - Task in APPROVED or REJECTED has no active lease requirement
-- If review is REJECTED, supervisor re-claims for the original coder (acquiring a new lease) to resume work
+- If review is REJECTED and the original coder's registration is live, `lease_expires` reserves the rework for it, up to the end of that registration, and its supervisor re-claims (acquiring a new lease) to resume work
+- If review is REJECTED and that registration is not live, the rejection clears `assigned_to` and `lease_expires`, and any coder may claim
 
 **Code Reviewer Lease Fields (READY_FOR_REVIEW only):**
 

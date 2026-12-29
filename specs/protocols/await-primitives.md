@@ -203,6 +203,10 @@ Relationships that must hold:
   than an expired wait.
 - **Task lease renewal depends on `CurrentTask`.** Once an agent moves to another task,
   the previous task's lease stops renewing and lapses within the lease duration.
+- **A rejection renews the task lease only for a live doer**, and no further than its
+  registration lasts without another beat. Right after a submit, which clears the
+  registration lease, that is the heartbeat plus the liveness window; the next beat of
+  the waiting doer restores a full lease.
 - **The progress watchdog does not cover awaiting agents.** It disengages once the task
   leaves executing status, so the session ceiling is the only bound on a wedged await.
 

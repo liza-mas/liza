@@ -1779,8 +1779,9 @@ func TestSubmitVerdict_RejectedRefreshesLease(t *testing.T) {
 		Status: models.AgentStatusWorking,
 	}
 	state.Agents[coderID] = models.Agent{
-		Role:   "coder",
-		Status: models.AgentStatusWaiting,
+		Role:      "coder",
+		Status:    models.AgentStatusWaiting,
+		Heartbeat: now, // Live: only a live doer's claim is renewed.
 	}
 	testhelpers.WriteInitialState(t, stateFile, state)
 
@@ -2916,6 +2917,7 @@ func setupVerdictPayloadFixture(t *testing.T) (projectRoot, stateFile string, au
 			return &id
 		}(),
 	}
+	state.Agents["coder-1"] = testhelpers.RegisteredTestAgent(models.RoleCoder) // The task's live doer.
 	testhelpers.WriteInitialState(t, stateFile, state)
 	return projectRoot, stateFile, authority
 }

@@ -159,13 +159,9 @@ func (a *claimAssignment) apply(state *models.State) error {
 	if err != nil {
 		return err
 	}
-	if _, fix := op.strategy.(integrationFixClaimStrategy); fix {
-		// recheckCurrent refused a live holder, so any left is dead.
-		for id, holder := range state.Agents {
-			if id != agentID && holder.Role == op.runtimeRole {
-				idleDeadHolder(state, id, taskID)
-			}
-		}
+	switch op.strategy.(type) {
+	case integrationFixClaimStrategy, rejectedClaimStrategy:
+		a.detachDeadHolders(state)
 	}
 	task.AssignedTo = &agentID
 	task.LeaseExpires = &leaseExpires
@@ -207,6 +203,19 @@ func (a *claimAssignment) apply(state *models.State) error {
 		SourceStatus: op.taskStatus, BaseCommit: op.ctx.baseCommit, LeaseExpires: leaseExpires.Format(time.RFC3339Nano), Attempt: task.EffectiveAttempt(), Iteration: task.Iteration,
 	}, state.Agents)
 	return completeErr
+}
+
+// detachDeadHolders clears the task from the rows of other doers that died
+// holding it, which would otherwise contradict the new assignment. A live
+// holder keeps its row: recheckCurrent refuses an integration fix it holds, and
+// candidate validation refuses rejected rework it still waits on.
+func (a *claimAssignment) detachDeadHolders(state *models.State) {
+	window := models.AgentLivenessWindow(state.Config)
+	for id, holder := range state.Agents {
+		if id != a.op.agentID && holder.Role == a.op.runtimeRole && !models.AgentRegistrationLive(holder, a.now, window) {
+			idleDeadHolder(state, id, a.op.taskID)
+		}
+	}
 }
 
 // releaseRetainedAssignments reconciles the claimant's other retained
