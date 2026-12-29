@@ -1043,7 +1043,13 @@ Later generations check
 the prior closure conditions, intervening changes and their transitive effects.
 Every confirmed goal-induced P0–P2 requires a repair even if found late or in an
 unchanged consumer. Critical observations escalate immediately, and unrelated
-or lower-priority observations enter the discovery queue.
+or lower-priority observations enter the discovery queue. An observation ID
+names one observation across the whole Deep Review task, analyst and reviewer
+alike: recording the same observation again (same author, description,
+recommendation and severity) is a harmless replay, also when repeated within
+one call, but an ID already recorded, earlier or within the same call, with a
+different author or content refuses the whole submission and records nothing
+from it; record a new observation under its own ID.
 
 Approved findings generate ordinary reviewed coding repairs. Their accepted
 report, source and closure conditions feed the adaptive skip, focused or full

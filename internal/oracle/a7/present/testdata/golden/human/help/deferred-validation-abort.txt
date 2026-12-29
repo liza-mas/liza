@@ -5,7 +5,9 @@ kills the commands and bisect steps running then, records them not run, and
 keeps every result already finished. The batch ends aborted
 (aborted_by_operator) and is not retried at the same HEAD without run --force;
 the integration gate reports deferred_validation_aborted until a merge or a
-forced run. Refused when no runner holds the lock.
+forced run. Refused unless the runner holds its batch lock: a recovery probe,
+a dead runner's surviving children or a runner started before an upgrade
+holds only the runner lock.
 Usage:
 liza deferred-validation abort [flags]
 Flags:

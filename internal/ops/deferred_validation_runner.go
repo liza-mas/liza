@@ -27,12 +27,19 @@ import (
 // Deferred validation runner lifecycle: the OS-lock claim, halt and operator
 // abort watch, and ledger publication (ADR-0204).
 
+// DeferredValidationScheduledFlag is the hidden flag of `deferred-validation
+// run` that only a spawned runner passes (RunDeferredValidationOptions.Scheduled).
+const DeferredValidationScheduledFlag = "scheduled"
+
 // RunDeferredValidationOptions configures one runner invocation.
 type RunDeferredValidationOptions struct {
 	// Force retries a batch at a HEAD whose latest batch failed, was aborted
 	// by the operator or whose attempts are exhausted, and executes every
 	// command: nothing is carried forward or skipped as known red.
 	Force bool
+	// Scheduled marks a runner the engine spawned: its first run follows the
+	// batch schedule, where an operator's is explicit.
+	Scheduled bool
 }
 
 // RunDeferredValidationResult reports what one invocation did.
@@ -85,18 +92,14 @@ func runDeferredValidation(ctx context.Context, projectRoot string, opts RunDefe
 	if r.log == nil {
 		r.log = os.Stderr
 	}
-	defer func() {
-		if r.isOrphaned() {
-			// Leave the lock with the surviving descendants: close this
-			// process's descriptor without unlocking the description they
-			// share. The unsettled ledger record fences successors even if
-			// they closed it.
-			_ = held.File().Close()
-			return
-		}
-		_ = held.Release()
-	}()
+	defer r.release(held)
 	result := &RunDeferredValidationResult{Outcome: string(deferredValidationOutcomeSkipped)}
+	if err := r.recoverPredecessor(); errors.Is(err, errDeferredValidationHalted) {
+		result.Reason = string(deferredValidationSkipHalted)
+		return result, nil
+	} else if err != nil {
+		return result, err
+	}
 	for run := 0; run < deferredValidationMaxRunsPerCall; run++ {
 		state, err := r.bb.Read()
 		if err != nil {
@@ -113,7 +116,7 @@ func runDeferredValidation(ctx context.Context, projectRoot string, opts RunDefe
 			return result, nil
 		}
 		force := opts.Force && run == 0
-		wanted, reason, err := deferredValidationWanted(projectRoot, state, head, force, run == 0)
+		wanted, reason, err := deferredValidationWanted(projectRoot, state, head, force, run == 0 && !opts.Scheduled)
 		if err != nil {
 			return result, err
 		}
@@ -121,7 +124,7 @@ func runDeferredValidation(ctx context.Context, projectRoot string, opts RunDefe
 			result.Reason = reason
 			return result, nil
 		}
-		token, err := r.claim(head)
+		token, err := r.claim(head, force)
 		if err != nil {
 			if errors.Is(err, errDeferredValidationHalted) {
 				result.Reason = string(deferredValidationSkipHalted)
@@ -154,6 +157,8 @@ type deferredValidationRunner struct {
 	dir      string
 	bb       *db.Blackboard
 	lockFile *os.File
+	// batch is the lock behind the record this invocation wrote; nil before.
+	batch *filelock.Held
 	// outputs keeps failed commands' full masked output; nil when the store
 	// cannot open, which costs the reference, never the verdict.
 	outputs *toolresult.Store
@@ -191,6 +196,21 @@ type deferredValidationRunner struct {
 	aborted bool
 	kill    context.Context
 	endKill context.CancelFunc
+}
+
+// release gives up the runner lock held when the invocation ends. An orphaned
+// step leaves the lock with its surviving descendants: this process's
+// descriptor closes without unlocking the description they share, and the
+// unsettled ledger record fences successors even if they closed it.
+func (r *deferredValidationRunner) release(held *filelock.Held) {
+	if r.batch != nil {
+		_ = r.batch.Release()
+	}
+	if r.isOrphaned() {
+		_ = held.File().Close()
+		return
+	}
+	_ = held.Release()
 }
 
 func (r *deferredValidationRunner) isOrphaned() bool {
@@ -296,7 +316,7 @@ func (r *deferredValidationRunner) startUnlessFenced(cmd *exec.Cmd, admit bool) 
 // predecessor that did not finish: where the lock follows children, holding
 // it proves none of its processes still runs, so the record is cleared as an
 // aborted batch; elsewhere recovery refuses until an operator settles it.
-func (r *deferredValidationRunner) claim(head string) (string, error) {
+func (r *deferredValidationRunner) claim(head string, force bool) (string, error) {
 	buf := make([]byte, deferredValidationTokenBytes)
 	if _, err := rand.Read(buf); err != nil {
 		return "", err
@@ -311,26 +331,131 @@ func (r *deferredValidationRunner) claim(head string) (string, error) {
 			state.Goal.Integration.DeferredValidation = &models.DeferredValidationLedger{}
 		}
 		ledger := state.Goal.Integration.DeferredValidation
-		if predecessor := ledger.Runner; predecessor != nil {
-			if !r.follows || predecessor.Unsettled != "" {
-				// An unsettled record is a runner that knew its processes
-				// might outlive it; holding the lock proves nothing then.
-				return &PreconditionError{Reason: fmt.Sprintf("predecessor deferred-validation runner (pid %d, token %s) did not finish: confirm none of its processes still run, then run %s", predecessor.PID, predecessor.Token, brand.Command(deferredValidationOperation, string(rulingActionSettle)))}
-			}
-			now := time.Now().UTC()
-			ledger.AppendBatch(models.DeferredValidationBatch{
-				Commit: predecessor.Commit, StartedAt: predecessor.StartedAt, FinishedAt: now,
-				Status: models.DeferredValidationBatchAborted, Reason: string(deferredValidationReasonRunnerDied),
-			})
-			ledger.Runner = nil
+		if err := r.retirePredecessor(ledger); err != nil {
+			return err
 		}
 		if err := deferredValidationAdmitted(state); err != nil {
 			return err
 		}
-		ledger.Runner = &models.DeferredValidationRunner{Token: token, PID: os.Getpid(), Commit: head, StartedAt: time.Now().UTC()}
+		if err := r.holdBatch(); err != nil {
+			return err
+		}
+		ledger.Runner = &models.DeferredValidationRunner{Token: token, PID: os.Getpid(), Commit: head, StartedAt: time.Now().UTC(), Forced: force}
 		return validateIntegrationLifecycleTransition(previous, state)
 	})
 	return token, err
+}
+
+// holdBatch takes the batch lock, once per invocation. It runs under the state
+// lock, after the predecessor's record is retired and before this runner's is
+// written, so an abort, which checks the lock there too, never takes a dead
+// runner's record for a live one's.
+func (r *deferredValidationRunner) holdBatch() error {
+	if r.batch != nil {
+		return nil
+	}
+	held, acquired, err := filelock.New(filepath.Join(deferredValidationDir(r.root), deferredValidationBatchLockName)).TryHold(lockLabelDeferredValidationBatch)
+	if err != nil {
+		return err
+	}
+	if !acquired {
+		return &PreconditionError{Reason: "another deferred-validation runner still holds the batch lock"}
+	}
+	r.batch = held
+	return nil
+}
+
+// retirePredecessor clears a runner record another invocation left as an
+// aborted batch, or refuses where holding the lock proves nothing. A record
+// carrying an operator's abort ends aborted_by_operator, as a live runner would
+// have published it: no trigger retries it at that HEAD until a merge or a
+// forced run (D-181).
+func (r *deferredValidationRunner) retirePredecessor(ledger *models.DeferredValidationLedger) error {
+	predecessor := ledger.Runner
+	if predecessor == nil {
+		return nil
+	}
+	if !r.follows || predecessor.Unsettled != "" {
+		// An unsettled record is a runner that knew its processes
+		// might outlive it; holding the lock proves nothing then.
+		return &PreconditionError{Reason: fmt.Sprintf("predecessor deferred-validation runner (pid %d, token %s) did not finish: confirm none of its processes still run, then run %s", predecessor.PID, predecessor.Token, brand.Command(deferredValidationOperation, string(rulingActionSettle)))}
+	}
+	reason := deferredValidationReasonRunnerDied
+	if predecessor.Abort != nil {
+		reason = deferredValidationReasonOperatorAbort
+	}
+	ledger.AppendBatch(models.DeferredValidationBatch{
+		Commit: predecessor.Commit, StartedAt: predecessor.StartedAt, FinishedAt: time.Now().UTC(),
+		Status: models.DeferredValidationBatchAborted, Reason: string(reason), Forced: predecessor.Forced,
+	})
+	ledger.Runner = nil
+	return nil
+}
+
+// recoverPredecessor retires, before anything is decided at HEAD, a
+// predecessor's record that holding the lock proves dead. A forced rerun that
+// died after a pass at HEAD otherwise keeps the gate waiting on it, while the
+// pass leaves no batch wanted and so no claim to retire it. It counts as an
+// attempt at its commit. An unsettled or unfenced record is left to claim,
+// which refuses it. A halt refuses with errDeferredValidationHalted while a
+// record is present: claim would otherwise retire it after the schedule was
+// read with it in place, once a resume lifted the halt, and run a batch that
+// only a forced run may start (an operator's abort).
+func (r *deferredValidationRunner) recoverPredecessor() error {
+	state, err := r.bb.Read()
+	if err != nil {
+		return err
+	}
+	if ledger := deferredValidationLedger(state); ledger == nil || ledger.Runner == nil {
+		return nil
+	}
+	return r.bb.Modify(func(state *models.State) error {
+		ledger := deferredValidationLedger(state)
+		if ledger == nil || ledger.Runner == nil {
+			return nil
+		}
+		if err := deferredValidationAdmitted(state); err != nil {
+			return err
+		}
+		if !r.follows || ledger.Runner.Unsettled != "" {
+			return nil
+		}
+		previous := db.CloneState(state)
+		if err := r.retirePredecessor(ledger); err != nil {
+			return err
+		}
+		return validateIntegrationLifecycleTransition(previous, state)
+	})
+}
+
+// retireDeadDeferredValidationRunner is recoverPredecessor for a start that
+// found a runner record: it retires the record under the runner lock if the
+// lock proves it dead, so the start then decides by the schedule like any
+// other. It returns the state read under the
+// lock, or nil while a live runner holds it or once a halt is recorded.
+func retireDeadDeferredValidationRunner(projectRoot string) (*models.State, error) {
+	dir := deferredValidationDir(projectRoot)
+	if err := os.MkdirAll(dir, deferredValidationDirMode); err != nil {
+		return nil, err
+	}
+	held, acquired, err := filelock.New(filepath.Join(dir, deferredValidationRunnerLockName)).TryHold(lockLabelDeferredValidationProbe)
+	if err != nil || !acquired {
+		return nil, err
+	}
+	r := &deferredValidationRunner{root: projectRoot, bb: db.For(paths.New(projectRoot).StatePath()), follows: deferredValidationLockFollowsChildren(held)}
+	var state *models.State
+	if err = r.recoverPredecessor(); err == nil {
+		state, err = r.bb.ReadSnapshot()
+	} else if errors.Is(err, errDeferredValidationHalted) {
+		err = nil // halted since the caller read the state: start nothing
+	}
+	if releaseErr := held.Release(); err == nil {
+		err = releaseErr
+	}
+	if err != nil {
+		return nil, err
+	}
+	return state, nil
 }
 
 // publish appends the batch and clears this invocation's runner record. A
@@ -348,6 +473,9 @@ func (r *deferredValidationRunner) publish(token string, batch models.DeferredVa
 			// Keep the record as the fence: a successor refuses until an
 			// operator confirms nothing survives and settles it.
 			ledger.Runner.Unsettled = string(deferredValidationReasonUnstoppable)
+			// The batch just published carries the force: the batch settle
+			// records for the fence must not count it again.
+			ledger.Runner.Forced = false
 		} else {
 			ledger.Runner = nil
 		}

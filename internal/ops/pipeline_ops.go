@@ -164,7 +164,10 @@ func authorizeGuardedEffectiveIntegrationCompletion(projectRoot string, requireS
 	if _, err := reconcileIntegrationAnalysesForProgression(projectRoot, refuse, stage); err != nil {
 		return nil, fmt.Errorf("reconcile integration completion precondition: %w", err)
 	}
-	if stage != nil && stage.candidate != nil {
+	// A staged step that still needs completion is reconciled again on what it
+	// stages, as a written one would be on the next call, until the stage
+	// settles or opens work.
+	for pass := 1; stage != nil && stage.candidate != nil; pass++ {
 		staged, err := stage.result()
 		if err != nil {
 			return nil, err
@@ -175,6 +178,16 @@ func authorizeGuardedEffectiveIntegrationCompletion(projectRoot string, requireS
 		}
 		if !required {
 			return &effectiveIntegrationCompletionAuthorization{staged: stage}, nil
+		}
+		if pass == maxIntegrationReconcileAttempts {
+			break
+		}
+		extended, err := extendStagedIntegrationReconciliation(projectRoot, stage)
+		if err != nil {
+			return nil, fmt.Errorf("reconcile integration completion precondition: %w", err)
+		}
+		if !extended {
+			break
 		}
 	}
 

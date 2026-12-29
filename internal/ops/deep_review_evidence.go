@@ -177,12 +177,26 @@ func RecordDeepReviewObservations(projectRoot, taskID, source string, observatio
 			if discovery.Severity == models.DiscoverySeverityCritical {
 				discovery.Urgency = models.DiscoveryUrgencyImmediate
 			}
-			if !slices.ContainsFunc(state.Discovered, func(existing models.Discovery) bool { return existing.ID == discovery.ID }) {
+			index := slices.IndexFunc(state.Discovered, func(existing models.Discovery) bool { return existing.ID == discovery.ID })
+			if index < 0 {
 				state.Discovered = append(state.Discovered, discovery)
+				continue
+			}
+			// An exact replay is idempotent; another record under a taken ID
+			// would be dropped, a critical one with its immediate wake.
+			if !sameDeepReviewObservation(state.Discovered[index], discovery) {
+				return &PreconditionError{Reason: fmt.Sprintf("Deep Review observation %s is already recorded differently; record this one under its own ID", observation.ID)}
 			}
 		}
 		return nil
 	})
+}
+
+// sameDeepReviewObservation reports whether two discoveries record the same
+// observation by the same agent, whenever recorded; urgency follows severity.
+func sameDeepReviewObservation(existing, replay models.Discovery) bool {
+	return existing.By == replay.By && existing.During == replay.During && existing.Description == replay.Description &&
+		existing.Recommendation == replay.Recommendation && existing.Severity == replay.Severity
 }
 
 func validateDeepReviewVerdict(state *models.State, task *models.Task, reviewer string, approving bool) error {

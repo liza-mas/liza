@@ -27,7 +27,7 @@ func TestOracleDeferredValidation(t *testing.T) {
 		{name: "retire", input: "command", action: "retire", outcome: "retired", args: []string{"--command", "true", "--ruling", "oracle ruling"}, kinds: all},
 		{name: "retire_refused", input: "command", action: "retire", refusal: "command[0] must not have leading or trailing whitespace", args: []string{"--command", " true", "--ruling", "oracle ruling"}, kinds: all},
 		{name: "settle", input: "unsettled", action: "settle", outcome: "settled", args: []string{"--ruling", "oracle confirmed no runner"}, kinds: all},
-		{name: "settle_refused", input: "unsettled", action: "settle", refusal: "a deferred-validation runner holds the lock; it is live and cannot be settled", args: []string{"--ruling", "oracle confirmed no runner"}, kinds: all, locked: true},
+		{name: "settle_refused", input: "unsettled", action: "settle", refusal: "the deferred-validation runner lock is held, by a live runner, a recovery in progress or a process a dead runner left; settle once it is released", args: []string{"--ruling", "oracle confirmed no runner"}, kinds: all, locked: true},
 		{name: "abort", input: "runner", action: "abort", outcome: "requested", args: []string{"--ruling", "oracle abort ruling"}, kinds: all, locked: true},
 		{name: "abort_refused", input: "runner", action: "abort", refusal: "no deferred-validation runner is live", args: []string{"--ruling", "oracle abort ruling"}, kinds: all},
 		{name: "run", input: "command", action: "run", outcome: "ran", kinds: all},

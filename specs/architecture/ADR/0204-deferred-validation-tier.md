@@ -79,7 +79,20 @@ it.
    that descendants ended at all (Windows), it refuses to run. Every Git read
    the runner makes during a batch is bounded and admitted like a command.
    A token in the ledger fences publication, so a dead runner's batch is
-   recorded as `aborted` by its successor. A predecessor whose lock did not
+   recorded as `aborted` by its successor. The next start, a trigger's or a
+   run's, retires that record before deciding whether a batch is wanted, and
+   the died attempt counts toward the cap at its commit. A forced runner's
+   record carries `forced`, and the batch recorded for it, by its successor or
+   by `settle`, keeps it, so the run report counts the operator's force; a
+   record left as an unsettled fence after its runner published its own batch
+   no longer carries it, so the force is counted once. The retry is never
+   forced, whatever the dead run was (a record carrying an operator's abort is
+   not retried: D-181 amendment, Abort): a forced rerun that died after a pass at
+   the same HEAD is retried as an ordinary batch, which carries forward each
+   command whose last executed pass still holds (D-230): after a pass executed
+   at that HEAD it normally executes nothing, while a pass carried there from an
+   ancestor is checked again against the current scopes and inert paths, so a
+   command they no longer let carry runs again; `run --force` again re-executes. A predecessor whose lock did not
    pass to its children, or whose record is unsettled, is refused until the
    operator runs `settle`. Every process start is admitted under the work-admission lock and
    refused while halted or STOPPED; an admitted Git step keeps the lock until it exits, so a
@@ -294,8 +307,12 @@ live batch: a halt lets running steps finish (2026-10-14 amendment).
   alert. The fix's merge moves HEAD and the next batch executes the command;
   `run --force` skips nothing.
 - **Abort.** `deferred-validation abort --ruling` (operator-only) records
-  `runner.abort` on the record of a runner that holds the lock; it is refused
-  when none does or the record is unsettled. The runner polls its own record
+  `runner.abort` on the record of a live runner; it is refused when none is or
+  the record is unsettled. A runner is live while it holds the batch lock,
+  which it takes under the state lock as it writes its record; the runner lock
+  says less, as a recovery probe and a dead runner's children hold it too. A
+  runner of an earlier version, live across an upgrade, holds no batch lock and
+  cannot be aborted: its batch ends by itself. The runner polls its own record
   every 10 s; on a request it fences new admitted starts, ends slot waits and
   cancels a kill context bound to admitted steps only. A step the kill
   interrupted while it ran is reaped as any step (an unemptied group still ends
@@ -305,6 +322,12 @@ live batch: a halt lets running steps finish (2026-10-14 amendment).
   batch is recorded ends it `aborted` (`aborted_by_operator`), even when no
   step needed killing; no trigger retries it at that HEAD, and the gate
   blocks with `deferred_validation_aborted` until a merge or `run --force`.
+  A runner that dies after the request was recorded, before publishing, is
+  retired by its successor, or settled by the operator, as
+  `aborted_by_operator`, not `runner_died` or `runner_settled_by_operator`, so
+  its death does not turn the abort into a retryable attempt; earlier batches
+  at that HEAD, a pass included, stay recorded. A run that finds such a record
+  while work is halted leaves it in place and skips as halted.
   Halt and stop semantics are unchanged.
 
 Consequences: a second, different regression in a known-red command surfaces

@@ -1,4 +1,4 @@
 exit_code: 1
 stdout:
 stderr:
-Error: validation failed: a deferred-validation runner holds the lock; it is live and cannot be settled
+Error: validation failed: the deferred-validation runner lock is held, by a live runner, a recovery in progress or a process a dead runner left; settle once it is released

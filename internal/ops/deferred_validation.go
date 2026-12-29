@@ -52,7 +52,13 @@ const (
 
 	// deferredValidationRunnerLockName is the runner's OS lock file in the
 	// deferred-validation directory, and the labels its holders record.
-	deferredValidationRunnerLockName  = "runner"
+	deferredValidationRunnerLockName = "runner"
+	// deferredValidationBatchLockName is the OS lock file a runner takes, under
+	// the state lock, as it writes its record, and holds until it ends. Nothing
+	// else holds it, and children do not inherit it, so a record whose lock is
+	// free is a dead runner's.
+	deferredValidationBatchLockName   = "batch"
+	lockLabelDeferredValidationBatch  = "deferred-validation-batch"
 	lockLabelDeferredValidationRun    = "deferred-validation-run"
 	lockLabelDeferredValidationProbe  = "deferred-validation-probe"
 	lockLabelDeferredValidationSettle = "deferred-validation-settle"

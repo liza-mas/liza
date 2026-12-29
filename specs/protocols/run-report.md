@@ -125,7 +125,10 @@ own list. A block that is not exactly one task's current list is
 
 Counted from records with a human or operator actor, notes sent with
 `add-human-note`, fresh recoveries, approved integration budget changes, and
-forced or operator-aborted batches. Each has a `ref`: `note:<time>`,
+forced or operator-aborted batches (a forced batch whose runner died, retired
+by its successor or by `settle`, still counts as forced, unless the runner
+started before the upgrade that added `forced` to its record, or an engine
+older than that upgrade rewrote the state while the record was there). Each has a `ref`: `note:<time>`,
 `<event>:<task>:<time>`, `integration-budget:<budget>:<number>`,
 `batch-force:<id>` or `batch-abort:<id>`, with times in UTC milliseconds.
 

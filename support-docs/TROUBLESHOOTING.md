@@ -334,8 +334,18 @@ worktree: null
 
 ### Cannot remove worktree: branch is checked out
 
+Another checkout, or an unfinished rebase or bisect in one, still uses the branch. Find it first, and save its uncommitted and unpushed work:
+
 ```bash
-git worktree remove .worktrees/<task-id> --force
+git worktree list                      # which checkout has task/<task-id>?
+git -C <that checkout> status          # finish or abort an operation in progress
+git -C <that checkout> switch --detach # lets go of the branch, keeps the files
+```
+
+Remove the task's own checkout only once nothing in it is needed. `--force` discards its uncommitted changes, and the path must be the one `git worktree list` shows, not a link to a checkout elsewhere:
+
+```bash
+git worktree remove --force .worktrees/<task-id>
 ```
 
 ### Worktree directory is dirty

@@ -92,7 +92,9 @@ kills the commands and bisect steps running then, records them not run, and
 keeps every result already finished. The batch ends aborted
 (aborted_by_operator) and is not retried at the same HEAD without run --force;
 the integration gate reports deferred_validation_aborted until a merge or a
-forced run. Refused when no runner holds the lock.`,
+forced run. Refused unless the runner holds its batch lock: a recovery probe,
+a dead runner's surviving children or a runner started before an upgrade
+holds only the runner lock.`,
 	Args: cobra.NoArgs,
 	RunE: deferredValidationOperatorRun(func(cmd *cobra.Command, root string) (any, error) {
 		ruling, _ := cmd.Flags().GetString("ruling")
@@ -121,7 +123,8 @@ scope or inert path that was too narrow.`,
 	Args: cobra.NoArgs,
 	RunE: deferredValidationOpenRun(func(cmd *cobra.Command, root string) (any, error) {
 		force, _ := cmd.Flags().GetBool("force")
-		return ops.RunDeferredValidation(cmd.Context(), root, ops.RunDeferredValidationOptions{Force: force})
+		scheduled, _ := cmd.Flags().GetBool(ops.DeferredValidationScheduledFlag)
+		return ops.RunDeferredValidation(cmd.Context(), root, ops.RunDeferredValidationOptions{Force: force, Scheduled: scheduled})
 	}),
 }
 
@@ -203,6 +206,8 @@ func init() {
 		_ = sub.MarkFlagRequired("ruling")
 	}
 	deferredValidationRunCmd.Flags().Bool("force", false, "re-execute every command, also after a failed or aborted batch, exhausted attempts or a covering batch at the same HEAD")
+	deferredValidationRunCmd.Flags().Bool(ops.DeferredValidationScheduledFlag, false, "set by the engine on a runner it spawns, whose first run follows the batch schedule")
+	_ = deferredValidationRunCmd.Flags().MarkHidden(ops.DeferredValidationScheduledFlag)
 	deferredValidationExcuseCmd.Flags().Int("batch", 0, "latest batch ID")
 	deferredValidationExcuseCmd.Flags().String("head", "", "integration commit reviewed")
 	deferredValidationExcuseCmd.Flags().String("command-sha256", "", "exact command digest")

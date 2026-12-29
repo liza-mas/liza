@@ -406,6 +406,10 @@ type DeferredValidationRunner struct {
 	// Abort is an operator's request that this runner end its live batch
 	// (D-181); it lives and dies with the record.
 	Abort *DeferredValidationAbort `yaml:"abort,omitempty" json:"abort,omitempty"`
+	// Forced is set on the record of a `run --force` batch, so the batch its
+	// successor or a settle records for it still names the operator's force.
+	// It is cleared once the runner published its own batch, which carries it.
+	Forced bool `yaml:"forced,omitempty" json:"forced,omitempty"`
 }
 
 // DeferredValidationAbort is an operator's recorded request to abort a batch.

@@ -18,42 +18,7 @@ import (
 
 func TestDeepReviewClaimsSharePinnedWorktreeAndPreserveEvidence(t *testing.T) {
 	t.Parallel()
-	fixture := newReconcileFixture(t, false)
-	if _, err := reconcileIntegrationAnalyses(fixture.projectRoot, false); err != nil {
-		t.Fatal(err)
-	}
-	fixture.installCleanSlice(t)
-	if _, err := reconcileIntegrationAnalyses(fixture.projectRoot, false); err != nil {
-		t.Fatal(err)
-	}
-	analyst := models.AgentAuthority{ID: "deep-review-analyst-1", Generation: "analyst-generation"}
-	reviewer := models.AgentAuthority{ID: "deep-review-reviewer-1", Generation: "reviewer-generation"}
-	fixture.mutateState(t, func(state *models.State) {
-		state.Config.DeepReview = &models.DeepReviewConfig{Enabled: true}
-		now := time.Now().UTC()
-		lease := now.Add(time.Hour)
-		state.Agents[analyst.ID] = models.Agent{
-			Role: "deep-review-analyst", Status: models.AgentStatusIdle, Generation: analyst.Generation, Provider: "claude",
-			PID: os.Getpid(), Heartbeat: now, RegisteredAt: now, LeaseExpires: &lease,
-		}
-		state.Agents[reviewer.ID] = models.Agent{
-			Role: "deep-review-reviewer", Status: models.AgentStatusIdle, Generation: reviewer.Generation, Provider: "codex",
-			PID: os.Getpid(), Heartbeat: now, RegisteredAt: now, LeaseExpires: &lease,
-		}
-		global := state.FindTask("integration-global-1")
-		global.ReviewCommit = &fixture.head
-		global.Status = "INTEGRATION_ANALYSIS_CLEAN"
-		state.Goal.Integration.GlobalGenerations = []models.IntegrationGlobalGeneration{{
-			Generation: 1, AnalysisTaskID: global.ID, AnalysisKey: "global:1", Verdict: models.IntegrationAnalysisVerdictClean,
-			SourceCommit: fixture.head, ReportCommit: fixture.head,
-		}}
-		state.Goal.Integration.Closure = &models.IntegrationClosure{
-			Status: models.IntegrationClosureStatusClean, Generation: 1, AnalysisKey: "global:1", SourceCommit: fixture.head,
-		}
-	})
-	if _, err := reconcileIntegrationAnalyses(fixture.projectRoot, false); err != nil {
-		t.Fatal(err)
-	}
+	fixture, analyst, reviewer := newDeepReviewFixture(t)
 	const taskID = "integration-deep-1"
 	moved := integrationSkipCommit(t, fixture, "intervening.go", "package fixture\n")
 	testhelpers.MustGit(t, fixture.projectRoot, "update-ref", "refs/heads/integration", moved)
@@ -386,6 +351,76 @@ func TestDeepReviewBudgetChargesTerminalOverrunWithoutPricing(t *testing.T) {
 	}
 }
 
+// submitClaimedDeepReviewReport has the analyst holding the Deep Review task
+// submit its report, and returns the report commit.
+func submitClaimedDeepReviewReport(t *testing.T, fixture *reconcileFixture, taskID string, analyst models.AgentAuthority) string {
+	t.Helper()
+	worktree := filepath.Join(fixture.projectRoot, ".worktrees", taskID)
+	reportPath := "specs/deep-review/" + taskID + ".md"
+	checkpoint := &WriteCheckpointInput{
+		TaskID: taskID, AgentID: analyst.ID, Intent: "Review the pinned assembled candidate",
+		ValidationPlan: "Read the goal and trace the changed behavior and its consumers",
+		FilesToModify:  []string{reportPath},
+	}
+	if err := WriteCheckpointWithAuthority(fixture.projectRoot, checkpoint, analyst); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(worktree, reportPath)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFixtureFile(t, worktree, reportPath, "# Deep Review\n\nNo blockers after checking the goal and its reviewed consumers.\n")
+	testhelpers.MustGit(t, worktree, "add", reportPath)
+	testhelpers.MustGit(t, worktree, "commit", "-m", "docs: record deep review")
+	report := strings.TrimSpace(testhelpers.MustGit(t, worktree, "rev-parse", "HEAD"))
+	if _, err := SubmitForReviewWithAuthority(fixture.projectRoot, taskID, report, analyst); err != nil {
+		t.Fatal(err)
+	}
+	return report
+}
+
+// newDeepReviewFixture registers a Deep Review analyst and reviewer on a clean
+// integration closure, so the Deep Review task integration-deep-1 is claimable.
+func newDeepReviewFixture(t *testing.T) (*reconcileFixture, models.AgentAuthority, models.AgentAuthority) {
+	t.Helper()
+	fixture := newReconcileFixture(t, false)
+	if _, err := reconcileIntegrationAnalyses(fixture.projectRoot, false); err != nil {
+		t.Fatal(err)
+	}
+	fixture.installCleanSlice(t)
+	if _, err := reconcileIntegrationAnalyses(fixture.projectRoot, false); err != nil {
+		t.Fatal(err)
+	}
+	analyst := models.AgentAuthority{ID: "deep-review-analyst-1", Generation: "analyst-generation"}
+	reviewer := models.AgentAuthority{ID: "deep-review-reviewer-1", Generation: "reviewer-generation"}
+	fixture.mutateState(t, func(state *models.State) {
+		state.Config.DeepReview = &models.DeepReviewConfig{Enabled: true}
+		now := time.Now().UTC()
+		lease := now.Add(time.Hour)
+		state.Agents[analyst.ID] = models.Agent{
+			Role: "deep-review-analyst", Status: models.AgentStatusIdle, Generation: analyst.Generation, Provider: "claude",
+			PID: os.Getpid(), Heartbeat: now, RegisteredAt: now, LeaseExpires: &lease,
+		}
+		state.Agents[reviewer.ID] = models.Agent{
+			Role: "deep-review-reviewer", Status: models.AgentStatusIdle, Generation: reviewer.Generation, Provider: "codex",
+			PID: os.Getpid(), Heartbeat: now, RegisteredAt: now, LeaseExpires: &lease,
+		}
+		global := state.FindTask("integration-global-1")
+		global.ReviewCommit = &fixture.head
+		global.Status = "INTEGRATION_ANALYSIS_CLEAN"
+		state.Goal.Integration.GlobalGenerations = []models.IntegrationGlobalGeneration{{
+			Generation: 1, AnalysisTaskID: global.ID, AnalysisKey: "global:1", Verdict: models.IntegrationAnalysisVerdictClean,
+			SourceCommit: fixture.head, ReportCommit: fixture.head,
+		}}
+		state.Goal.Integration.Closure = &models.IntegrationClosure{
+			Status: models.IntegrationClosureStatusClean, Generation: 1, AnalysisKey: "global:1", SourceCommit: fixture.head,
+		}
+	})
+	if _, err := reconcileIntegrationAnalyses(fixture.projectRoot, false); err != nil {
+		t.Fatal(err)
+	}
+	return fixture, analyst, reviewer
+}
+
 func TestPreserveDeepReviewReportRefusesAFileMovedOntoTheReport(t *testing.T) {
 	t.Parallel()
 	const reportPath = "specs/deep-review/integration-deep-1.md"
@@ -430,5 +465,86 @@ func TestPreserveDeepReviewReportRefusesAFileMovedOntoTheReport(t *testing.T) {
 			}
 			testhelpers.RequireErrorContains(t, err, tc.wantErr)
 		})
+	}
+}
+
+// Observation IDs name one discovery per Deep Review task: an exact replay is
+// idempotent, but a different record under a taken ID is refused rather than
+// dropped, so a critical observation never vanishes behind a low one.
+func TestDeepReviewObservationIDConflictIsRefused(t *testing.T) {
+	t.Parallel()
+	fixture, analyst, reviewer := newDeepReviewFixture(t)
+	const taskID = "integration-deep-1"
+	if _, err := ClaimTaskWithAuthority(fixture.projectRoot, taskID, analyst); err != nil {
+		t.Fatal(err)
+	}
+	low := DeepReviewObservation{ID: "obs-1", Description: "naming drift", Recommendation: "rename later", Severity: models.DiscoverySeverityLow}
+	critical := DeepReviewObservation{ID: "obs-1", Description: "data loss on retry", Recommendation: "stop and repair", Severity: models.DiscoverySeverityCritical}
+	discoveries := func() []models.Discovery {
+		var found []models.Discovery
+		for _, discovery := range fixture.readState(t).Discovered {
+			if discovery.During == taskID {
+				found = append(found, discovery)
+			}
+		}
+		return found
+	}
+
+	if err := RecordDeepReviewObservations(fixture.projectRoot, taskID, fixture.head, []DeepReviewObservation{low}, analyst); err != nil {
+		t.Fatalf("first observation: %v", err)
+	}
+	if err := RecordDeepReviewObservations(fixture.projectRoot, taskID, fixture.head, []DeepReviewObservation{low}, analyst); err != nil {
+		t.Fatalf("exact replay: %v", err)
+	}
+	if got := discoveries(); len(got) != 1 || got[0].Severity != models.DiscoverySeverityLow {
+		t.Fatalf("discoveries after replay = %+v, want the one low observation", got)
+	}
+
+	requireConflict := func(name string, authority models.AgentAuthority, observations ...DeepReviewObservation) {
+		t.Helper()
+		err := RecordDeepReviewObservations(fixture.projectRoot, taskID, fixture.head, observations, authority)
+		var precondition *PreconditionError
+		if !errors.As(err, &precondition) {
+			t.Errorf("%s: err = %v, want a conflict refusal", name, err)
+		}
+	}
+	// Each content field alone makes a different record, so a comparison
+	// that skipped one would let it through.
+	for _, changed := range []struct {
+		name   string
+		change func(*DeepReviewObservation)
+	}{
+		{"description", func(o *DeepReviewObservation) { o.Description = "data loss on retry" }},
+		{"recommendation", func(o *DeepReviewObservation) { o.Recommendation = "stop and repair" }},
+		{"severity", func(o *DeepReviewObservation) { o.Severity = models.DiscoverySeverityCritical }},
+	} {
+		variant := low
+		changed.change(&variant)
+		requireConflict("same author changes the "+changed.name, analyst, variant)
+	}
+	requireConflict("one call repeats an ID", analyst,
+		DeepReviewObservation{ID: "obs-2", Description: "a", Recommendation: "b", Severity: models.DiscoverySeverityLow},
+		DeepReviewObservation{ID: "obs-2", Description: "c", Recommendation: "d", Severity: models.DiscoverySeverityCritical})
+
+	// The reviewer, reviewing the submitted report, reuses the analyst's ID.
+	report := submitClaimedDeepReviewReport(t, fixture, taskID, analyst)
+	if review, err := ClaimReviewerTask(ClaimReviewerTaskInput{
+		ProjectRoot: fixture.projectRoot, AgentID: reviewer.ID, Role: "deep-review-reviewer", TaskID: taskID, Authority: &reviewer,
+	}); err != nil || review.ReviewCommit != report {
+		t.Fatalf("review claim = %+v, %v", review, err)
+	}
+	// The same content from another author is another record.
+	requireConflict("reviewer reuses the analyst's ID", reviewer, low)
+	if got := discoveries(); len(got) != 1 || got[0].Severity != models.DiscoverySeverityLow {
+		t.Fatalf("discoveries after refused conflicts = %+v, want the one low observation unchanged", got)
+	}
+
+	distinct := critical
+	distinct.ID = "obs-3"
+	if err := RecordDeepReviewObservations(fixture.projectRoot, taskID, fixture.head, []DeepReviewObservation{distinct}, reviewer); err != nil {
+		t.Fatalf("critical observation under its own ID: %v", err)
+	}
+	if got := discoveries(); len(got) != 2 || got[1].Severity != models.DiscoverySeverityCritical || got[1].Urgency != models.DiscoveryUrgencyImmediate {
+		t.Fatalf("discoveries = %+v, want the critical observation escalated", got)
 	}
 }

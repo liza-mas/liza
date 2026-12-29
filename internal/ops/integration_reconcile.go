@@ -1,12 +1,9 @@
 package ops
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"log"
-	"os"
 	"reflect"
 	"slices"
 	"sort"
@@ -80,71 +77,10 @@ func reconcileIntegrationAnalyses(projectRoot string, completionLockHeld bool) (
 	return reconcileGuardedIntegrationAnalyses(projectRoot, completionLockHeld, nil, nil)
 }
 
-// stagedIntegrationReconciliation is a reconciliation computed but not yet
-// written: its input snapshot, the candidate projected from it, and the guard
-// it was computed under.
-type stagedIntegrationReconciliation struct {
-	snapshot, candidate *models.State
-	guard               func(*models.State) error
-	warnings            bytes.Buffer
-}
-
-func (staged *stagedIntegrationReconciliation) warningWriter() io.Writer {
-	if staged == nil {
-		return os.Stderr
-	}
-	staged.warnings.Reset()
-	return &staged.warnings
-}
-
-func (staged *stagedIntegrationReconciliation) finishWarnings(w io.Writer, err error) {
-	if staged == nil {
-		return
-	}
-	defer staged.warnings.Reset()
-	// Changed input is retried with a fresh stage; its warnings are stale.
-	if !errors.Is(err, ErrCheckpointMismatch) && !errors.Is(err, errIntegrationReconcileChanged) {
-		_, _ = staged.warnings.WriteTo(w)
-	}
-}
-
-// applyTo writes the staged candidate into current. It refuses with the
-// guard's error when the guard rejects current, checked first so a rejection
-// is never reported as a changed input, and otherwise with
-// errIntegrationReconcileChanged when current is no longer the staged input.
-func (staged *stagedIntegrationReconciliation) applyTo(current *models.State) error {
-	if staged.guard != nil {
-		if err := staged.guard(current); err != nil {
-			return err
-		}
-	}
-	if !sameIntegrationReconciliationInput(staged.snapshot, current) {
-		return errIntegrationReconcileChanged
-	}
-	current.Goal = staged.candidate.Goal
-	current.Tasks = staged.candidate.Tasks
-	current.Sprint.Scope.Planned = slices.Clone(staged.candidate.Sprint.Scope.Planned)
-	return nil
-}
-
-// result is the state applyTo writes over the staged input, for a decision
-// taken before the transaction that writes it.
-func (staged *stagedIntegrationReconciliation) result() (*models.State, error) {
-	state := db.CloneState(staged.snapshot)
-	return state, staged.applyTo(state)
-}
-
 func reconcileGuardedIntegrationAnalyses(projectRoot string, completionLockHeld bool, guard func(*models.State) error, stage *stagedIntegrationReconciliation) (*models.ReconcileIntegrationAnalysesResult, error) {
-	resolver, _, err := loadResolver(projectRoot)
+	resolver, capability, err := loadIntegrationReconciliationCapability(projectRoot)
 	if err != nil {
-		return nil, fmt.Errorf("load integration reconciliation pipeline: %w", err)
-	}
-	capability, err := resolver.SlicedIntegrationCapability()
-	if err != nil {
-		return nil, fmt.Errorf("resolve sliced integration capability: %w", err)
-	}
-	if hooks := testReconcileIntegrationAnalysesHooks; hooks != nil && hooks.capability != nil {
-		capability = *hooks.capability
+		return nil, err
 	}
 
 	gitWrapper := gitpkg.New(projectRoot)
@@ -154,53 +90,17 @@ func reconcileGuardedIntegrationAnalyses(projectRoot string, completionLockHeld 
 		if readErr != nil {
 			return nil, readErr
 		}
-		integrationHEAD, headErr := ResolveIntegrationHEAD(projectRoot, snapshot.Config.IntegrationBranch)
-		if headErr != nil {
-			return nil, fmt.Errorf("read integration HEAD: %w", headErr)
-		}
-		decision, skip, decisionErr := evaluateIntegrationReconciliation(snapshot, capability, projectRoot, integrationHEAD)
-		if decisionErr != nil {
-			return nil, decisionErr
-		}
-
-		prepared, prepareErr := prepareIntegrationAnalysisProjections(
-			snapshot,
-			decision,
-			integrationHEAD,
-			projectRoot,
-			gitWrapper,
-		)
-		if prepareErr != nil {
-			return nil, prepareErr
+		pass, passErr := evaluateIntegrationReconcilePass(projectRoot, resolver, capability, snapshot, gitWrapper)
+		if passErr != nil {
+			return nil, passErr
 		}
 
 		result := &models.ReconcileIntegrationAnalysesResult{}
 		apply := func() error {
-			currentHEAD, currentHeadErr := ResolveIntegrationHEAD(projectRoot, snapshot.Config.IntegrationBranch)
-			if currentHeadErr != nil {
-				return fmt.Errorf("re-read integration HEAD: %w", currentHeadErr)
+			previous, baseline, candidate, projectErr := pass.project(projectRoot, result)
+			if projectErr != nil {
+				return projectErr
 			}
-			if currentHEAD != integrationHEAD {
-				return errIntegrationReconcileChanged
-			}
-
-			previous := snapshotIntegrationLifecycleState(snapshot)
-			// The candidate shares maps such as Agents with snapshot, so the delta
-			// baseline is an independent copy taken before projection.
-			baseline := db.CloneState(snapshot)
-			candidate := snapshotIntegrationLifecycleState(snapshot)
-			candidate.Sprint.Scope.Planned = slices.Clone(snapshot.Sprint.Scope.Planned)
-			changed, projectionErr := projectIntegrationProgressDecision(
-				candidate,
-				decision,
-				resolver,
-				prepared,
-				result,
-			)
-			if projectionErr != nil {
-				return projectionErr
-			}
-			result.Changed = projectIntegrationSkip(candidate.Goal.Integration, skip, result) || changed
 			if hooks := testReconcileIntegrationAnalysesHooks; hooks != nil && hooks.beforeValidation != nil {
 				hooks.beforeValidation(candidate)
 			}
@@ -229,6 +129,75 @@ func reconcileGuardedIntegrationAnalyses(projectRoot string, completionLockHeld 
 		return result, nil
 	}
 	return nil, reconcileExhausted(bb, guard)
+}
+
+// loadIntegrationReconciliationCapability resolves the pipeline and the sliced
+// integration capability a reconciliation pass evaluates under.
+func loadIntegrationReconciliationCapability(projectRoot string) (*pipeline.Resolver, pipeline.SlicedIntegrationCapability, error) {
+	resolver, _, err := loadResolver(projectRoot)
+	if err != nil {
+		return nil, pipeline.SlicedIntegrationCapability{}, fmt.Errorf("load integration reconciliation pipeline: %w", err)
+	}
+	capability, err := resolver.SlicedIntegrationCapability()
+	if err != nil {
+		return nil, capability, fmt.Errorf("resolve sliced integration capability: %w", err)
+	}
+	if hooks := testReconcileIntegrationAnalysesHooks; hooks != nil && hooks.capability != nil {
+		capability = *hooks.capability
+	}
+	return resolver, capability, nil
+}
+
+// integrationReconcilePass is one reconciliation step evaluated on input at
+// integrationHEAD, not yet projected.
+type integrationReconcilePass struct {
+	input           *models.State
+	resolver        *pipeline.Resolver
+	integrationHEAD string
+	decision        models.IntegrationProgressDecision
+	skip            *models.IntegrationSkipDecision
+	prepared        map[string]preparedIntegrationAnalysisProjection
+}
+
+func evaluateIntegrationReconcilePass(projectRoot string, resolver *pipeline.Resolver, capability pipeline.SlicedIntegrationCapability, input *models.State, gitWrapper *gitpkg.Git) (*integrationReconcilePass, error) {
+	integrationHEAD, err := ResolveIntegrationHEAD(projectRoot, input.Config.IntegrationBranch)
+	if err != nil {
+		return nil, fmt.Errorf("read integration HEAD: %w", err)
+	}
+	decision, skip, err := evaluateIntegrationReconciliation(input, capability, projectRoot, integrationHEAD)
+	if err != nil {
+		return nil, err
+	}
+	prepared, err := prepareIntegrationAnalysisProjections(input, decision, integrationHEAD, projectRoot, gitWrapper)
+	if err != nil {
+		return nil, err
+	}
+	return &integrationReconcilePass{input, resolver, integrationHEAD, decision, skip, prepared}, nil
+}
+
+// project refuses with errIntegrationReconcileChanged once integration HEAD
+// moved, and otherwise projects the pass on a candidate copy of its input,
+// recording into result whether anything changed.
+func (pass *integrationReconcilePass) project(projectRoot string, result *models.ReconcileIntegrationAnalysesResult) (previous, baseline, candidate *models.State, err error) {
+	currentHEAD, err := ResolveIntegrationHEAD(projectRoot, pass.input.Config.IntegrationBranch)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("re-read integration HEAD: %w", err)
+	}
+	if currentHEAD != pass.integrationHEAD {
+		return nil, nil, nil, errIntegrationReconcileChanged
+	}
+	previous = snapshotIntegrationLifecycleState(pass.input)
+	// The candidate shares maps such as Agents with the input, so the delta
+	// baseline is an independent copy taken before projection.
+	baseline = db.CloneState(pass.input)
+	candidate = snapshotIntegrationLifecycleState(pass.input)
+	candidate.Sprint.Scope.Planned = slices.Clone(pass.input.Sprint.Scope.Planned)
+	changed, err := projectIntegrationProgressDecision(candidate, pass.decision, pass.resolver, pass.prepared, result)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	result.Changed = projectIntegrationSkip(candidate.Goal.Integration, pass.skip, result) || changed
+	return previous, baseline, candidate, nil
 }
 
 // reconcileExhausted is the error once every attempt saw its input change: a
@@ -261,7 +230,21 @@ func sameIntegrationReconciliationInput(snapshot, current *models.State) bool {
 	return reflect.DeepEqual(snapshot.Goal, current.Goal) &&
 		reflect.DeepEqual(snapshot.Tasks, current.Tasks) &&
 		reflect.DeepEqual(snapshot.Sprint, current.Sprint) &&
-		reflect.DeepEqual(snapshot.Config, current.Config)
+		reflect.DeepEqual(snapshot.Config, current.Config) &&
+		reflect.DeepEqual(deferredValidationDiscoveries(snapshot), deferredValidationDiscoveries(current))
+}
+
+// deferredValidationDiscoveries are the discoveries the batches record, whose
+// dispositions decide whether the final suites are required
+// (finalSuitesRequired): a disposition set meanwhile changes the input.
+func deferredValidationDiscoveries(state *models.State) []models.Discovery {
+	var found []models.Discovery
+	for _, discovery := range state.Discovered {
+		if discovery.By == models.DeferredValidationDiscoveryBy {
+			found = append(found, discovery)
+		}
+	}
+	return found
 }
 
 func projectIntegrationProgressDecision(

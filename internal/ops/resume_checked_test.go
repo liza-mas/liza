@@ -1160,6 +1160,94 @@ func TestResumeAtCheckpoint_StagedReconciliationCommitsWithResume(t *testing.T) 
 	}
 }
 
+// With Deep Review enabled, the restored clean closure is what unlocks the
+// first Deep Review: one checked resume stages both, commits them with its
+// receipt and resumes IN_PROGRESS, instead of refusing on every call because
+// nothing it staged is written.
+func TestResumeAtCheckpoint_StagedClosureSchedulesDeepReviewWithResume(t *testing.T) {
+	stamp := checkedResumeStamp
+	fixture := newEffectiveCompletionFixture(t, true)
+	fixture.mutateState(t, func(state *models.State) {
+		state.Config.DeepReview = &models.DeepReviewConfig{Enabled: true}
+		state.Goal.Integration.Closure = nil
+		state.Sprint.Status = models.SprintStatusCheckpoint
+		state.Sprint.CheckpointTrigger = ""
+		state.Sprint.Scope.Planned = []string{fixture.terminalID}
+		state.Sprint.Timeline.CheckpointAt = &stamp
+	})
+	if _, err := ResumeAtCheckpoint(fixture.projectRoot, "tester", stamp); err != nil {
+		t.Fatalf("ResumeAtCheckpoint() error: %v", err)
+	}
+	state := fixture.readState(t)
+	if state.Goal.Integration.Closure == nil || state.Goal.Integration.Closure.Status != models.IntegrationClosureStatusClean {
+		t.Errorf("closure = %+v, want the reconciled clean closure", state.Goal.Integration.Closure)
+	}
+	if state.FindTask("integration-deep-1") == nil || !slices.Contains(state.Sprint.Scope.Planned, "integration-deep-1") {
+		t.Errorf("planned = %v: want integration-deep-1 scheduled with the resume", state.Sprint.Scope.Planned)
+	}
+	if state.Sprint.Status != models.SprintStatusInProgress || state.Sprint.Timeline.CheckedResume == nil {
+		t.Errorf("sprint status = %s, receipt = %v: want an IN_PROGRESS resume with its receipt", state.Sprint.Status, state.Sprint.Timeline.CheckedResume)
+	}
+}
+
+// A deferred-validation failure linked to a fix task while a checked resume
+// stages its reconciliation makes the final suites required: the resume
+// retries on that changed input and ends as one that found the link already
+// recorded, rather than committing the Deep Review it staged without it.
+func TestResumeAtCheckpoint_ConcurrentFinalSuiteRequirementIsChangedInput(t *testing.T) {
+	stamp := checkedResumeStamp
+	newFixture := func() *effectiveCompletionFixture {
+		fixture := newEffectiveCompletionFixture(t, true)
+		fixture.mutateState(t, func(state *models.State) {
+			state.Config.DeepReview = &models.DeepReviewConfig{Enabled: true}
+			state.Goal.Integration.Closure = nil
+			state.Sprint.Status = models.SprintStatusCheckpoint
+			state.Sprint.CheckpointTrigger = ""
+			state.Sprint.Scope.Planned = []string{fixture.terminalID}
+			state.Sprint.Timeline.CheckpointAt = &stamp
+			state.Discovered = append(state.Discovered, models.Discovery{
+				ID: "deferred-failure-1", By: models.DeferredValidationDiscoveryBy, During: "deferred-validation",
+				Description: "suite failed after coding-single", Recommendation: "fix coding-single",
+				Severity: models.DiscoverySeverityHigh, Urgency: models.DiscoveryUrgencyImmediate, Created: stamp,
+			})
+		})
+		return fixture
+	}
+	link := func(state *models.State) {
+		fix := "coding-single"
+		state.Discovered[len(state.Discovered)-1].ConvertedToTask = &fix
+	}
+	outcome := func(fixture *effectiveCompletionFixture, err error) string {
+		state := fixture.readState(t)
+		return fmt.Sprintf("err=%v status=%s planned=%v", err, state.Sprint.Status, state.Sprint.Scope.Planned)
+	}
+
+	// The link recorded before the resume.
+	recorded := newFixture()
+	recorded.mutateState(t, link)
+	_, err := ResumeAtCheckpoint(recorded.projectRoot, "tester", stamp)
+	want := outcome(recorded, err)
+
+	// The same link recorded while the resume stages its reconciliation.
+	concurrent := newFixture()
+	linked := false
+	previousHooks := testReconcileIntegrationAnalysesHooks
+	testReconcileIntegrationAnalysesHooks = &reconcileIntegrationAnalysesTestHooks{beforeValidation: func(*models.State) {
+		if !linked {
+			linked = true
+			concurrent.mutateState(t, link)
+		}
+	}}
+	t.Cleanup(func() { testReconcileIntegrationAnalysesHooks = previousHooks })
+	_, err = ResumeAtCheckpoint(concurrent.projectRoot, "tester", stamp)
+	if !linked {
+		t.Fatal("reconciliation hook did not run")
+	}
+	if got := outcome(concurrent, err); got != want {
+		t.Fatalf("resume with a concurrent link:\n got %s\nwant %s (the link recorded before the resume)", got, want)
+	}
+}
+
 // A checked resume whose reconciliation opens planned work (a new global
 // analysis for stale evidence) no longer needs completion: it commits the
 // reconciliation with an IN_PROGRESS resume, as a plain resume does on its

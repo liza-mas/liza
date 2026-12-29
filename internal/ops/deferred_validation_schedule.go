@@ -395,13 +395,22 @@ func startDeferredValidationIfDueWith(projectRoot string, spawn func(string) err
 	if ledger != nil && ledger.Runner != nil && ledger.Runner.Unsettled != "" {
 		return false, nil // the gate names the settle repair
 	}
-	head, err := ResolveIntegrationHEAD(projectRoot, state.Config.IntegrationBranch)
-	if err != nil {
-		return false, err
+	if ledger != nil && ledger.Runner != nil {
+		if state, err = retireDeadDeferredValidationRunner(projectRoot); err != nil || state == nil {
+			return false, err
+		}
+		ledger = deferredValidationLedger(state)
 	}
-	wanted, _, err := deferredValidationWanted(projectRoot, state, head, false, false)
-	if err != nil || !wanted {
-		return false, err
+	// A record the retirement left is refused by the spawned runner's claim.
+	if ledger == nil || ledger.Runner == nil {
+		head, err := ResolveIntegrationHEAD(projectRoot, state.Config.IntegrationBranch)
+		if err != nil {
+			return false, err
+		}
+		wanted, _, err := deferredValidationWanted(projectRoot, state, head, false, false)
+		if err != nil || !wanted {
+			return false, err
+		}
 	}
 	if err := os.MkdirAll(deferredValidationDir(projectRoot), deferredValidationDirMode); err != nil {
 		return false, err
@@ -424,6 +433,11 @@ func startDeferredValidationIfDueWith(projectRoot string, spawn func(string) err
 	return true, nil
 }
 
+// DeferredValidationSpawnArgs are the arguments of the runner the engine spawns.
+func DeferredValidationSpawnArgs() []string {
+	return []string{deferredValidationOperation, deferredValidationSubcommandRun, "--" + DeferredValidationScheduledFlag}
+}
+
 // spawnDeferredValidationRunner starts `<binary> deferred-validation run` as a
 // detached operator-class process: agent identity is removed from its
 // environment. The start is admitted against halt and stop like any other.
@@ -437,7 +451,7 @@ func spawnDeferredValidationRunner(projectRoot string) error {
 		return err
 	}
 	defer logFile.Close()
-	cmd := exec.Command(binary, deferredValidationOperation, deferredValidationSubcommandRun)
+	cmd := exec.Command(binary, DeferredValidationSpawnArgs()...)
 	cmd.Dir = projectRoot
 	cmd.Env = withoutAgentIdentity(os.Environ())
 	cmd.Stdout, cmd.Stderr = logFile, logFile

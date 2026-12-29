@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,17 +16,26 @@ import (
 	"github.com/liza-mas/liza/internal/models"
 )
 
-// holdRunnerLock holds the runner lock for the test, as a live runner does.
+// holdRunnerLock holds the runner's locks for the test, as a runner with a live
+// batch does.
 func holdRunnerLock(t *testing.T, root string) {
+	t.Helper()
+	holdDeferredValidationLock(t, root, "runner")
+	holdDeferredValidationLock(t, root, "batch")
+}
+
+func holdDeferredValidationLock(t *testing.T, root, name string) (release func()) {
 	t.Helper()
 	if err := os.MkdirAll(deferredValidationDir(root), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	held, acquired, err := filelock.New(filepath.Join(deferredValidationDir(root), "runner")).TryHold("test-runner")
+	held, acquired, err := filelock.New(filepath.Join(deferredValidationDir(root), name)).TryHold("test-runner")
 	if err != nil || !acquired {
-		t.Fatalf("hold runner lock: acquired=%v err=%v", acquired, err)
+		t.Fatalf("hold %s lock: acquired=%v err=%v", name, acquired, err)
 	}
-	t.Cleanup(func() { _ = held.Release() })
+	release = sync.OnceFunc(func() { _ = held.Release() })
+	t.Cleanup(release)
+	return release
 }
 
 func (f *dvFixture) setRunner(runner *models.DeferredValidationRunner) {
@@ -87,6 +97,38 @@ func TestAbortDeferredValidationRequiresALiveRunner(t *testing.T) {
 	f.setRunner(nil)
 	_, err = AbortDeferredValidation(f.root, "D-181 test")
 	requireAbortRefused(t, err)
+}
+
+// A recovery probe holds the runner lock while it retires a dead runner's
+// record: an abort that lands then is refused, so the forced rerun that died is
+// recorded as runner_died and stays retryable.
+func TestAbortDeferredValidationDuringARecoveryProbeIsRefused(t *testing.T) {
+	t.Parallel()
+	// GIVEN a pass at HEAD and the record of a forced rerun that died
+	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+	f.merge("task-1", map[string]string{"a.txt": "a\n"}, dvCommand(dvCheckValue, 60))
+	pass := onlyBatch(t, f.run(false))
+	f.setRunner(&models.DeferredValidationRunner{Token: "dead", PID: 1, Commit: pass.Commit, StartedAt: time.Now().UTC()})
+
+	// WHEN an operator aborts while a probe holds the runner lock
+	release := holdDeferredValidationLock(t, f.root, "runner")
+	_, err := AbortDeferredValidation(f.root, "D-181 test")
+
+	// THEN it is refused, and the record is as it was
+	requireAbortRefused(t, err)
+	if runner := f.ledger().Runner; runner == nil || runner.Token != "dead" || runner.Abort != nil {
+		t.Fatalf("runner record = %#v, want it untouched", runner)
+	}
+
+	// AND recovery records that the runner died
+	release()
+	if _, err := retireDeadDeferredValidationRunner(f.root); err != nil {
+		t.Fatal(err)
+	}
+	ledger := f.ledger()
+	if last := ledger.Batches[len(ledger.Batches)-1]; ledger.Runner != nil || last.Reason != string(deferredValidationReasonRunnerDied) {
+		t.Fatalf("recovered ledger = %#v", ledger)
+	}
 }
 
 // An operator abort kills the running step, records it not run, keeps the

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/liza-mas/liza/internal/models"
 	"github.com/liza-mas/liza/internal/pipeline"
@@ -110,6 +111,147 @@ func TestFinalSuiteUnavailableAttemptSupersedesAnOlderPass(t *testing.T) {
 	requireResult(t, onlyBatch(t, f.run(true)), 0, models.DeferredValidationResultUnavailable, "")
 	f.merge("docs", map[string]string{"docs/notes.md": "note\n"})
 	requireResult(t, onlyBatch(t, f.run(false)), 0, models.DeferredValidationResultUnavailable, "")
+}
+
+// A forced final-suite rerun that dies after a pass at the same HEAD leaves
+// its runner record and releases the lock. The gate waits on that record and
+// the pass keeps a non-forced runner from claiming, so nothing would ever clear
+// it: the next start retires it as a died attempt. That attempt is now the
+// latest batch at HEAD and covers nothing, so the start retries, and only the
+// retry's pass covers HEAD again.
+func TestFinalSuiteDeadForcedRerunAfterPassIsRecovered(t *testing.T) {
+	t.Parallel()
+	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+	f.deferredConfig(finalSuiteConfig(dvCommand(dvCheckValue, 60)))
+	pass := onlyBatch(t, f.run(false))
+	requireResult(t, pass, 0, models.DeferredValidationResultPassed, "")
+	f.setRunner(&models.DeferredValidationRunner{Token: "dead-forced-rerun", PID: 1, Commit: pass.Commit, StartedAt: time.Now().UTC(), Forced: true})
+	state, err := f.bb.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if waiting, _ := deferredValidationGate(state, pass.Commit); waiting == nil {
+		t.Fatal("fixture: the gate must wait on the forced rerun's record")
+	}
+
+	var spawned bool
+	var retry *RunDeferredValidationResult
+	started, err := startDeferredValidationIfDueWith(f.root, func(string) error {
+		spawned = true
+		// The died attempt holds no verdict: until the retry runs, the gate
+		// still holds completion.
+		current, readErr := f.bb.Read()
+		if readErr != nil {
+			return readErr
+		}
+		if waiting, blocked := deferredValidationGate(current, pass.Commit); waiting == nil && blocked == nil {
+			t.Error("the gate cleared on a died attempt before any retry ran")
+		}
+		retry = f.run(false)
+		return nil
+	})
+	if err != nil || !started || !spawned {
+		t.Fatalf("start with a dead runner record = %t (spawned %t), %v; want it retired and a retry started", started, spawned, err)
+	}
+	ledger := f.ledger()
+	if ledger.Runner != nil {
+		t.Fatalf("runner record = %#v, want it retired", ledger.Runner)
+	}
+	if len(ledger.Batches) != 3 || ledger.Batches[1].Status != models.DeferredValidationBatchAborted || ledger.Batches[1].Reason != string(deferredValidationReasonRunnerDied) {
+		t.Fatalf("batches = %#v, want the pass, the died attempt and the retry", ledger.Batches)
+	}
+	// The died attempt keeps the operator's force for the run report; the
+	// retry is not forced.
+	if !ledger.Batches[1].Forced || ledger.Batches[2].Forced {
+		t.Fatalf("forced = died attempt %t, retry %t; want only the died attempt forced", ledger.Batches[1].Forced, ledger.Batches[2].Forced)
+	}
+	requireResult(t, onlyBatch(t, retry), 0, models.DeferredValidationResultCarriedForward, pass.Commit)
+	if latest := ledger.Batches[2]; latest.Commit != pass.Commit || latest.Status != models.DeferredValidationBatchPassed {
+		t.Fatalf("latest batch = %#v, want the retry's pass at HEAD", latest)
+	}
+	if state, err = f.bb.Read(); err != nil {
+		t.Fatal(err)
+	}
+	if waiting, blocked := deferredValidationGate(state, pass.Commit); waiting != nil || blocked != nil {
+		t.Fatalf("gate after the retry: waiting=%v blocked=%v; want HEAD covered by its pass", waiting, blocked)
+	}
+}
+
+// A forced rerun the operator aborted, whose runner then died before
+// publishing, is retired as the operator's abort, not as a died attempt: no
+// trigger or ordinary run retries it at that HEAD, the gate names the abort,
+// the earlier pass stays recorded, and only a forced run executes again.
+func TestFinalSuiteDeadAbortedForcedRerunStaysAborted(t *testing.T) {
+	t.Parallel()
+	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+	f.deferredConfig(finalSuiteConfig(dvCommand(dvCheckValue, 60)))
+	pass := onlyBatch(t, f.run(false))
+	requireResult(t, pass, 0, models.DeferredValidationResultPassed, "")
+	f.setRunner(&models.DeferredValidationRunner{
+		Token: "dead-aborted-rerun", PID: 1, Commit: pass.Commit, StartedAt: time.Now().UTC(), Forced: true,
+		Abort: &models.DeferredValidationAbort{Ruling: "stop the rerun", RequestedAt: time.Now().UTC()},
+	})
+
+	started, err := startDeferredValidationIfDueWith(f.root, func(string) error {
+		t.Error("spawned a runner for a HEAD whose batch the operator aborted")
+		return nil
+	})
+	if err != nil || started {
+		t.Fatalf("start with a dead aborted record = %t, %v; want it retired and nothing started", started, err)
+	}
+	ledger := f.ledger()
+	if ledger.Runner != nil {
+		t.Fatalf("runner record = %#v, want it retired", ledger.Runner)
+	}
+	if len(ledger.Batches) != 2 || ledger.Batches[0].Status != models.DeferredValidationBatchPassed || !deferredAbortedByOperator(&ledger.Batches[1]) {
+		t.Fatalf("batches = %#v, want the pass kept and the rerun recorded as the operator's abort", ledger.Batches)
+	}
+	if !ledger.Batches[1].Forced {
+		t.Fatalf("retired batch = %#v, want the operator's force kept", ledger.Batches[1])
+	}
+	state, err := f.bb.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, blocked := deferredValidationGate(state, pass.Commit); blocked == nil || blocked.Code != string(integrationProgressBlockedDeferredAborted) {
+		t.Fatalf("gate after the retirement = %#v, want it blocked on the operator's abort", blocked)
+	}
+	if result := f.run(false); result.Outcome != "skipped" || result.Reason != string(deferredValidationSkipAborted) {
+		t.Fatalf("ordinary run after the abort = %#v, want skipped as aborted", result)
+	}
+
+	requireResult(t, onlyBatch(t, f.run(true)), 0, models.DeferredValidationResultPassed, "")
+	if state, err = f.bb.Read(); err != nil {
+		t.Fatal(err)
+	}
+	if waiting, blocked := deferredValidationGate(state, pass.Commit); waiting != nil || blocked != nil {
+		t.Fatalf("gate after the forced run: waiting=%v blocked=%v; want HEAD covered by its pass", waiting, blocked)
+	}
+}
+
+// The same record under a live runner's lock is not taken for dead: nothing
+// starts and the record stays.
+func TestFinalSuiteLiveForcedRerunIsNotRecovered(t *testing.T) {
+	t.Parallel()
+	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+	f.deferredConfig(finalSuiteConfig(dvCommand(dvCheckValue, 60)))
+	pass := onlyBatch(t, f.run(false))
+	f.setRunner(&models.DeferredValidationRunner{Token: "live-forced-rerun", PID: os.Getpid(), Commit: pass.Commit, StartedAt: time.Now().UTC()})
+	holdRunnerLock(t, f.root)
+
+	started, err := startDeferredValidationIfDueWith(f.root, func(string) error {
+		t.Error("spawned a runner while the lock is held")
+		return nil
+	})
+	if err != nil || started {
+		t.Fatalf("start under a live runner = %t, %v; want nothing started", started, err)
+	}
+	if result := f.run(false); result.Outcome != "skipped" || result.Reason != "runner_active" {
+		t.Fatalf("runner under a live lock = %#v, want runner_active", result)
+	}
+	if ledger := f.ledger(); ledger.Runner == nil || ledger.Runner.Token != "live-forced-rerun" || len(ledger.Batches) != 1 {
+		t.Fatalf("ledger = %#v, want the live record and the pass untouched", ledger)
+	}
 }
 
 func TestFinalSuiteGatesRepairedGlobalCompletion(t *testing.T) {
@@ -235,5 +377,112 @@ func TestFinalSuiteIncompleteResultsAreNotExcusable(t *testing.T) {
 				t.Fatal("an incomplete suite was excused")
 			}
 		})
+	}
+}
+
+// Settling a dead runner whose abort the operator recorded keeps the abort:
+// the batch ends aborted_by_operator, not runner_settled_by_operator, so no
+// ordinary run retries it at that HEAD and only a forced run executes again.
+func TestSettleDeadAbortedRunnerStaysAborted(t *testing.T) {
+	t.Parallel()
+	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+	f.deferredConfig(finalSuiteConfig(dvCommand(dvCheckValue, 60)))
+	pass := onlyBatch(t, f.run(false))
+	f.setRunner(&models.DeferredValidationRunner{
+		Token: "dead-aborted-unsettled", PID: 1, Commit: pass.Commit, StartedAt: time.Now().UTC(), Unsettled: "processes may outlive the runner", Forced: true,
+		Abort: &models.DeferredValidationAbort{Ruling: "stop the rerun", RequestedAt: time.Now().UTC()},
+	})
+	if _, err := SettleDeferredValidation(f.root, "operator confirmed the processes are gone"); err != nil {
+		t.Fatalf("SettleDeferredValidation: %v", err)
+	}
+	ledger := f.ledger()
+	if ledger.Runner != nil || len(ledger.Batches) != 2 || !deferredAbortedByOperator(&ledger.Batches[1]) || !ledger.Batches[1].Forced {
+		t.Fatalf("ledger after the settle = runner %#v, batches %#v; want the abort recorded", ledger.Runner, ledger.Batches)
+	}
+	if result := f.run(false); result.Outcome != "skipped" || result.Reason != string(deferredValidationSkipAborted) {
+		t.Fatalf("ordinary run after the settled abort = %#v, want skipped as aborted", result)
+	}
+}
+
+// A run that finds a dead runner's record while work is halted leaves the
+// record for a run after the halt: retiring it under the halt and claiming
+// after a resume would bypass the schedule read with the record in place.
+func TestDeferredValidationRunUnderHaltLeavesDeadRunnerRecord(t *testing.T) {
+	t.Parallel()
+	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+	f.deferredConfig(finalSuiteConfig(dvCommand(dvCheckValue, 60)))
+	pass := onlyBatch(t, f.run(false))
+	f.setRunner(&models.DeferredValidationRunner{
+		Token: "dead-aborted-rerun", PID: 1, Commit: pass.Commit, StartedAt: time.Now().UTC(),
+		Abort: &models.DeferredValidationAbort{Ruling: "stop the rerun", RequestedAt: time.Now().UTC()},
+	})
+	if err := f.setMode(models.SystemModePaused); err != nil {
+		t.Fatal(err)
+	}
+	if result := f.run(false); result.Outcome != "skipped" || result.Reason != string(deferredValidationSkipHalted) {
+		t.Fatalf("run under a halt = %#v, want skipped as halted", result)
+	}
+	if ledger := f.ledger(); ledger.Runner == nil || ledger.Runner.Token != "dead-aborted-rerun" || len(ledger.Batches) != 1 {
+		t.Fatalf("ledger under a halt = %#v, want the record and the pass untouched", ledger)
+	}
+	if err := f.setMode(models.SystemModeRunning); err != nil {
+		t.Fatal(err)
+	}
+	if result := f.run(false); result.Outcome != "skipped" || result.Reason != string(deferredValidationSkipAborted) {
+		t.Fatalf("run after the halt = %#v, want the record retired as the abort and nothing run", result)
+	}
+}
+
+// A forced runner's record says it was forced, so whoever retires it records
+// the operator's force; an ordinary runner's does not.
+func TestDeferredValidationClaimRecordsForce(t *testing.T) {
+	t.Parallel()
+	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+	f.deferredConfig(finalSuiteConfig(dvCommand(dvCheckValue, 60)))
+	pass := onlyBatch(t, f.run(false))
+	for _, force := range []bool{true, false} {
+		r := &deferredValidationRunner{root: f.root, bb: f.bb, follows: true}
+		if _, err := r.claim(pass.Commit, force); err != nil {
+			t.Fatalf("claim(force=%t): %v", force, err)
+		}
+		if runner := f.ledger().Runner; runner == nil || runner.Forced != force {
+			t.Fatalf("claim(force=%t) record = %#v", force, runner)
+		}
+		_ = r.batch.Release()
+	}
+}
+
+// A forced runner whose step left processes publishes its forced batch and
+// keeps its record as an unsettled fence: settling that fence records one
+// more batch, which must not count the operator's force a second time.
+func TestSettlePublishedForcedUnstoppableBatchCountsTheForceOnce(t *testing.T) {
+	t.Parallel()
+	f := newDVFixture(t, map[string]string{"value.txt": "ok\n"})
+	f.deferredConfig(finalSuiteConfig(dvCommand(dvCheckValue, 60)))
+	pass := onlyBatch(t, f.run(false))
+	r := &deferredValidationRunner{root: f.root, bb: f.bb, follows: true}
+	token, err := r.claim(pass.Commit, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.orphaned = true
+	if _, err := r.publish(token, models.DeferredValidationBatch{
+		Commit: pass.Commit, StartedAt: time.Now().UTC(), FinishedAt: time.Now().UTC(), Forced: true,
+		Status: models.DeferredValidationBatchAborted, Reason: string(deferredValidationReasonUnstoppable),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = r.batch.Release()
+	if _, err := SettleDeferredValidation(f.root, "operator confirmed the processes are gone"); err != nil {
+		t.Fatalf("SettleDeferredValidation: %v", err)
+	}
+	forced := 0
+	for _, batch := range f.ledger().Batches {
+		if batch.Forced {
+			forced++
+		}
+	}
+	if ledger := f.ledger(); ledger.Runner != nil || len(ledger.Batches) != 3 || forced != 1 || !ledger.Batches[1].Forced {
+		t.Fatalf("batches = %#v; want the published batch alone forced", ledger.Batches)
 	}
 }

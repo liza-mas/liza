@@ -1857,3 +1857,23 @@ through the launch's `--settings` overlay kept them running in a probe.
 **Payback trigger:** a task session that received the rule changes the main
 checkout with a relative command: start that provider in the worktree, with its
 hooks and configuration following it.
+
+## A paused checkpoint cannot resume while completion waits on a final validation
+
+**What:** a checkpoint whose tasks have all ended is refused by `resume` while
+the system is `PAUSED` and integration completion waits on a final validation
+(`deferred_validation_pending`): the resume needs the batch's verdict, and the
+pause admits no batch start (`deferredValidationAdmitted`,
+`internal/ops/deferred_validation_schedule.go`). It happens whenever HEAD has no
+covering batch, also after a dead forced rerun. The way out is `stop`, then
+`start --runtime`, then `deferred-validation run` unless a trigger already
+started it: once its batch covers HEAD the checkpoint can be resumed
+(`support-docs/SUPPORT.md`, "Integration waits or blocks on deferred
+validation").
+
+**Why deferred:** resuming before the verdict would change what a checkpoint
+promises, so it is a decision of its own, outside the DEV-1293 repairs.
+
+**Payback trigger:** a decision on whether a resume may proceed before the
+final-validation verdict, or a report of a run stuck at this checkpoint. Then
+implement that decision, and remove this entry and the runbook workaround.

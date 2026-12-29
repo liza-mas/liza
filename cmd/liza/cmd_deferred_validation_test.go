@@ -7,11 +7,13 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/liza-mas/liza/internal/brand"
 	"github.com/liza-mas/liza/internal/db"
 	"github.com/liza-mas/liza/internal/jsonout"
 	"github.com/liza-mas/liza/internal/models"
+	"github.com/liza-mas/liza/internal/ops"
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
@@ -91,5 +93,45 @@ func TestDeferredValidationCLIRuleAndRunJSON(t *testing.T) {
 	result, _ := env["result"].(map[string]any)
 	if env["ok"] != true || result["outcome"] != "skipped" || result["reason"] != "nothing_deferred" {
 		t.Fatalf("run envelope = %v, want ok skipped/nothing_deferred", env)
+	}
+}
+
+// The engine's own runner follows the batch schedule: the same command without
+// its flag would run the suite at once.
+func TestDeferredValidationSpawnedRunnerFollowsTheSchedule(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("ADR-0204: batches are not supported on windows")
+	}
+	resetRootCmdForTest(t)
+	root, statePath := setupDeferredValidationCLIProject(t)
+	if err := db.For(statePath).Modify(func(state *models.State) error {
+		state.Config.DeferredValidation = &models.DeferredValidationConfig{
+			FinalSuites: &[]models.FinalValidationSuite{{Command: "true", TimeoutSeconds: 60}},
+		}
+		// Coding is still in progress, so the integration gate requires no batch.
+		task := testhelpers.BuildTaskByStatus("task-pending", models.TaskStatusReady, time.Now().UTC())
+		state.Tasks = append(state.Tasks, task)
+		state.Sprint.Scope.Planned = append(state.Sprint.Scope.Planned, task.ID)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, step := range []struct {
+		args []string
+		want string
+	}{
+		{append(ops.DeferredValidationSpawnArgs(), "--json"), "not_due"},
+		{[]string{"deferred-validation", "run", "--json"}, ""},
+	} {
+		resetRootCmdForTest(t)
+		stdout, err := executeRootCommandCapture(t, root, step.args...)
+		if err != nil {
+			t.Fatalf("%v failed: %v", step.args, err)
+		}
+		result, _ := parseEnvelope(t, stdout)["result"].(map[string]any)
+		if reason, _ := result["reason"].(string); reason != step.want {
+			t.Fatalf("%v = %v, want reason %q", step.args, result, step.want)
+		}
 	}
 }

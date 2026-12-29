@@ -2,6 +2,7 @@ package ops
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -180,7 +181,7 @@ func SettleDeferredValidation(projectRoot, ruling string) (*DeferredValidationRu
 		return nil, err
 	}
 	if !acquired {
-		return nil, &PreconditionError{Reason: "a deferred-validation runner holds the lock; it is live and cannot be settled"}
+		return nil, &PreconditionError{Reason: "the deferred-validation runner lock is held, by a live runner, a recovery in progress or a process a dead runner left; settle once it is released"}
 	}
 	defer func() { _ = held.Release() }()
 	result := &DeferredValidationRulingResult{Action: string(rulingActionSettle), Outcome: string(rulingOutcomeUnchanged)}
@@ -191,9 +192,15 @@ func SettleDeferredValidation(projectRoot, ruling string) (*DeferredValidationRu
 			return nil
 		}
 		now := time.Now().UTC()
+		// A recorded operator abort stays one: no trigger retries it at that
+		// HEAD until a merge or a forced run (D-181), as retirePredecessor.
+		reason := deferredValidationReasonRunnerSettled
+		if ledger.Runner.Abort != nil {
+			reason = deferredValidationReasonOperatorAbort
+		}
 		ledger.AppendBatch(models.DeferredValidationBatch{
 			Commit: ledger.Runner.Commit, StartedAt: ledger.Runner.StartedAt, FinishedAt: now,
-			Status: models.DeferredValidationBatchAborted, Reason: string(deferredValidationReasonRunnerSettled),
+			Status: models.DeferredValidationBatchAborted, Reason: string(reason), Forced: ledger.Runner.Forced,
 		})
 		ledger.Runner = nil
 		result.Outcome = string(rulingOutcomeSettled)
@@ -207,35 +214,36 @@ func SettleDeferredValidation(projectRoot, ruling string) (*DeferredValidationRu
 }
 
 // AbortDeferredValidation records an operator's request that the live runner
-// end its batch (D-181). A runner is live only while it holds the runner lock;
-// the request is written onto the runner record present at the write, which
-// the runner polls by its own token. "requested" means recorded, not done: the
-// batch's aborted_by_operator reason confirms the abort.
+// end its batch (D-181). A runner is live while it holds the batch lock: the
+// runner lock is also held by a probe that recovers a dead runner's record, and
+// by a dead runner's surviving children. The request is written onto the runner
+// record present at the write, which the runner polls by its own token.
+// "requested" means recorded, not done: the batch's aborted_by_operator reason
+// confirms the abort.
 func AbortDeferredValidation(projectRoot, ruling string) (*DeferredValidationRulingResult, error) {
 	if strings.TrimSpace(ruling) == "" {
 		return nil, &PreconditionError{Reason: "--ruling must name the decision that authorizes this abort"}
 	}
-	dir := deferredValidationDir(projectRoot)
-	if err := os.MkdirAll(dir, deferredValidationDirMode); err != nil {
+	if err := os.MkdirAll(deferredValidationDir(projectRoot), deferredValidationDirMode); err != nil {
 		return nil, err
-	}
-	held, acquired, err := filelock.New(filepath.Join(dir, deferredValidationRunnerLockName)).TryHold(lockLabelDeferredValidationAbort)
-	if err != nil {
-		return nil, err
-	}
-	if acquired {
-		_ = held.Release()
-		return nil, &PreconditionError{Reason: fmt.Sprintf("no deferred-validation runner is live; a record a dead runner left is recovered by the next run, or by %s when unsettled", brand.Command(deferredValidationOperation, string(rulingActionSettle)))}
 	}
 	result := &DeferredValidationRulingResult{Action: string(rulingActionAbort)}
-	err = db.For(paths.New(projectRoot).StatePath()).Modify(func(state *models.State) error {
+	err := db.For(paths.New(projectRoot).StatePath()).Modify(func(state *models.State) error {
 		previous := db.CloneState(state)
 		ledger := deferredValidationLedger(state)
 		if ledger == nil || ledger.Runner == nil {
-			return &PreconditionError{Reason: "no live deferred-validation batch: the runner holds no batch record"}
+			return &PreconditionError{Reason: "no live deferred-validation batch: there is no batch record"}
 		}
+		settle := brand.Command(deferredValidationOperation, string(rulingActionSettle))
 		if ledger.Runner.Unsettled != "" {
-			return &PreconditionError{Reason: fmt.Sprintf("the runner record is unsettled (%s); confirm none of its processes still runs, then run %s", ledger.Runner.Unsettled, brand.Command(deferredValidationOperation, string(rulingActionSettle)))}
+			return &PreconditionError{Reason: fmt.Sprintf("the runner record is unsettled (%s); confirm none of its processes still runs, then run %s", ledger.Runner.Unsettled, settle)}
+		}
+		live, err := deferredValidationRunnerLive(projectRoot)
+		if err != nil {
+			return err
+		}
+		if !live {
+			return &PreconditionError{Reason: fmt.Sprintf("no deferred-validation runner is live; a record a dead runner left is recovered by the next run, or by %s when unsettled", settle)}
 		}
 		if ledger.Runner.Abort != nil {
 			result.Outcome = string(rulingOutcomeUnchanged)
@@ -246,10 +254,28 @@ func AbortDeferredValidation(projectRoot, ruling string) (*DeferredValidationRul
 		return validateIntegrationLifecycleTransition(previous, state)
 	})
 	auditDeferredValidation(rulingActionAbort, result.Outcome, "", ruling)
+	var refusal *PreconditionError
+	if errors.As(err, &refusal) {
+		return nil, refusal
+	}
 	if err != nil {
 		return nil, fmt.Errorf("abort deferred-validation batch: %w", err)
 	}
 	return result, nil
+}
+
+// deferredValidationRunnerLive reports whether the runner that wrote the record
+// is alive. The caller holds the state lock, under which that runner took the
+// batch lock.
+func deferredValidationRunnerLive(projectRoot string) (bool, error) {
+	held, acquired, err := filelock.New(filepath.Join(deferredValidationDir(projectRoot), deferredValidationBatchLockName)).TryHold(lockLabelDeferredValidationAbort)
+	if err != nil {
+		return false, err
+	}
+	if acquired {
+		return false, held.Release()
+	}
+	return true, nil
 }
 
 // DeferredValidationStatus is the operator view of the ledger.
