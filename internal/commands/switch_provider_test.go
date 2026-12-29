@@ -3,6 +3,7 @@ package commands
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -305,7 +306,11 @@ func TestStaleWatcherDoesNotUndoACommandSwitch(t *testing.T) {
 			_, err := stale.updateRecord() // reads the baseline, then waits for the lock
 			done <- err
 		}()
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case err := <-done:
+			return fmt.Errorf("the watcher finished (%v) while the command held the lock", err)
+		case <-time.After(100 * time.Millisecond):
+		}
 		s, err := newProviderSwitch(SwitchProviderOptions{ProjectRoot: w.root, Target: "reviewer", CLI: "codex", Reason: "test"})
 		if err != nil {
 			return err

@@ -140,13 +140,23 @@ func (m *SmartMockCLIAgent) RunInteractive(_ context.Context, _ agent.LLMAgentIn
 //  3. Create a file and commit in the worktree
 //  4. Submit the task for review
 func (m *SmartMockCLIAgent) executeDoer(ctx context.Context, projectRoot, agentID, taskID, role, rolePair, archRef string) error {
-	// 1. Write checkpoint
+	// 1. Write checkpoint. It declares every file step 3 writes.
+	const epicDocRel = "specs/epics/ep-001-auth.md"
+	const archDocRel = "specs/arch-plan/full-sprint-architecture.md"
+	mockFileName := fmt.Sprintf("mock-%s.txt", taskID)
+	filesToAdd := []string{mockFileName}
+	if role == "epic-planner" {
+		filesToAdd = append(filesToAdd, epicDocRel)
+	}
+	if role == "architect" && rolePair == "architecture-main-pair" {
+		filesToAdd = append(filesToAdd, archDocRel)
+	}
 	if err := ops.WriteCheckpoint(projectRoot, &ops.WriteCheckpointInput{
 		TaskID:         taskID,
 		AgentID:        agentID,
 		Intent:         fmt.Sprintf("Mock %s work on %s", role, taskID),
 		ValidationPlan: "mock validation passes",
-		FilesToModify:  []string{fmt.Sprintf("mock-%s.txt", taskID)},
+		FilesToModify:  filesToAdd,
 		TDDNotRequired: "integration test mock — no real code changes",
 	}); err != nil {
 		return fmt.Errorf("WriteCheckpoint: %w", err)
@@ -224,38 +234,31 @@ func (m *SmartMockCLIAgent) executeDoer(ctx context.Context, projectRoot, agentI
 
 	// Use a unique filename per task to avoid merge conflicts when
 	// multiple worktrees merge to the same integration branch.
-	filesToAdd := []string{}
 	if role == "epic-planner" {
-		epicDocRel := filepath.Join("specs", "epics", "ep-001-auth.md")
-		epicDoc := filepath.Join(wtPath, epicDocRel)
+		epicDoc := filepath.Join(wtPath, filepath.FromSlash(epicDocRel))
 		if err := os.MkdirAll(filepath.Dir(epicDoc), 0755); err != nil {
 			return fmt.Errorf("create epic doc directory: %w", err)
 		}
 		if err := os.WriteFile(epicDoc, []byte("# Authentication Epic\n"), 0644); err != nil {
 			return fmt.Errorf("write epic doc: %w", err)
 		}
-		filesToAdd = append(filesToAdd, filepath.ToSlash(epicDocRel))
 	}
 	if role == "architect" && rolePair == "architecture-main-pair" {
-		archDocRel := filepath.Join("specs", "arch-plan", "full-sprint-architecture.md")
-		archDoc := filepath.Join(wtPath, archDocRel)
+		archDoc := filepath.Join(wtPath, filepath.FromSlash(archDocRel))
 		if err := os.MkdirAll(filepath.Dir(archDoc), 0755); err != nil {
 			return fmt.Errorf("create architecture doc directory: %w", err)
 		}
 		if err := os.WriteFile(archDoc, []byte("# Full Sprint Architecture\n\n## Scope 0: Authentication\nAuthentication request handling.\n\n## Scope 1: Authorization\nAuthorization policy decisions.\n"), 0644); err != nil {
 			return fmt.Errorf("write architecture doc: %w", err)
 		}
-		filesToAdd = append(filesToAdd, filepath.ToSlash(archDocRel))
 	}
 
-	mockFileName := fmt.Sprintf("mock-%s.txt", taskID)
 	mockFile := filepath.Join(wtPath, mockFileName)
 	content := fmt.Sprintf("Work by %s on %s at %s\n", agentID, taskID, time.Now().Format(time.RFC3339Nano))
 	if err := os.WriteFile(mockFile, []byte(content), 0644); err != nil {
 		return fmt.Errorf("write mock file: %w", err)
 	}
 
-	filesToAdd = append(filesToAdd, mockFileName)
 	gitAddArgs := append([]string{"-C", wtPath, "add"}, filesToAdd...)
 	if err := exec.CommandContext(ctx, "git", gitAddArgs...).Run(); err != nil {
 		return fmt.Errorf("git add in worktree %s: %w", wtPath, err)

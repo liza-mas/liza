@@ -407,11 +407,11 @@ func TestAwaitRoleGate_StopSeenByTheSummaryClaimSendsNoResume(t *testing.T) {
 					stop, err := awaitRoleGate(ctx, root, "orchestrator", noHeartbeatFailure)
 					done <- outcome{stop, err}
 				}()
-				for !checkpointSummarySlotTaken() {
-					if ctx.Err() != nil {
-						return errors.New("the gate never reached the summary claim")
-					}
-					time.Sleep(time.Millisecond)
+				eventually(t, "the gate reaches the summary claim", func() bool {
+					return checkpointSummarySlotTaken() || ctx.Err() != nil
+				})
+				if ctx.Err() != nil {
+					return errors.New("the gate never reached the summary claim")
 				}
 				s.Config.Mode = models.SystemModeStopped
 				s.Config.ModeChangedBy = &tt.stoppedBy

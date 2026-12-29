@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/liza-mas/liza/internal/testhelpers/oracle"
 )
@@ -41,7 +42,7 @@ func (p *scenario) fixedSHAs(t testing.TB) []string {
 		if len(parts) != 3 {
 			t.Fatal("A9 collect: commit metadata shape")
 		}
-		if parts[0] == fixedDate && parts[1] == fixedDate && !a9TimeRE.MatchString(parts[2]) && !a9VolatileRE.MatchString(parts[2]) && !a9StampRE.MatchString(parts[2]) {
+		if isFixedDate(parts[0]) && isFixedDate(parts[1]) && !a9TimeRE.MatchString(parts[2]) && !a9VolatileRE.MatchString(parts[2]) && !a9StampRE.MatchString(parts[2]) {
 			set[sha] = true
 		}
 	}
@@ -51,6 +52,12 @@ func (p *scenario) fixedSHAs(t testing.TB) []string {
 	}
 	sort.Strings(shas)
 	return shas
+}
+
+// isFixedDate compares instants: git 2.43 writes UTC as +00:00, git 2.56 as Z.
+func isFixedDate(date string) bool {
+	at, err := time.Parse(time.RFC3339, date)
+	return err == nil && at.UTC().Format(time.RFC3339) == fixedDate
 }
 
 func (p *scenario) runtimeFiles(t testing.TB) map[string][]byte {

@@ -239,7 +239,11 @@ func TestRunSupervisorPausesWhenTheOrchestratorIsRefused(t *testing.T) {
 	eventually(t, "the run pauses, or the refused turn starts again", func() bool {
 		return mode() == models.SystemModePaused || stub.count(t) > 1
 	})
-	time.Sleep(20 * pausePollInterval) // a supervisor that ignored the pause would start again
+	select {
+	case err := <-done:
+		t.Fatalf("RunSupervisor = %v while the run was paused, want it to wait", err)
+	case <-time.After(20 * pausePollInterval): // one that ignored the pause would start again
+	}
 	paused := mode()
 	cancel()
 	if err := <-done; err != nil && !stderrors.Is(err, context.Canceled) {

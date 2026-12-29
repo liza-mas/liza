@@ -36,7 +36,8 @@ func withoutStdLogLines(r invocation) invocation {
 // command. The runtime probes the version while it builds the provider command,
 // after the claim committed and before the launch gate, so the command lands in
 // the window no external caller can otherwise reach. The wrapper uses shell
-// builtins only: the scenario PATH holds no other tool.
+// builtins only: the scenario PATH holds no other tool. The probe runs in the
+// session's environment, so a command that stands for a person must say so.
 func (p *scenario) installVersionProbeHook(t testing.TB, command string) {
 	t.Helper()
 	testBin, err := os.Executable()
@@ -95,7 +96,7 @@ func TestOracleA9HaltRelease(t *testing.T) {
 		return
 	}
 	p := newScenario(t, "i05-halt-release")
-	p.installVersionProbeHook(t, "pause")
+	p.installVersionProbeHook(t, "pause --changed-by human")
 	a := exitReleaseStart(t, p, "agent", "coder", "task-1", "--cli", "claude", "--agent-id", "coder-1")
 	p.await(t, "halt release", func() bool {
 		s := p.state(t)
