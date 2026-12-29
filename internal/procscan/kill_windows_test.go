@@ -104,6 +104,16 @@ func TestProcessTreeOfAnExitedRootIsEmpty(t *testing.T) {
 	if len(orphans) == 0 {
 		t.Fatal("the root did not start ping within 10s")
 	}
+	// An exited process stays readable, and its PID reserved, until its last
+	// handle closes; its tree is still trustworthy then. Wait for it to be gone.
+	for deadline := time.Now().Add(10 * time.Second); ; <-time.After(10 * time.Millisecond) {
+		if _, readable := processCreationTime(rootPID); !readable {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the exited root was still readable after 10s")
+		}
+	}
 
 	tree, err := ProcessTreeDeepestFirst(rootPID)
 	if err != nil {
