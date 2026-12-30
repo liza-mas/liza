@@ -40,6 +40,16 @@ listed test falls in exactly one range; the first and last ranges are open, so
 a test added after the weights still runs. `make ci-test-ops-nosync` runs the
 whole package locally.
 
+Keep an expensive test's independent table rows visible to this planner.
+The mixed-route inheritance refusal matrix has eight top-level tests, one
+for each route pair and inheritance mode. A shared helper keeps each pair's
+four generation/recovery and Proceed/report cases together with their
+original assertions. The Windows weights divide the former 31.72-second
+estimate equally across these groups until fresh artifacts replace it.
+When splitting another matrix, compare the complete leaf test names and
+outcomes with an explicit old-to-new parent mapping, and check that each
+case's setup, assertions and cleanup remain equivalent.
+
 For a combined local run, use `make ci-prepare` followed by
 `GOFLAGS=-count=1 make ci-test-nosync` (or `ci-test-go-nosync` without Python).
 

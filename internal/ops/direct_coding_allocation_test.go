@@ -250,64 +250,90 @@ func mixedArchitectureAllocationFixture(t *testing.T, upstreamRoute, downstreamR
 	return f, perSubtaskChildID(downstream.ID, slug, 0), writer.ID
 }
 
-func TestArchitectureMixedRouteInheritanceRefusesPublicGenerationAndRecovery(t *testing.T) {
+func TestArchitectureMixedRouteInheritanceRefusesPublicGenerationAndRecovery_PlanToCoding_All(t *testing.T) {
+	checkArchitectureMixedRouteInheritanceRefusal(t, [2]string{"architecture-to-code-plan", "architecture-to-coding"}, "all")
+}
+
+func TestArchitectureMixedRouteInheritanceRefusesPublicGenerationAndRecovery_PlanToCoding_Selected(t *testing.T) {
+	checkArchitectureMixedRouteInheritanceRefusal(t, [2]string{"architecture-to-code-plan", "architecture-to-coding"}, "selected")
+}
+
+func TestArchitectureMixedRouteInheritanceRefusesPublicGenerationAndRecovery_CodingToPlan_All(t *testing.T) {
+	checkArchitectureMixedRouteInheritanceRefusal(t, [2]string{"architecture-to-coding", "architecture-to-code-plan"}, "all")
+}
+
+func TestArchitectureMixedRouteInheritanceRefusesPublicGenerationAndRecovery_CodingToPlan_Selected(t *testing.T) {
+	checkArchitectureMixedRouteInheritanceRefusal(t, [2]string{"architecture-to-coding", "architecture-to-code-plan"}, "selected")
+}
+
+func TestArchitectureMixedRouteInheritanceRefusesPublicGenerationAndRecovery_MainToCoding_All(t *testing.T) {
+	checkArchitectureMixedRouteInheritanceRefusal(t, [2]string{"architecture-main-to-coding", "architecture-to-coding"}, "all")
+}
+
+func TestArchitectureMixedRouteInheritanceRefusesPublicGenerationAndRecovery_MainToCoding_Selected(t *testing.T) {
+	checkArchitectureMixedRouteInheritanceRefusal(t, [2]string{"architecture-main-to-coding", "architecture-to-coding"}, "selected")
+}
+
+func TestArchitectureMixedRouteInheritanceRefusesPublicGenerationAndRecovery_CodingToMain_All(t *testing.T) {
+	checkArchitectureMixedRouteInheritanceRefusal(t, [2]string{"architecture-to-coding", "architecture-main-to-coding"}, "all")
+}
+
+func TestArchitectureMixedRouteInheritanceRefusesPublicGenerationAndRecovery_CodingToMain_Selected(t *testing.T) {
+	checkArchitectureMixedRouteInheritanceRefusal(t, [2]string{"architecture-to-coding", "architecture-main-to-coding"}, "selected")
+}
+
+// Each route and inheritance pair is a separate scheduling unit. Recovery and
+// public generation keep their original sequence and assertions within it.
+func checkArchitectureMixedRouteInheritanceRefusal(t *testing.T, routes [2]string, inheritance string) {
+	t.Helper()
 	t.Parallel()
 	if testing.Short() {
 		t.Skip("slow test: skipped in -short mode")
 	}
-	for _, routes := range [][2]string{
-		{"architecture-to-code-plan", "architecture-to-coding"},
-		{"architecture-to-coding", "architecture-to-code-plan"},
-		{"architecture-main-to-coding", "architecture-to-coding"},
-		{"architecture-to-coding", "architecture-main-to-coding"},
-	} {
-		for _, inheritance := range []string{"all", "selected"} {
-			for _, recovery := range []bool{false, true} {
-				for _, operation := range []string{"proceed", "transition-report"} {
-					t.Run(strings.Join([]string{routes[0], routes[1], inheritance, operation, map[bool]string{false: "generation", true: "recovery"}[recovery]}, "/"), func(t *testing.T) {
-						f, childID, _ := mixedArchitectureAllocationFixture(t, routes[0], routes[1], inheritance, recovery)
-						before := replacementBytes(t, f.statePath)
-						var refusal string
-						if operation == "proceed" {
-							_, err := Proceed(f.root, "downstream", routes[1])
-							if err == nil {
-								t.Fatal("mixed-route inheritance generated an unordered child")
-							}
-							refusal = err.Error()
-							if string(replacementBytes(t, f.statePath)) != string(before) {
-								t.Fatal("refused Proceed changed state")
-							}
-						} else {
-							report, err := ExecuteTransitionsReportWith(f.root, "manual", AdmitOperator)
-							if err != nil {
-								t.Fatal(err)
-							}
-							for _, failure := range report.Failures {
-								if failure.SourceTaskID == "downstream" && failure.Transition == routes[1] {
-									refusal = failure.Error
-								}
-							}
-							for _, result := range report.Results {
-								if result.SourceTaskID == "downstream" {
-									t.Fatal("mixed-route recovery published a result", result)
-								}
-							}
-							state := replacementState(t, f)
-							if state.FindTask("downstream").TransitionsExecuted[routes[1]] != recovery {
-								t.Fatal("refusal changed the downstream transition marker")
-							}
+	for _, recovery := range []bool{false, true} {
+		for _, operation := range []string{"proceed", "transition-report"} {
+			t.Run(strings.Join([]string{routes[0], routes[1], inheritance, operation, map[bool]string{false: "generation", true: "recovery"}[recovery]}, "/"), func(t *testing.T) {
+				f, childID, _ := mixedArchitectureAllocationFixture(t, routes[0], routes[1], inheritance, recovery)
+				before := replacementBytes(t, f.statePath)
+				var refusal string
+				if operation == "proceed" {
+					_, err := Proceed(f.root, "downstream", routes[1])
+					if err == nil {
+						t.Fatal("mixed-route inheritance generated an unordered child")
+					}
+					refusal = err.Error()
+					if string(replacementBytes(t, f.statePath)) != string(before) {
+						t.Fatal("refused Proceed changed state")
+					}
+				} else {
+					report, err := ExecuteTransitionsReportWith(f.root, "manual", AdmitOperator)
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, failure := range report.Failures {
+						if failure.SourceTaskID == "downstream" && failure.Transition == routes[1] {
+							refusal = failure.Error
 						}
-						for _, want := range []string{"different architecture allocation routes", routes[0], routes[1], "task_depends_on", "writer tasks", "inherit_inputs mode none"} {
-							if !strings.Contains(refusal, want) {
-								t.Fatalf("refusal %q lacks %q", refusal, want)
-							}
+					}
+					for _, result := range report.Results {
+						if result.SourceTaskID == "downstream" {
+							t.Fatal("mixed-route recovery published a result", result)
 						}
-						if replacementState(t, f).FindTask(childID) != nil {
-							t.Fatal("refusal published an unordered child")
-						}
-					})
+					}
+					state := replacementState(t, f)
+					if state.FindTask("downstream").TransitionsExecuted[routes[1]] != recovery {
+						t.Fatal("refusal changed the downstream transition marker")
+					}
 				}
-			}
+				for _, want := range []string{"different architecture allocation routes", routes[0], routes[1], "task_depends_on", "writer tasks", "inherit_inputs mode none"} {
+					if !strings.Contains(refusal, want) {
+						t.Fatalf("refusal %q lacks %q", refusal, want)
+					}
+				}
+				if replacementState(t, f).FindTask(childID) != nil {
+					t.Fatal("refusal published an unordered child")
+				}
+			})
 		}
 	}
 }
