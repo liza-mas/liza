@@ -45,7 +45,7 @@ func TestStateWatcherBackendShutdownWithPendingDebounce(t *testing.T) {
 					t.Fatal("error after backend shutdown")
 				}
 				// Virtual time lets any old callback run without a wall-clock sleep.
-				time.Sleep(2 * stateWatchDebounce)
+				<-time.After(2 * stateWatchDebounce)
 			})
 		})
 	}
@@ -54,17 +54,17 @@ func TestStateWatcherBackendShutdownWithPendingDebounce(t *testing.T) {
 func TestStateWatcherDebounceRestartsAfterRelevantEvents(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sw := startWatcherWithPendingWrite()
-		time.Sleep(3 * stateWatchDebounce / 4)
+		<-time.After(3 * stateWatchDebounce / 4)
 		sw.watcher.Events <- fsnotify.Event{Name: "state.yaml", Op: fsnotify.Create}
 		synctest.Wait()
-		time.Sleep(stateWatchDebounce / 2)
+		<-time.After(stateWatchDebounce / 2)
 		synctest.Wait()
 		select {
 		case <-sw.Events():
 			t.Fatal("notification before the last event's debounce elapsed")
 		default:
 		}
-		time.Sleep(stateWatchDebounce / 2)
+		<-time.After(stateWatchDebounce / 2)
 		synctest.Wait()
 		select {
 		case <-sw.Events():
