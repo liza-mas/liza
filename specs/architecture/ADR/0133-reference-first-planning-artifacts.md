@@ -127,7 +127,10 @@ The normative decision is:
    cannot widen the grant. It is granted against the parent that allocates the
    task under the same predicate acceptance applies — never merely the first
    merged parent — and against the same reference acceptance selects, plan_ref
-   otherwise spec_ref, so recovery works before a source is adopted. The record
+   otherwise spec_ref, so recovery works before a source is adopted, and after:
+   a child that adopted before the proof moved is granted the same transition,
+   and its source commit then moves to integration so that evidence from before
+   the move stays stale. The record
    names the allocation, the reference and **both** section object ids, so it
    authorizes exactly the transition someone looked at; a further change to that section
    refuses again. Without it the only exits are superseding the child, which

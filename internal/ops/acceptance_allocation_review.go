@@ -10,13 +10,15 @@ import (
 )
 
 // parentAllocationReview returns current reviewed authority, or the unchanged
-// historical authority already adopted by this task. Adopted evidence must keep
-// exactly the same resolved proofs; it cannot follow a new recovery grant.
+// historical authority already adopted by this task.
 //
-// For a fresh allocation the proof comparison is left to the caller, because the two callers
-// do different things with the same answer: acceptance refuses, and
-// re-affirmation decides. Sharing everything up to that point is what keeps a
-// recovery grant bound to the parent that actually allocates the task —
+// It answers only which review allocates the task. The proof comparison is left
+// to the caller, because the two callers do different things with the same
+// answer: acceptance refuses, and re-affirmation decides. Reporting a drifted
+// proof here as "no allocation" would hide it from both (#277). Whether
+// evidence adopted earlier still stands is keepAdoptedSourceCommit's question.
+//
+// Sharing everything up to that point is what keeps a recovery grant bound to the parent that actually allocates the task —
 // selecting "the first merged parent" instead would let a multi-parent child be
 // re-affirmed against a parent that never allocated it, leaving the real one
 // unauthorized and the task still refused.
@@ -41,8 +43,8 @@ func parentAllocationReview(g *git.Git, root string, state *models.State, task, 
 	}
 	// A started child keeps its adopted immutable receipt authority only when
 	// that exact independently reviewed revision still covers the unchanged
-	// allocation and its resolved proofs. Never rewrite evidence to follow a
-	// later parent review merely because the selector stayed in position.
+	// allocation. Never rewrite evidence to follow a later parent review merely
+	// because the selector stayed in position.
 	if adopted := task.AcceptanceSource; adopted != nil && adopted.ParentTask == parent.ID {
 		for _, revision := range revisions {
 			if revision.ReviewCommit == nil || *revision.ReviewCommit != adopted.ParentReviewCommit || !manifestAllocatesTask(revision.Output, task) {
@@ -50,21 +52,6 @@ func parentAllocationReview(g *git.Git, root string, state *models.State, task, 
 			}
 			span, ok := acceptanceCarrierSpan(root, *revision.ReviewCommit, path, heading)
 			if !ok || span != reviewedSpan || adopted.Blob != spanObjectID(span) {
-				return nil
-			}
-			content, _, err := readAcceptanceBlob(root, integrationCommit, path)
-			if err != nil {
-				return nil
-			}
-			contract, err := referencecontract.ParseAcceptance(content, heading)
-			if err != nil {
-				return nil
-			}
-			// Adoption may already include an authorized proof reaffirmation.
-			// Its immutable integration commit is the no-change baseline; the
-			// caller still checks parent review authority with the real grants.
-			// A grant created later cannot authorize drift since adoption here.
-			if alike, _ := compareReviewedReferences(&models.State{}, parent.ID, root, adopted.Commit, integrationCommit, path, heading, contract); !alike {
 				return nil
 			}
 			return revision
@@ -200,7 +187,9 @@ func reviewedReferencesResolveAlike(state *models.State, parentTask, root, revie
 
 // compareReviewedReferences also identifies an unreaffirmed proof drift for
 // the refusal diagnostic, using only the existing comparison's observations.
-// Unresolvable references refuse without advertising a drift remedy.
+// Unresolvable references refuse without advertising a drift remedy, whatever
+// else drifted. Of several drifted proofs it names the first the contract
+// lists, so repeated refusals of one state read identically and are counted.
 func compareReviewedReferences(state *models.State, parentTask, root, reviewCommit, integrationCommit, path, heading string, contract *referencecontract.AcceptanceContract) (bool, string) {
 	if contract == nil {
 		return true, ""
@@ -238,11 +227,7 @@ func compareReviewedReferences(state *models.State, parentTask, root, reviewComm
 	// An approved proof stays compared by content here, so the substitution
 	// this check exists to stop — repointing an approved reference at material
 	// no reviewer saw — still fails.
-	needed := map[string]bool{}
-	for _, proof := range contract.ApprovedProofs {
-		needed[proof.ReferenceID] = true
-	}
-	if len(needed) == 0 {
+	if len(contract.ApprovedProofs) == 0 {
 		// Deliberate, not incidental: with nothing to compare, the parent's
 		// Source References is not parsed here either. A reviewed carrier that
 		// no longer parses is caught at integration by ParseAcceptance above;
@@ -260,13 +245,20 @@ func compareReviewedReferences(state *models.State, parentTask, root, reviewComm
 		return false, ""
 	}
 
-	for referenceID := range needed {
+	drifted := ""
+	compared := map[string]bool{}
+	for _, proof := range contract.ApprovedProofs {
+		referenceID := proof.ReferenceID
+		if compared[referenceID] {
+			continue // several obligations may rest on one reference
+		}
+		compared[referenceID] = true
 		reviewed, reviewedFound := resolveDeclaredReference(root, reviewedRefs, referenceID)
 		current, currentFound := resolveDeclaredReference(root, integrationRefs, referenceID)
 		if !reviewedFound || !currentFound {
 			return false, ""
 		}
-		if reviewed == current {
+		if reviewed == current || drifted != "" {
 			continue
 		}
 		// The content moved. Refusing here is right — this boundary cannot
@@ -277,10 +269,10 @@ func compareReviewedReferences(state *models.State, parentTask, root, reviewComm
 		// change to the same section refuses again.
 		if state == nil ||
 			state.FindProofReaffirmation(parentTask, path, heading, referenceID, spanObjectID(reviewed), spanObjectID(current)) == nil {
-			return false, referenceID
+			drifted = referenceID
 		}
 	}
-	return true, ""
+	return drifted == "", drifted
 }
 
 // carrierReferences parses a carrier's Source References at one commit.

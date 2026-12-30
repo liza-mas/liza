@@ -96,7 +96,7 @@ func (p *replacePass) admit(opts LifecycleRequestOptions) error {
 	}
 	judged := p.replacement
 	inheritReplacementLineage(&judged, source)
-	p.acceptance = checkCreatedTaskAcceptance(p.projectRoot, state, &judged)
+	p.acceptance = checkCreatedTaskAcceptance(p.projectRoot, state, &judged).withRemedyOn(p.projectRoot, state, &judged, source)
 	p.runtimeInputVerdict = checkReplacementRuntimeInputs(p.projectRoot, state, source, &judged)
 	return nil
 }

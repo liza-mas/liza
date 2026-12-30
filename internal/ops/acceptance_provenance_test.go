@@ -934,6 +934,16 @@ func TestAcceptanceProvenance_ObligationReferenceDriftWithoutProofsIsAccepted(t 
 // Acceptance must refuse, because it cannot tell that from a substitution.
 func proofDriftScenario(t *testing.T) (root, taskID, agentID string, bb *db.Blackboard) {
 	t.Helper()
+	root, taskID, agentID, bb = approvedProofScenario(t)
+	driftApprovedProof(t, root)
+	testhelpers.MustGit(t, git.New(root).GetWorktreePath(taskID), "rebase", "integration")
+	return root, taskID, agentID, bb
+}
+
+// approvedProofScenario is a child whose reviewed contract asserts a proof that
+// still resolves to the reviewed content at integration.
+func approvedProofScenario(t *testing.T) (root, taskID, agentID string, bb *db.Blackboard) {
+	t.Helper()
 	root, taskID, _, agentID, bb = completeAcceptanceScenario(t)
 
 	planPath := filepath.Join(root, "specs", "acceptance-plan.md")
@@ -967,6 +977,15 @@ func proofDriftScenario(t *testing.T) (root, taskID, agentID string, bb *db.Blac
 		t.Fatal(err)
 	}
 
+	wt := git.New(root).GetWorktreePath(taskID)
+	testhelpers.MustGit(t, wt, "rebase", "integration")
+	return root, taskID, agentID, bb
+}
+
+// driftApprovedProof extends the section the proof rests on and re-pins the
+// carrier onto the extension, on the checked-out branch.
+func driftApprovedProof(t *testing.T, root string) {
+	t.Helper()
 	goalPath := filepath.Join(root, "specs", "acceptance-goal.md")
 	goal, err := os.ReadFile(goalPath)
 	if err != nil {
@@ -980,7 +999,12 @@ func proofDriftScenario(t *testing.T) (root, taskID, agentID string, bb *db.Blac
 	testhelpers.MustGit(t, root, "commit", "-m", "docs: extend the section the proof rests on")
 	extendedAt := testhelpers.MustGit(t, root, "rev-parse", "HEAD")
 
-	repinned := strings.Replace(withProof,
+	planPath := filepath.Join(root, "specs", "acceptance-plan.md")
+	plan, err := os.ReadFile(planPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repinned := strings.Replace(string(plan),
 		`- "identity": "specs/acceptance-goal.md#Identity"`,
 		`- "identity": "specs/acceptance-goal.md#Identity" @ "`+extendedAt+`"`, 1)
 	if err := os.WriteFile(planPath, []byte(repinned), 0644); err != nil {
@@ -988,10 +1012,6 @@ func proofDriftScenario(t *testing.T) (root, taskID, agentID string, bb *db.Blac
 	}
 	testhelpers.MustGit(t, root, "add", "specs/acceptance-plan.md")
 	testhelpers.MustGit(t, root, "commit", "-m", "docs(plans): re-pin the proof's reference onto the extension")
-
-	wt := git.New(root).GetWorktreePath(taskID)
-	testhelpers.MustGit(t, wt, "rebase", "integration")
-	return root, taskID, agentID, bb
 }
 
 func submitProofDriftCandidate(t *testing.T, root, taskID, agentID string) error {

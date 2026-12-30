@@ -176,24 +176,50 @@ func reviewDeclaredAllocation(g *git.Git, root string, state *models.State, task
 	}
 	if source == nil {
 		if driftedReference != "" {
-			return nil, acceptanceSourceRefusal(task, AcceptanceFaultAllocation, fmt.Sprintf("requires allocation by a direct independently approved merged planning parent; approved-proof reference %q has drifted — an authorized orchestrator may inspect the changed content and use %s to reaffirm this transition", driftedReference, brand.Command(reaffirmProofOperation, task.ID, driftedReference)))
+			return nil, &AcceptanceEvidenceError{TaskID: task.ID, Field: "acceptance.source", Reason: proofDriftReason(task.ID, driftedReference), Class: AcceptanceFaultAllocation, DriftedReference: driftedReference}
 		}
 		return nil, acceptanceSourceRefusal(task, AcceptanceFaultAllocation, "requires allocation by a direct independently approved merged planning parent")
 	}
 	return source, nil
 }
 
+// proofDriftNotice refuses an allocation whose approved proof moved.
+func proofDriftNotice(referenceID string) string {
+	return fmt.Sprintf("requires allocation by a direct independently approved merged planning parent; approved-proof reference %q has drifted", referenceID)
+}
+
+// proofDriftReason adds the remedy to the notice. taskID must be a task that
+// exists and carries the allocation, or the re-affirmation refuses.
+func proofDriftReason(taskID, referenceID string) string {
+	return fmt.Sprintf("%s — an authorized orchestrator may inspect the changed content and reaffirm this transition: %s", proofDriftNotice(referenceID), reaffirmProofSteps(taskID))
+}
+
+// reaffirmProofSteps is the two-run procedure that records a grant: the first
+// run refuses and reports the identity the second one must confirm. The
+// reference stays a placeholder because an ID may hold spaces or quotes; the
+// surrounding message names it.
+func reaffirmProofSteps(taskID string) string {
+	return fmt.Sprintf("run %s once to learn the current section identity, inspect that content, then re-run it with --expected-section <section-id>",
+		brand.Command(reaffirmProofOperation, taskID, "<reference-id>", `--reason "<why the proof still holds>"`))
+}
+
 // keepAdoptedSourceCommit keeps the original carrier identity when unrelated
 // integration work lands.
 //
-// Identity is the allocation itself, not the file that carries it. Reaching
-// this point means the reviewed span and every reference the contract
-// depends on still resolve to what was approved, so an edit elsewhere in
-// the carrier leaves the adopted source intact. Comparing the whole-file
+// Reaching this point means the reviewed span is unchanged and every approved
+// proof resolves to what was approved or to a transition an orchestrator
+// reaffirmed. The adopted commit stands only while the proofs also resolve alike
+// between it and integration, grants aside: a grant decides that moved content
+// still carries the proof, not that commands run before the move prove it. When
+// one moved, the source takes the integration commit, so a receipt or captured
+// input from before no longer matches.
+//
+// Identity is the allocation itself, not the file that carries it, so an edit
+// elsewhere in the carrier leaves the adopted source intact. Comparing the whole-file
 // blob here instead would re-derive on any carrier edit and strand an
 // already-adopted child at reviewer assignment, where the stored source
 // must still equal the derived one.
-func keepAdoptedSourceCommit(g *git.Git, task *models.Task, source *models.AcceptanceSource, integrationCommit string) error {
+func keepAdoptedSourceCommit(g *git.Git, root string, task *models.Task, source *models.AcceptanceSource, declared *acceptanceDeclaration, integrationCommit string) error {
 	old := task.AcceptanceSource
 	if old == nil || old.Ref != source.Ref || old.ParentTask != source.ParentTask || old.ParentReviewCommit != source.ParentReviewCommit {
 		return nil
@@ -202,6 +228,13 @@ func keepAdoptedSourceCommit(g *git.Git, task *models.Task, source *models.Accep
 	if err != nil || !ancestor {
 		return acceptanceSourceRefusal(task, AcceptanceFaultAllocation, "adopted source commit is no longer in integration ancestry")
 	}
-	source.Commit = old.Commit
+	alike, drifted := compareReviewedReferences(nil, source.ParentTask, root, old.Commit, integrationCommit, declared.path, declared.heading, declared.contract)
+	if alike {
+		source.Commit = old.Commit
+		return nil
+	}
+	if drifted == "" {
+		return acceptanceSourceRefusal(task, AcceptanceFaultAllocation, "approved-proof references cannot be resolved at the adopted source commit")
+	}
 	return nil
 }

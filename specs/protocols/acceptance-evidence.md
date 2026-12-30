@@ -34,7 +34,12 @@ proof resolves alike at both commits: an unrelated merge neither refuses a first
 adoption nor moves its source. Any other difference refuses, including a proof
 reaffirmed meanwhile and a captured commit no longer in integration's ancestry.
 Reviewed upstream corrections can refresh this snapshot and clear the receipt; an
-adopted source cannot lose its marker to become legacy. Strict
+adopted source cannot lose its marker to become legacy. A proof that moves after
+adoption refuses the task until its reviewed-to-current transition is reaffirmed.
+The source commit then moves to integration, because the grant covers the content,
+not commands run before it moved: an earlier receipt is stale, and a submitted task
+needs `update-review-commit`. An unmoved proof keeps the adopted commit; one that
+cannot be read there refuses. Strict
 sources discovered on an already executing task undergo the same checks at submit.
 An unchanged independently reviewed historical parent source may remain adopted after a
 strict contract correction only when ordered ancestry, the allocation and resolved proofs

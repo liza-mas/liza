@@ -62,6 +62,8 @@ type AcceptanceEvidenceError struct {
 	// Claim is set only when the refusal came from a claim, whose task is
 	// unsubmitted and whose acceptance fields only the orchestrator can change.
 	Claim *AcceptanceClaimObservation
+	// DriftedReference names the approved proof whose drift is the refusal.
+	DriftedReference string
 	// Input names the first refused runtime input of a runtime-input refusal.
 	Input string
 	// Blocked reports that the refusing submission also moved the task to
@@ -235,7 +237,7 @@ func loadDeclaredAcceptanceInput(root string, state *models.State, task *models.
 	if err != nil {
 		return nil, err
 	}
-	if err := keepAdoptedSourceCommit(g, task, source, integrationCommit); err != nil {
+	if err := keepAdoptedSourceCommit(g, root, task, source, declared, integrationCommit); err != nil {
 		return nil, err
 	}
 	return &acceptanceInput{

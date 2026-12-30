@@ -41,6 +41,8 @@ type acceptanceCreationCheck struct {
 	commit      string
 	reason      string
 	unavailable error
+	// driftedReference is the approved proof whose drift is the reason.
+	driftedReference string
 	// parentFence digests the parent evidence the predicate read; empty when
 	// the predicate did not apply, so there is nothing to fence.
 	parentFence string
@@ -75,9 +77,32 @@ func checkCreatedTaskAcceptance(root string, state *models.State, task *models.T
 		var evidence *AcceptanceEvidenceError
 		if errors.As(err, &evidence) {
 			check.reason = evidence.Reason
+			check.driftedReference = evidence.DriftedReference
 		}
 	}
 	return check
+}
+
+// withRemedyOn points a drift refusal at source, the task being replaced: the
+// judged replacement is never created, so nothing can be re-affirmed on it. A
+// grant recorded on source admits the replacement only when both observe the
+// same transition, parent included; otherwise no remedy is offered, and no
+// cause is claimed since either observation may just have failed to read.
+func (c acceptanceCreationCheck) withRemedyOn(root string, state *models.State, judged, source *models.Task) acceptanceCreationCheck {
+	if c.driftedReference == "" {
+		return c
+	}
+	refused, refusedErr := observeProofDrift(root, state, judged, c.driftedReference)
+	granted, grantedErr := observeProofDrift(root, state, source, c.driftedReference)
+	if refusedErr == nil && grantedErr == nil {
+		refused.TaskID = granted.TaskID
+		if *refused == *granted {
+			c.reason = proofDriftReason(source.ID, c.driftedReference)
+			return c
+		}
+	}
+	c.reason = fmt.Sprintf("%s; a re-affirmation on task %s is not confirmed to admit this replacement", proofDriftNotice(c.driftedReference), source.ID)
+	return c
 }
 
 // acceptanceCreationApplies mirrors the gates loadAcceptanceInput applies, before

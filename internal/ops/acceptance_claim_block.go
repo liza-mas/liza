@@ -206,6 +206,12 @@ func acceptanceRefusalBlockText(refusal *AcceptanceEvidenceError) (string, strin
 		reason, question = runtimeInputBlockText(refusal)
 		return truncateForDiagnostics(reason, acceptanceBlockedReasonLimit), question, true
 	case AcceptanceFaultAllocation:
+		if refusal.DriftedReference != "" {
+			reason = fmt.Sprintf("%s: %d identical refusals, the last at %s: %s", acceptanceReasonAllocationRepeated, DoerClaimRefusalThreshold, refusal.Claim.IntegrationCommit, fault)
+			question = fmt.Sprintf("Does approved-proof reference %q still hold on its changed content? If it does, %s. Then run %s --reason \"<what was reaffirmed>\" to restore the task for a new claim. If it does not, supersede this task and plan the changed requirement again.",
+				refusal.DriftedReference, reaffirmProofSteps(refusal.TaskID), unblock)
+			break
+		}
 		reason = fmt.Sprintf("%s: %d identical refusals, the last at %s: %s — may be an invalid allocation or a persistent repository read failure", acceptanceReasonAllocationRepeated, DoerClaimRefusalThreshold, refusal.Claim.IntegrationCommit, fault)
 		question = fmt.Sprintf("Check the allocation (parent tasks and their approval and output, plan_ref, validation, proof reaffirmations) and repository health; replace this task with %s, or repair the cause and, keeping this task, run %s to restore it for a new claim.", brand.Command("replace-task"), unblock)
 	default:
