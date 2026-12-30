@@ -18,8 +18,6 @@ type stateWatcher struct {
 	errors    chan error
 	done      chan struct{}
 	closeOnce sync.Once
-	mu        sync.Mutex
-	closed    bool
 }
 
 // WatchForChanges creates a watcher for state file changes
@@ -84,17 +82,28 @@ func (sw *stateWatcher) processEvents(statePath string) {
 	defer close(sw.events)
 	defer close(sw.errors)
 
-	// Debounce timer to coalesce rapid events
+	// This loop owns the timer, notification sends and channel closure.
+	// A callback could still be sending when a backend channel ends.
 	var debounceTimer *time.Timer
-	debounceDuration := stateWatchDebounce
+	var debounce <-chan time.Time
+	defer func() {
+		if debounceTimer != nil {
+			debounceTimer.Stop()
+		}
+	}()
 
 	for {
 		select {
 		case <-sw.done:
-			if debounceTimer != nil {
-				debounceTimer.Stop()
-			}
 			return
+
+		case <-debounce:
+			debounce = nil
+			select {
+			case sw.events <- struct{}{}:
+			default:
+				// Channel already has a pending notification.
+			}
 
 		case event, ok := <-sw.watcher.Events:
 			if !ok {
@@ -111,28 +120,12 @@ func (sw *stateWatcher) processEvents(statePath string) {
 				continue
 			}
 
-			// Debounce: reset timer on each event
-			if debounceTimer != nil {
-				debounceTimer.Stop()
+			if debounceTimer == nil {
+				debounceTimer = time.NewTimer(stateWatchDebounce)
+			} else {
+				debounceTimer.Reset(stateWatchDebounce)
 			}
-
-			debounceTimer = time.AfterFunc(debounceDuration, func() {
-				// Check closed flag under mutex to prevent send on closed channel.
-				// Close() sets closed=true before closing sw.done, so this
-				// synchronizes with processEvents' exit path.
-				sw.mu.Lock()
-				if sw.closed {
-					sw.mu.Unlock()
-					return
-				}
-				// Send notification (non-blocking due to buffered channel)
-				select {
-				case sw.events <- struct{}{}:
-				default:
-					// Channel already has a pending notification, skip
-				}
-				sw.mu.Unlock()
-			})
+			debounce = debounceTimer.C
 
 		case err, ok := <-sw.watcher.Errors:
 			if !ok {
@@ -165,10 +158,6 @@ func (sw *stateWatcher) Errors() <-chan error {
 func (sw *stateWatcher) Close() error {
 	var err error
 	sw.closeOnce.Do(func() {
-		sw.mu.Lock()
-		sw.closed = true
-		sw.mu.Unlock()
-
 		close(sw.done)
 		err = sw.watcher.Close()
 	})
