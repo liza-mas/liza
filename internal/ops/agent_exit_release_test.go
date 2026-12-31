@@ -74,6 +74,45 @@ func TestC6ReleaseAgentAfterExitFirstIterationIsNotAContinuation(t *testing.T) {
 	}
 }
 
+// #272: when a doer's task has already reached a terminal state (e.g. MERGED)
+// while AssignedTo still names the agent, exiting the supervisor clears the
+// stale assignment without appending a spurious "agent interrupted" claim_released
+// history entry or reporting a live claim release witness.
+func TestC6ReleaseAgentAfterExitTerminalTaskDoesNotRecordClaimReleased(t *testing.T) {
+	now := time.Now().UTC()
+	f := newC6Fixture(t, func(s *models.State) {
+		task := testhelpers.BuildTaskByStatus("task-1", models.TaskStatusMerged, now)
+		task.AssignedTo = testhelpers.StringPtr("coder-1")
+		s.Tasks = []models.Task{task}
+		agent := c6LiveAgent("coder", now)
+		agent.Status = models.AgentStatusWorking
+		agent.CurrentTask = testhelpers.StringPtr("task-1")
+		s.Agents["coder-1"] = agent
+	})
+
+	released, err := ReleaseAgentAfterExit(f.bb, c6Authority("coder-1"), f.release)
+	if err != nil {
+		t.Fatalf("ReleaseAgentAfterExit: %v", err)
+	}
+	if released != (ReleasedTaskClaim{}) {
+		t.Fatalf("witness = %+v, want empty witness for already-terminal task", released)
+	}
+	state := f.read(t)
+	task := state.FindTask("task-1")
+	if task.Status != models.TaskStatusMerged {
+		t.Fatalf("task status = %s, want MERGED", task.Status)
+	}
+	if task.AssignedTo != nil || task.LeaseExpires != nil {
+		t.Fatalf("stale claim fields still set: assigned=%v lease=%v", task.AssignedTo, task.LeaseExpires)
+	}
+	if got := claimReleasedEntries(task); got != 0 {
+		t.Fatalf("claim_released history entries = %d, want 0 for already-merged task", got)
+	}
+	if agent := state.Agents["coder-1"]; agent.Status != models.AgentStatusIdle || agent.CurrentTask != nil {
+		t.Fatalf("agent = %+v, want IDLE with no task", agent)
+	}
+}
+
 func TestC6ReleaseAgentAfterExitHandoffKeepsClaimAndWaitingReviewerReleases(t *testing.T) {
 	t.Run("handoff with a task only renews the heartbeat", func(t *testing.T) {
 		f := c6WorkingDoer(t, 1, func(s *models.State) {

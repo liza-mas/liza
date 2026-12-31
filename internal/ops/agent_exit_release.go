@@ -184,6 +184,10 @@ func releaseTaskClaim(state *models.State, task *models.Task, role, agentID stri
 
 	state.ReleaseAgent(agentID)
 
+	if task.Status.IsTerminal() {
+		return nil
+	}
+
 	task.History = append(task.History, models.TaskHistoryEntry{
 		Time:   now,
 		Event:  models.TaskEventClaimReleased,
