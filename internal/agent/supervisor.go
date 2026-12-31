@@ -98,9 +98,6 @@ func RunSupervisor(ctx context.Context, config SupervisorConfig) error {
 	if err != nil {
 		return err
 	}
-	if lt.isOrchestrator() {
-		defer drainPendingCheckpointSummary(ctx, lt.bb, config.ProjectRoot)
-	}
 	if err := lt.selectStrategy(); err != nil {
 		return err
 	}
@@ -108,6 +105,12 @@ func RunSupervisor(ctx context.Context, config SupervisorConfig) error {
 		return err
 	}
 	defer lt.unregister()
+	if lt.isOrchestrator() {
+		// Deferred after unregister so LIFO drains any pending checkpoint
+		// summary while the orchestrator is still registered in state.yaml
+		// (avoiding false zombie alerts from liza watch).
+		defer drainPendingCheckpointSummary(ctx, lt.bb, config.ProjectRoot)
+	}
 	if err := lt.start(); err != nil {
 		return err
 	}

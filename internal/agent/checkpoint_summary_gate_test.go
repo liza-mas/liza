@@ -395,6 +395,68 @@ func TestRunSupervisor_EmitsPendingCheckpointSummaryBeforeFinalShutdown(t *testi
 	}
 }
 
+// #276: drainPendingCheckpointSummary must run before lt.unregister() removes
+// the orchestrator from state.yaml; otherwise liza watch sees a live summary
+// process with no registered agent and raises false zombie alerts.
+func TestRunSupervisor_DrainsPendingCheckpointSummaryWhileRegistered(t *testing.T) {
+	projectRoot := newAgentCleanCompletionProject(t, false)
+	statePath := paths.New(projectRoot).StatePath()
+	bb := db.New(statePath)
+	if err := bb.Modify(func(s *models.State) error {
+		s.PendingCheckpointSummary = &models.PendingCheckpointSummary{
+			At:      time.Now().UTC(),
+			Trigger: models.CheckpointTriggerSprintComplete,
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("record the obligation: %v", err)
+	}
+	if _, err := ops.StopForGoalCompletion(projectRoot, "goal complete"); err != nil {
+		t.Fatalf("StopForGoalCompletion: %v", err)
+	}
+
+	var calls int
+	var registeredDuringDrain bool
+	withFakeCheckpointSummaryRunner(t, func(context.Context, string, string, string, models.Config) error {
+		calls++
+		state, err := bb.Read()
+		if err != nil {
+			t.Errorf("read state during drain: %v", err)
+			return nil
+		}
+		_, registeredDuringDrain = state.Agents["orchestrator-1"]
+		return nil
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	if err := RunSupervisor(ctx, SupervisorConfig{
+		AgentID:     "orchestrator-1",
+		Role:        "orchestrator",
+		ProjectRoot: projectRoot,
+		StatePath:   statePath,
+		CLIName:     "codex",
+		LLMAgent:    &MockLLMAgent{ExitCode: 0},
+	}); err != nil {
+		t.Fatalf("RunSupervisor: %v", err)
+	}
+
+	if calls != 1 {
+		t.Fatalf("calls = %d, want 1", calls)
+	}
+	if !registeredDuringDrain {
+		t.Error("orchestrator was already unregistered from state.yaml while draining pending checkpoint summary")
+	}
+	after, err := bb.Read()
+	if err != nil {
+		t.Fatalf("read after exit: %v", err)
+	}
+	if _, stillRegistered := after.Agents["orchestrator-1"]; stillRegistered {
+		t.Error("orchestrator should be unregistered after RunSupervisor returns")
+	}
+}
+
 // #171: the summary ran in the caller and held the orchestrator for the whole
 // CLI run at every checkpoint. The caller must return while the CLI still runs.
 func TestMaybeEmitCheckpointSummary_RunsInBackground(t *testing.T) {
