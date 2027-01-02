@@ -525,8 +525,8 @@ func (s *reviewerStrategy) healOrphanedCandidates(failure *ops.ReviewClaimFailur
 			var fenced *ops.OrphanedBaseHealFencedError
 			var restore *ops.OrphanedBaseRestoreError
 			if errors.As(err, &fenced) || errors.As(err, &restore) {
-				// The worktree holds an effect to inspect first; the plain
-				// rebase recipe would no longer be the repair.
+				// The worktree holds an effect to inspect first, or the heal
+				// waits for fresh inputs: the plain rebase recipe is no repair.
 				candidate.Recovery = err.Error()
 			}
 			kept = append(kept, candidate)

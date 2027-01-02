@@ -197,6 +197,9 @@ type runtimeInputGate struct {
 	authority   *models.AgentAuthority
 	actor       string
 	operation   string
+	// singleUseSpent, when set, is turned true once the ledger has committed
+	// the consumption of a single_use instance.
+	singleUseSpent *bool
 	// onRefusal runs inside the refusing transaction, on the live task.
 	onRefusal func(state *models.State, task *models.Task) error
 	// inspect resolves the inputs read-only: nothing is spent, invalidated or
@@ -280,6 +283,11 @@ func (gate runtimeInputGate) acquire(task *models.Task) (*runtimeInputGrant, err
 	}
 	if len(refusals) > 0 {
 		return nil, runtimeInputRefusalError(task.ID, refusals, nil)
+	}
+	if gate.singleUseSpent != nil {
+		*gate.singleUseSpent = slices.ContainsFunc(resolutions, func(r runtimeInputResolution) bool {
+			return r.declaration.Consumption == models.RuntimeInputSingleUse
+		})
 	}
 	grant.deliver(resolutions, false)
 	return grant, nil

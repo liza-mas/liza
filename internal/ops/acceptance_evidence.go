@@ -74,6 +74,9 @@ type AcceptanceEvidenceError struct {
 	// why its submit did not block the task.
 	Ruling       string
 	BlockSkipped string
+	// inconclusive marks a batch that timed out or gave no ordinary failing
+	// exit: it is no verdict on the candidate.
+	inconclusive bool
 }
 
 func (e *AcceptanceEvidenceError) Error() string {
@@ -377,7 +380,10 @@ func executeAcceptanceReceipt(ctx context.Context, root string, task *models.Tas
 		if errors.As(err, &failure) && failure.output != "" {
 			reason += acceptanceOutputReference(root, failure.output)
 		}
-		return nil, acceptanceError(task.ID, "acceptance.execution", reason)
+		return nil, &AcceptanceEvidenceError{
+			TaskID: task.ID, Field: "acceptance.execution", Reason: reason,
+			inconclusive: errors.Is(err, errAcceptanceBatchTimedOut) || (failure != nil && failure.inconclusive),
+		}
 	}
 	if err := checkAcceptanceWorktree(root, task.ID, commit); err != nil {
 		return nil, err

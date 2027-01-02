@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"regexp"
 	"slices"
 	"sort"
@@ -156,7 +157,7 @@ func executeAcceptanceCommandsWith(ctx context.Context, taskID, worktree string,
 			}
 			// Execution errors may contain paths or shell diagnostics; mask them
 			// and discard all results from the failed batch.
-			return nil, &acceptanceCommandFailure{err: fail(i, reason), output: result.Output}
+			return nil, &acceptanceCommandFailure{err: fail(i, reason), output: result.Output, inconclusive: !ordinaryCommandExit(err)}
 		}
 	}
 	return results, nil
@@ -168,6 +169,18 @@ func executeAcceptanceCommandsWith(ctx context.Context, taskID, worktree string,
 type acceptanceCommandFailure struct {
 	err    error
 	output string
+	// inconclusive: the command gave no ordinary failing exit, so the failure
+	// says nothing about the candidate.
+	inconclusive bool
+}
+
+// ordinaryCommandExit reports whether err is a command that ran and failed by
+// its own exit code. 126 and 127 (a tool the shell could not start), a
+// signal-style status and an abnormal end are not. The exit code is the only
+// evidence: a shell that returns 1 for a missing tool reads as a failing test.
+func ordinaryCommandExit(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.Exited() && exit.ExitCode() > 0 && exit.ExitCode() < 126
 }
 
 func (e *acceptanceCommandFailure) Error() string { return e.err.Error() }

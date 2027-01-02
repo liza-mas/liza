@@ -45,7 +45,13 @@ task was re-probed forever until someone ran `rebase --onto` by hand
    acceptance refusal leaves the worktree at its submitted HEAD and moves the
    task to `INTEGRATION_FAILED`, with the manual `rebase --onto` repair in
    `integration_failure.detail`. The doer's integration-fix claim clears the
-   old approvals.
+   old approvals. A batch that spent a `single_use` runtime input and gave no
+   verdict is not a refusal: it timed out, a command could not start or was
+   killed, or its result could not be published. The heal then restores the
+   submitted HEAD, keeps its preparation and waits, fenced, until an operator
+   records fresh inputs. Only the exit code tells a command that could not
+   start (126, 127) from a failing test, so a shell that returns 1 for a
+   missing tool still sends the task to its doer.
 4. **Lifecycle discipline.** The heal holds project lifecycle (shared), then
    the per-task claim lock for the whole invocation. It admits the caller
    (current generation, registered reviewer of the task's role pair, work

@@ -73,17 +73,20 @@ type OrphanedBaseHealInput struct {
 }
 
 // OrphanedBaseHealFencedError reports a heal preparation whose effect is
-// neither proven nor proven absent. Preparation and worktree are left for
-// inspection (INVARIANTS §7 "Neither").
+// neither proven nor proven absent, or that waits for fresh runtime inputs.
+// Preparation and worktree are left as they are (INVARIANTS §7 "Neither").
 type OrphanedBaseHealFencedError struct {
 	TaskID       string
 	Reason       string
 	RecoveryHint string
+	Err          error // what stopped a heal that spent its inputs, if anything
 }
 
 func (e *OrphanedBaseHealFencedError) Error() string {
 	return fmt.Sprintf("task %s orphaned-base heal is fenced: %s — %s", e.TaskID, e.Reason, e.RecoveryHint)
 }
+
+func (e *OrphanedBaseHealFencedError) Unwrap() error { return e.Err }
 
 // OrphanedBaseRestoreError reports a worktree that could not be returned to
 // its submitted HEAD after a failed heal. The preparation is retained.
@@ -197,7 +200,7 @@ func (h *orphanHeal) run() (OrphanedBaseHealOutcome, error) {
 		return OrphanedBaseHealNotApplicable, err
 	}
 	if prepared := pendingOrphanedBaseHeal(task); prepared != nil {
-		return h.settle(task, prepared)
+		return h.settle(state, task, prepared)
 	}
 	target, err := h.g.GetCommitSHA(h.integration)
 	if err != nil {
@@ -206,7 +209,7 @@ func (h *orphanHeal) run() (OrphanedBaseHealOutcome, error) {
 	if !reviewBaseOrphaned(h.g, *task.BaseCommit, *task.ReviewCommit, target) {
 		return OrphanedBaseHealNotApplicable, nil
 	}
-	return h.fresh(task, nil, target)
+	return h.fresh(state, task, nil, target)
 }
 
 // admit is the pre-effect authorization, repeated inside every transaction
@@ -306,14 +309,20 @@ func (h *orphanHeal) ineligible(task *models.Task) (string, error) {
 
 // fresh heals a task with no heal effect in its worktree. settled is the heal
 // preparation that this invocation has just proven absent, retired in the same
-// transaction that reserves the new attempt.
-func (h *orphanHeal) fresh(task *models.Task, settled *models.LifecyclePreparation, target string) (OrphanedBaseHealOutcome, error) {
+// transaction that reserves the new attempt. That heal may have spent an input
+// before it restored the worktree, so the inputs are checked before a replay.
+func (h *orphanHeal) fresh(state *models.State, task *models.Task, settled *models.LifecyclePreparation, target string) (OrphanedBaseHealOutcome, error) {
 	reason, err := h.ineligible(task)
 	if err != nil {
 		return OrphanedBaseHealNotApplicable, err
 	}
 	if reason != "" {
 		return h.routeIntegrationFailed(task, nil, settled, reason)
+	}
+	if settled != nil {
+		if err := h.checkSettlementInputs(state, task); err != nil {
+			return OrphanedBaseHealNotApplicable, err
+		}
 	}
 	oldHead, base := *task.ReviewCommit, *task.BaseCommit
 	request, err := h.prepare(task, settled, orphanHealPayload{OldReviewCommit: oldHead, OldBaseCommit: base, Target: target})
@@ -358,7 +367,7 @@ func (h *orphanHeal) fresh(task *models.Task, settled *models.LifecyclePreparati
 
 // settle resolves a heal preparation left by an ended invocation, from Git
 // and the preparation's payload digest — never from the preparer's identity.
-func (h *orphanHeal) settle(task *models.Task, prepared *models.LifecyclePreparation) (OrphanedBaseHealOutcome, error) {
+func (h *orphanHeal) settle(state *models.State, task *models.Task, prepared *models.LifecyclePreparation) (OrphanedBaseHealOutcome, error) {
 	oldHead, base := *task.ReviewCommit, *task.BaseCommit
 	fenced := func(reason string) (OrphanedBaseHealOutcome, error) {
 		return OrphanedBaseHealNotApplicable, &OrphanedBaseHealFencedError{
@@ -397,7 +406,7 @@ func (h *orphanHeal) settle(task *models.Task, prepared *models.LifecyclePrepara
 		if !reviewBaseOrphaned(h.g, base, oldHead, integration) {
 			return OrphanedBaseHealNotApplicable, h.retireSettled(prepared)
 		}
-		return h.fresh(task, prepared, integration)
+		return h.fresh(state, task, prepared, integration)
 	}
 
 	// Proven: the found HEAD is the ended heal's result — same commit count,
@@ -420,14 +429,23 @@ func (h *orphanHeal) settle(task *models.Task, prepared *models.LifecyclePrepara
 	if err != nil {
 		return OrphanedBaseHealNotApplicable, err
 	}
+	if onIntegration {
+		if err := h.checkSettlementInputs(state, task); err != nil {
+			return OrphanedBaseHealNotApplicable, err
+		}
+	}
 	request, err := h.prepare(task, prepared, orphanHealPayload{OldReviewCommit: oldHead, OldBaseCommit: base, Target: target})
 	if err != nil {
 		return OrphanedBaseHealNotApplicable, err
 	}
 	if !onIntegration {
 		// Integration moved off the target since: the effect is ours, so undo
-		// it; the next invocation heals onto the current integration.
-		return h.fail(task, request, oldHead, false, "", fmt.Errorf("integration no longer contains heal target %s", target))
+		// it. The kept preparation makes the next invocation check the inputs
+		// this one may have spent before it heals onto the current integration.
+		if err := h.undo(oldHead); err != nil {
+			return OrphanedBaseHealNotApplicable, err
+		}
+		return OrphanedBaseHealNotApplicable, fmt.Errorf("integration no longer contains heal target %s", target)
 	}
 	return h.finish(task, request, oldHead, target, head, prepared.Actor)
 }
@@ -482,9 +500,13 @@ func (h *orphanHeal) finish(observed *models.Task, request LifecycleRequest, old
 	if err != nil {
 		return h.fail(observed, request, oldHead, deterministicHealRefusal(err), "acceptance input refused", err)
 	}
-	gate := runtimeInputGate{projectRoot: h.in.ProjectRoot, bb: h.bb, authority: h.in.Authority, actor: h.in.AgentID, operation: healOrphanedReviewBaseOperation}
+	spent := false
+	gate := runtimeInputGate{projectRoot: h.in.ProjectRoot, bb: h.bb, authority: h.in.Authority, actor: h.in.AgentID, operation: healOrphanedReviewBaseOperation, singleUseSpent: &spent}
 	receipt, err := executeAcceptanceReceipt(context.Background(), h.in.ProjectRoot, observed, acceptance, newHead, gate, state.Config, nil, nil)
 	if err != nil {
+		if spent && inconclusiveHealFailure(err) {
+			return h.keepSpentRepair(oldHead, err)
+		}
 		return h.fail(observed, request, oldHead, deterministicHealRefusal(err), "fresh acceptance evidence refused", err)
 	}
 	publish := func() error { return h.publish(observed, request, target, newHead, acceptance, receipt, adoptedFrom) }
@@ -496,6 +518,9 @@ func (h *orphanHeal) finish(observed *models.Task, request LifecycleRequest, old
 	if err != nil {
 		if h.published(target, newHead) {
 			return OrphanedBaseHealed, nil // Lost acknowledgement: the write committed.
+		}
+		if spent {
+			return h.keepSpentRepair(oldHead, err)
 		}
 		return h.fail(observed, request, oldHead, false, "", err)
 	}
@@ -613,10 +638,16 @@ func (h *orphanHeal) gitWrite(fn func() error) error {
 // over to failRestored. A failed or refused restore keeps the preparation: the
 // effect is uncertain, and the next invocation settles it from Git.
 func (h *orphanHeal) fail(observed *models.Task, request LifecycleRequest, oldHead string, deterministic bool, reason string, cause error) (OrphanedBaseHealOutcome, error) {
-	if err := h.gitWrite(func() error { return h.restore(oldHead) }); err != nil {
+	if err := h.undo(oldHead); err != nil {
 		return OrphanedBaseHealNotApplicable, err
 	}
 	return h.failRestored(observed, request, deterministic, reason, cause)
+}
+
+// undo restores the submitted HEAD under the halt fence and keeps the
+// preparation.
+func (h *orphanHeal) undo(oldHead string) error {
+	return h.gitWrite(func() error { return h.restore(oldHead) })
 }
 
 // failRestored, once the Git effect is undone, either routes a deterministic
