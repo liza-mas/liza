@@ -126,7 +126,7 @@ func (s *reviewerStrategy) PreWork(ctx context.Context, bb *db.Blackboard, confi
 		logger.Warn("Clean task cleanup error", "error", err)
 	}
 
-	// Run repository cleanup a halt refused, now that the gate admitted work.
+	// Report what a refused cleanup left; nothing is deleted.
 	for _, warning := range ops.DrainRetainedRepositoryEffects(config.ProjectRoot) {
 		logger.Warn("Retained repository cleanup warning", "warning", warning)
 	}

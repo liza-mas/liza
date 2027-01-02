@@ -70,7 +70,7 @@ func TestCleanTaskCleanup_WhilePausedKeepsWorktreeUntilResume(t *testing.T) {
 
 // A cleanup kept while paused can outlive the resume's own drain (its record
 // was written after it). The reviewer's PreWork drains it while RUNNING.
-func TestReviewerPreWork_DrainsRetainedRepositoryCleanupWhileRunning(t *testing.T) {
+func TestReviewerPreWork_DrainDeletesNothingRetained(t *testing.T) {
 	tmpDir := t.TempDir()
 	testhelpers.SetupTestGitRepo(t, tmpDir)
 	statePath, _ := testhelpers.SetupLizaDir(t, tmpDir)
@@ -117,11 +117,11 @@ func TestReviewerPreWork_DrainsRetainedRepositoryCleanupWhileRunning(t *testing.
 		t.Fatalf("PreWork: %v", err)
 	}
 
-	// THEN the kept cleanup has run
-	if _, err := os.Stat(worktreeDir); !os.IsNotExist(err) {
-		t.Fatalf("worktree after PreWork: stat err=%v, want removed", err)
+	// THEN the retained record is consumed and nothing is deleted
+	if _, err := os.Stat(worktreeDir); err != nil {
+		t.Fatalf("PreWork deleted the retained worktree: %v", err)
 	}
-	if out := testhelpers.MustGit(t, tmpDir, "branch", "--list", paths.TaskBranchPrefix+taskID); out != "" {
-		t.Fatalf("branch %s survived PreWork", out)
+	if out := testhelpers.MustGit(t, tmpDir, "branch", "--list", paths.TaskBranchPrefix+taskID); out == "" {
+		t.Fatalf("PreWork deleted the retained branch %s", paths.TaskBranchPrefix+taskID)
 	}
 }

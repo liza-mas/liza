@@ -615,7 +615,7 @@ func resume(projectRoot, changedBy string, origin resumeOrigin, expectedCheckpoi
 	if err != nil {
 		return nil, fmt.Errorf("failed to resume system: %w", err)
 	}
-	// Repository cleanup a halt refused runs now that work is admitted again.
+	// Report what a cleanup refused by the halt left; nothing is deleted.
 	for _, warning := range DrainRetainedRepositoryEffects(projectRoot) {
 		log.Printf("WARNING: %s: %s", resumeOperation, warning)
 	}

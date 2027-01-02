@@ -72,12 +72,16 @@ not tell when the system was quiet. A circuit-breaker trip had the same gap.
    own effects); operator recovery commands. A refused claim or heal write
    fails the step, which retires the claim's preparation or keeps the heal's
    for the next invocation to settle from Git. A cleanup refused by the halt
-   is kept as a record written after its state commit; `resume` and the
-   reviewer's PreWork replay it, worktrees before branches, only while still
-   owed and the branch tip is unchanged. Once its task is terminal or gone, an
-   attempt removal keeps the branch and removes only the directory; an
-   unreadable record is set aside with a warning. A replayed effect is
-   attempted once and its failure warns like the unpaused path. A crash before
+   is kept as a record written after its state commit. `resume` and the
+   reviewer's PreWork read it and delete nothing (2026-12-29: work saved while
+   halted must survive): while the state still owes the removal, they warn
+   with what is left and the commands that remove it, then clear the record.
+   A live
+   task gets no command, because its next claim reuses the same path and
+   branch. The printed worktree removal is not forced. The warning is logged once; a
+   later claim or cleanup of the same task treats what is left as it always
+   did, so save it before the task runs again. An unreadable record is set
+   aside with a warning. A crash before
    the record is written leaves the artifacts on disk, as before this change.
    The automatic resume re-checks the mode in its transaction and never lifts
    a halt.

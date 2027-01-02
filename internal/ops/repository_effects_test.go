@@ -93,9 +93,9 @@ func TestCancelTask_WhilePausedRetainsRepositoryCleanupUntilResume(t *testing.T)
 		t.Fatalf("Resume: %v", err)
 	}
 
-	// THEN the retained cleanup has run and nothing remains retained
-	if worktreeDirExists(t, projectRoot, "task-1") || taskBranchExists(t, projectRoot, "task-1") || taskBranchExists(t, projectRoot, "pred-1") {
-		t.Fatal("retained cleanup did not run after resume")
+	// THEN nothing is deleted and nothing remains retained
+	if !worktreeDirExists(t, projectRoot, "task-1") || !taskBranchExists(t, projectRoot, "task-1") || !taskBranchExists(t, projectRoot, "pred-1") {
+		t.Fatal("resume deleted a worktree or branch")
 	}
 	if n := retainedRepositoryEffectCount(t, projectRoot); n != 0 {
 		t.Fatalf("%d repository effects still retained after resume", n)
@@ -207,9 +207,9 @@ func TestTransitionToNewAttempt_WhilePausedRetainsWorktreeUntilResume(t *testing
 		t.Fatalf("Resume: %v", err)
 	}
 
-	// THEN the retained removal has run
-	if worktreeDirExists(t, projectRoot, "task-1") || taskBranchExists(t, projectRoot, "task-1") {
-		t.Fatal("retained attempt cleanup did not run after resume")
+	// THEN nothing is deleted
+	if !worktreeDirExists(t, projectRoot, "task-1") || !taskBranchExists(t, projectRoot, "task-1") {
+		t.Fatal("resume deleted the attempt's worktree or branch")
 	}
 	if n := retainedRepositoryEffectCount(t, projectRoot); n != 0 {
 		t.Fatalf("%d repository effects still retained after resume", n)
@@ -276,13 +276,9 @@ func TestCleanupRetiredOriginals_WhilePausedRetainedUntilResume(t *testing.T) {
 		t.Fatalf("Resume: %v", err)
 	}
 
-	// THEN the directory is gone and the predecessor branch released; the
-	// retired original's own branch is kept, as before
-	if worktreeDirExists(t, projectRoot, "task-1") || taskBranchExists(t, projectRoot, "pred-1") {
-		t.Fatal("retained transition-pass cleanup did not run after resume")
-	}
-	if !taskBranchExists(t, projectRoot, "task-1") {
-		t.Fatal("retained cleanup deleted the retired original's branch")
+	// THEN nothing is deleted
+	if !worktreeDirExists(t, projectRoot, "task-1") || !taskBranchExists(t, projectRoot, "pred-1") || !taskBranchExists(t, projectRoot, "task-1") {
+		t.Fatal("resume deleted a worktree or branch")
 	}
 }
 

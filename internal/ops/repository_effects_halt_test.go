@@ -137,15 +137,15 @@ func TestClaimTask_PauseWaitsThroughPostWorktreeSetupAndIndexRefresh(t *testing.
 	if _, err := Resume(projectRoot, "human"); err != nil {
 		t.Fatalf("Resume: %v", err)
 	}
-	if worktreeDirExists(t, projectRoot, "task-1") || taskBranchExists(t, projectRoot, "task-1") {
-		t.Fatal("fresh claim rollback did not remove the unowned worktree and branch after resume")
+	if !worktreeDirExists(t, projectRoot, "task-1") || !taskBranchExists(t, projectRoot, "task-1") {
+		t.Fatal("resume deleted the rolled-back claim's worktree or branch")
 	}
 	if got := retainedRepositoryEffectCount(t, projectRoot); got != 0 {
 		t.Fatalf("retained cleanup count after resume = %d, want 0", got)
 	}
 }
 
-func TestClaimTask_FailedAssignmentWhilePausedKeepsWorktreeUntilResume(t *testing.T) {
+func TestClaimTask_FailedAssignmentWhilePausedKeepsWorktreeAfterResume(t *testing.T) {
 	// GIVEN a READY task whose claim provisions a worktree and branch
 	projectRoot := t.TempDir()
 	testhelpers.SetupTestGitRepo(t, projectRoot)
@@ -186,9 +186,9 @@ func TestClaimTask_FailedAssignmentWhilePausedKeepsWorktreeUntilResume(t *testin
 		t.Fatalf("Resume: %v", err)
 	}
 
-	// THEN the rollback has run
-	if worktreeDirExists(t, projectRoot, "task-1") || taskBranchExists(t, projectRoot, "task-1") {
-		t.Fatal("retained claim rollback did not run after resume")
+	// THEN nothing is deleted
+	if !worktreeDirExists(t, projectRoot, "task-1") || !taskBranchExists(t, projectRoot, "task-1") {
+		t.Fatal("resume deleted the rolled-back claim's worktree or branch")
 	}
 	if records := retainedRecordFiles(t, projectRoot, ".json"); len(records) != 0 {
 		t.Fatalf("records still retained after resume: %v", records)
@@ -273,7 +273,7 @@ func TestDeferredValidationGitStepHoldsTheHaltBarrier(t *testing.T) {
 	}
 }
 
-func TestDrainRetainedAttemptOfRetiredTaskRemovesOnlyTheDirectory(t *testing.T) {
+func TestDrainRetainedAttemptOfRetiredTaskDeletesNothing(t *testing.T) {
 	// GIVEN a rollover whose worktree removal a pause retained
 	projectRoot, statePath := setupTransitionTest(t)
 	testhelpers.CreateTestWorktree(t, projectRoot, "task-1")
@@ -301,10 +301,9 @@ func TestDrainRetainedAttemptOfRetiredTaskRemovesOnlyTheDirectory(t *testing.T) 
 		t.Fatalf("Resume: %v", err)
 	}
 
-	// THEN the directory is gone and the branch, which successors may need,
-	// is kept
-	if worktreeDirExists(t, projectRoot, "task-1") {
-		t.Fatal("the retired attempt's worktree directory was left on disk")
+	// THEN both stay
+	if !worktreeDirExists(t, projectRoot, "task-1") {
+		t.Fatal("resume deleted the retired attempt's worktree directory")
 	}
 	if !taskBranchExists(t, projectRoot, "task-1") {
 		t.Fatal("the replay deleted a superseded task's branch")
@@ -335,9 +334,9 @@ func TestDrainRetainedRepositoryEffects_SetsAsideUnreadableRecord(t *testing.T) 
 	// WHEN retained effects drain
 	warnings := DrainRetainedRepositoryEffects(projectRoot)
 
-	// THEN the valid record drains, and the empty one is set aside with a
-	// warning
-	if worktreeDirExists(t, projectRoot, "task-1") {
+	// THEN the valid record drains with a warning and deletes nothing, and the
+	// empty one is set aside
+	if !worktreeDirExists(t, projectRoot, "task-1") || !strings.Contains(strings.Join(warnings, "\n"), "worktree remove") {
 		t.Fatalf("a valid record behind an unreadable one did not drain (warnings %v)", warnings)
 	}
 	if records := retainedRecordFiles(t, projectRoot, ".json"); len(records) != 0 {

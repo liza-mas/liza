@@ -9,8 +9,7 @@ import (
 // already present, and it leaves a worktree alone when another claimer won.
 // The removal is an attempt cleanup under the halt fence; the claim's task
 // lock is held, as a rollover holds it. A halt retains it, and the replay
-// removes them only while the task is still live, unassigned and records no
-// worktree. Cleanup errors are logged as warnings; the returned claim error
+// deletes nothing. Cleanup errors are logged as warnings; the returned claim error
 // conveys the failure.
 func (op *claimOperation) cleanupFailedClaim(worktreeCreated bool) {
 	if !worktreeCreated {

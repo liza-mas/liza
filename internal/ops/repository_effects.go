@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 
 	"github.com/liza-mas/liza/internal/archiveobject"
@@ -28,10 +27,10 @@ import (
 // orphaned-base heal, deferred-validation lane steps and the retirement
 // cleanups below. In a halt mode, or when the state cannot be read, a write is
 // refused before it starts. A refused retirement cleanup is retained: it is
-// recorded under the state directory after its state commit and replayed
-// under the same fence once work is admitted again, while still owed. The
-// merge's own retirement is not fenced: a merge prepared before the halt
-// finishes.
+// recorded under the state directory after its state commit. Once work is
+// admitted again it is read under the same fence; it deletes nothing and
+// warns about what is left. The merge's own retirement is not fenced: a merge
+// prepared before the halt finishes.
 
 // repositoryEffectOperation labels the fence's lock hold.
 const repositoryEffectOperation = "repository-cleanup"
@@ -66,7 +65,7 @@ type repositoryEffect struct {
 	TaskID string               `json:"task_id"`
 	Kind   repositoryEffectKind `json:"kind"`
 	// BranchTip is the task branch's commit when an own-branch deletion was
-	// retained; the replay keeps a branch that moved since.
+	// retained.
 	BranchTip string `json:"branch_tip,omitempty"`
 	// BranchTips binds every branch a retained effect may delete to the tip
 	// observed when the obligation was recorded.
@@ -163,7 +162,7 @@ func runRepositoryEffects(bb *db.Blackboard, projectRoot string, effects []repos
 	}
 	ran := true
 	for _, record := range records {
-		applied, replayWarnings, replayErr := replayRetainedRepositoryEffect(bb, projectRoot, record)
+		applied, replayWarnings, replayErr := replayRetainedRepositoryEffect(projectRoot, record)
 		warnings = append(warnings, replayWarnings...)
 		if replayErr != nil {
 			return false, warnings
@@ -189,52 +188,12 @@ func applyRepositoryEffect(bb *db.Blackboard, gw *git.Git, effect repositoryEffe
 			return []string{fmt.Sprintf("failed to remove worktree directory of %s: %v", effect.TaskID, err)}
 		}
 	case repositoryEffectOwnBranch:
-		if !effect.BranchTipsCaptured {
-			return deleteOwnTaskBranch(gw, effect.TaskID)
-		}
-		return deleteRetainedBranch(gw, paths.TaskBranchPrefix+effect.TaskID, effect.BranchTip)
+		return deleteOwnTaskBranch(gw, effect.TaskID)
 	case repositoryEffectPredecessorBranches:
-		if effect.BranchTipsCaptured {
-			return cleanupPredecessorBranches(bb, gw, effect.TaskID, effect.BranchTips)
-		}
 		return cleanupPredecessorBranches(bb, gw, effect.TaskID)
 	case repositoryEffectAttemptWorktree:
-		if !effect.BranchTipsCaptured {
-			if err := gw.RemoveWorktree(effect.TaskID); err != nil {
-				return []string{fmt.Sprintf("failed to remove worktree for task %s: %v", effect.TaskID, err)}
-			}
-			return nil
-		}
-		branch := paths.TaskBranchPrefix + effect.TaskID
-		tip, ok := effect.BranchTips[branch]
-		if !ok || tip == "" {
-			return []string{fmt.Sprintf("kept worktree for %s: branch tip was not captured when cleanup was retained", effect.TaskID)}
-		}
-		if err := ensureRetainedBranchTip(gw, branch, tip); err != nil {
-			return []string{err.Error()}
-		}
-		worktrees, err := gw.ListWorktrees()
-		if err != nil {
-			return []string{fmt.Sprintf("kept worktree for %s: cannot verify branch checkouts: %v", effect.TaskID, err)}
-		}
-		ownWorktree, err := filepath.EvalSymlinks(gw.GetWorktreePath(effect.TaskID))
-		if err != nil {
-			return []string{fmt.Sprintf("kept worktree for %s: cannot resolve its path: %v", effect.TaskID, err)}
-		}
-		for _, worktree := range worktrees {
-			if worktree.Branch != branch {
-				continue
-			}
-			otherWorktree, pathErr := filepath.EvalSymlinks(worktree.Path)
-			if pathErr != nil || filepath.Clean(otherWorktree) != filepath.Clean(ownWorktree) {
-				return []string{fmt.Sprintf("kept worktree for %s: branch %s is checked out in another or unreadable worktree", effect.TaskID, branch)}
-			}
-		}
-		if err := gw.RemoveWorktreeDir(effect.TaskID); err != nil {
+		if err := gw.RemoveWorktree(effect.TaskID); err != nil {
 			return []string{fmt.Sprintf("failed to remove worktree for task %s: %v", effect.TaskID, err)}
-		}
-		if err := gw.DeleteBranchIfMatches(branch, tip); err != nil {
-			return []string{fmt.Sprintf("kept branch %s after worktree cleanup: %v", branch, err)}
 		}
 	default:
 		return []string{fmt.Sprintf("unknown repository cleanup %q for %s", effect.Kind, effect.TaskID)}
@@ -242,36 +201,12 @@ func applyRepositoryEffect(bb *db.Blackboard, gw *git.Git, effect repositoryEffe
 	return nil
 }
 
-func ensureRetainedBranchTip(gw *git.Git, branch, expected string) error {
-	actual, err := gw.GetCommitSHA(taskBranchRefPrefix + branch)
-	if err != nil {
-		return fmt.Errorf("kept branch %s: tip is unreadable: %w", branch, err)
-	}
-	if actual != expected {
-		return fmt.Errorf("kept branch %s: it moved from %s to %s since cleanup was retained", branch, shortSHA(expected), shortSHA(actual))
-	}
-	return nil
-}
-
-func deleteRetainedBranch(gw *git.Git, branch, expected string) []string {
-	if expected == "" {
-		return []string{fmt.Sprintf("kept branch %s: tip was not captured when cleanup was retained", branch)}
-	}
-	if err := ensureRetainedBranchTip(gw, branch, expected); err != nil {
-		return []string{err.Error()}
-	}
-	if err := gw.DeleteBranchIfMatches(branch, expected); err != nil {
-		return []string{fmt.Sprintf("kept branch %s: %v", branch, err)}
-	}
-	return nil
-}
-
 // replayedRepositoryEffect returns the effect a retained record still owes
 // under the current state. A task that is live again owns its artifacts: a
 // worktree or branch effect for a non-terminal task is dropped, and an attempt
-// removal only applies while the next attempt is unclaimed and unprovisioned.
-// Once the task is terminal or gone, an attempt removal keeps the branch,
-// which successors may need, and removes only the directory.
+// removal is only owed while the next attempt is unclaimed and unprovisioned.
+// Once the task is terminal or gone, an attempt removal leaves the branch to
+// its successors and concerns only the directory.
 func replayedRepositoryEffect(state *models.State, effect repositoryEffect) (repositoryEffect, bool) {
 	task := state.FindTask(effect.TaskID)
 	retired := task == nil || task.Status.IsTerminal()
@@ -362,23 +297,7 @@ func captureRepositoryEffectBranchTips(projectRoot string, effect repositoryEffe
 		if err != nil {
 			return nil, fmt.Errorf("read state to retain predecessor cleanup: %w", err)
 		}
-		for i := range state.Tasks {
-			predecessor := &state.Tasks[i]
-			if predecessor.Status != models.TaskStatusSuperseded || !slices.Contains(predecessor.SupersededBy, effect.TaskID) {
-				continue
-			}
-			allTerminal := true
-			for _, successorID := range predecessor.SupersededBy {
-				successor := state.FindTask(successorID)
-				if successor == nil || !successor.Status.IsTerminal() {
-					allTerminal = false
-					break
-				}
-			}
-			if allTerminal {
-				branches = append(branches, paths.TaskBranchPrefix+predecessor.ID)
-			}
-		}
+		branches = predecessorBranchesOwed(state, effect.TaskID)
 	}
 	for _, branch := range branches {
 		exists, err := gw.BranchExists(branch)
@@ -570,7 +489,7 @@ func readRetainedRepositoryEffect(path string) (repositoryEffect, error) {
 		return effect, err
 	}
 	// Every decoded disk record is retained, whether it uses the current
-	// envelope or a legacy flat shape. Missing tip evidence must fail closed.
+	// envelope or a legacy flat shape.
 	effect.BranchTipsCaptured = true
 	if effect.BranchTip != "" && len(effect.BranchTips) == 0 {
 		effect.BranchTips = map[string]string{paths.TaskBranchPrefix + effect.TaskID: effect.BranchTip}
@@ -598,12 +517,12 @@ func retainedRepositoryEffectID(path string) (string, error) {
 	return envelope.ID, nil
 }
 
-// replayRetainedRepositoryEffect applies a retained record under the fence
-// if the state still owes it, then clears the record under the same hold. It
-// reports whether the effect was applied; err is the fence's refusal, which
-// keeps the record. A replayed effect is attempted once: its failure warns
-// like the unpaused path.
-func replayRetainedRepositoryEffect(bb *db.Blackboard, projectRoot string, record retainedRepositoryEffect) (bool, []string, error) {
+// replayRetainedRepositoryEffect looks at a retained record under the fence.
+// It deletes no worktree or branch: it warns how to remove what the state
+// still owes, then clears the record under the same hold. It reports whether
+// nothing is left to remove; err is the fence's refusal, which keeps the
+// record.
+func replayRetainedRepositoryEffect(projectRoot string, record retainedRepositoryEffect) (bool, []string, error) {
 	var applied bool
 	var warnings []string
 	err := withRepositoryEffectRecordLock(record.path, func() error {
@@ -621,8 +540,11 @@ func replayRetainedRepositoryEffect(bb *db.Blackboard, projectRoot string, recor
 				return
 			}
 			if effect, owed := replayedRepositoryEffect(state, currentEffect); owed {
-				applied = true
-				warnings = append(warnings, applyRepositoryEffect(bb, git.New(projectRoot), effect)...)
+				if warning := keptRetainedEffect(projectRoot, state, effect); warning != "" {
+					warnings = append(warnings, warning)
+				} else {
+					applied = true
+				}
 			}
 			if removeErr := os.Remove(record.path); removeErr != nil && !stderrors.Is(removeErr, os.ErrNotExist) {
 				warnings = append(warnings, fmt.Sprintf("failed to clear retained %s cleanup of %s: %v", currentEffect.Kind, currentEffect.TaskID, removeErr))
@@ -632,18 +554,17 @@ func replayRetainedRepositoryEffect(bb *db.Blackboard, projectRoot string, recor
 	return applied, warnings, err
 }
 
-// DrainRetainedRepositoryEffects replays the repository effects a halt
-// refused, each under the same fence, and returns warnings. It stops at the
-// first record still refused; that one and the rest stay retained.
+// DrainRetainedRepositoryEffects looks at the repository effects a halt
+// refused, each under the same fence, and returns warnings; it deletes no
+// worktree or branch. It stops at the first record still refused; that one and the rest stay retained.
 func DrainRetainedRepositoryEffects(projectRoot string) []string {
 	records, warnings := listRetainedRepositoryEffects(projectRoot)
 	statePath := paths.New(projectRoot).StatePath()
-	bb := db.For(statePath)
 	for _, record := range records {
 		var replayWarnings []string
 		replay := func() error {
 			var err error
-			_, replayWarnings, err = replayRetainedRepositoryEffect(bb, projectRoot, record)
+			_, replayWarnings, err = replayRetainedRepositoryEffect(projectRoot, record)
 			return err
 		}
 		var err error

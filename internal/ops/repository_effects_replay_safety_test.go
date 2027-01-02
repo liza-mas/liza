@@ -88,7 +88,7 @@ func TestReplayRetainedRepositoryEffects_StaleCopiesCannotConsumeReplacement(t *
 		t.Fatalf("collect record: records=%d warnings=%v", len(records), warnings)
 	}
 	stale := records[0]
-	if _, _, err := replayRetainedRepositoryEffect(db.For(paths.New(projectRoot).StatePath()), projectRoot, first); err != nil {
+	if _, _, err := replayRetainedRepositoryEffect(projectRoot, first); err != nil {
 		t.Fatal(err)
 	}
 	second, kept, err := retainRepositoryEffect(projectRoot, effect)
@@ -98,27 +98,11 @@ func TestReplayRetainedRepositoryEffects_StaleCopiesCannotConsumeReplacement(t *
 	if stale.id == second.id {
 		t.Fatal("identical replacement reused the prior record identity")
 	}
-	if _, _, err := replayRetainedRepositoryEffect(db.For(paths.New(projectRoot).StatePath()), projectRoot, stale); err != nil {
+	if _, _, err := replayRetainedRepositoryEffect(projectRoot, stale); err != nil {
 		t.Fatal(err)
 	}
 	if n := retainedRepositoryEffectCount(t, projectRoot); n != 1 {
 		t.Fatalf("stale copy consumed replacement; retained count = %d", n)
-	}
-}
-
-func TestDeleteBranchIfMatches_RefusesMovedTip(t *testing.T) {
-	projectRoot := t.TempDir()
-	testhelpers.SetupTestGitRepo(t, projectRoot)
-	branch := paths.TaskBranchPrefix + "conditional"
-	testhelpers.MustGit(t, projectRoot, "branch", branch)
-	expected := testhelpers.MustGit(t, projectRoot, "rev-parse", "refs/heads/"+branch)
-	rescued := advanceTaskBranch(t, projectRoot, branch)
-	if err := git.New(projectRoot).DeleteBranchIfMatches(branch, expected); err == nil {
-		t.Fatal("conditional deletion succeeded after the branch tip moved")
-	}
-	got := testhelpers.MustGit(t, projectRoot, "rev-parse", "refs/heads/"+branch)
-	if got != rescued {
-		t.Fatalf("branch tip = %s, want rescued commit %s", got, rescued)
 	}
 }
 
@@ -194,12 +178,12 @@ func TestReplayRetainedRepositoryEffects_MissingCapturedTipsFailsClosed(t *testi
 	if len(warnings) != 0 || len(records) != 1 {
 		t.Fatalf("records=%v warnings=%v", records, warnings)
 	}
-	applied, _, err := replayRetainedRepositoryEffect(db.For(paths.New(projectRoot).StatePath()), projectRoot, records[0])
+	applied, _, err := replayRetainedRepositoryEffect(projectRoot, records[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !applied {
-		t.Fatal("retained attempt effect was not eligible for replay")
+	if applied {
+		t.Fatal("replay reported nothing left while the branch is still there")
 	}
 	if got := testhelpers.MustGit(t, projectRoot, "rev-parse", "refs/heads/"+branch); got != rescuedTip {
 		t.Fatalf("record missing the captured flag deleted rescued branch: tip=%s, want %s", got, rescuedTip)

@@ -56,14 +56,14 @@ func TestRetainedRepositoryEffect_LongTaskIDRetainsListsAndDrains(t *testing.T) 
 	if len(warnings) != 0 || len(records) != 1 || records[0].effect.TaskID != taskID {
 		t.Fatalf("records=%d warnings=%v, want the long TaskID record", len(records), warnings)
 	}
-	if warnings := DrainRetainedRepositoryEffects(projectRoot); len(warnings) != 0 {
-		t.Fatalf("drain long TaskID cleanup: %v", warnings)
+	if warnings := DrainRetainedRepositoryEffects(projectRoot); len(warnings) != 1 || !strings.Contains(warnings[0], branch) {
+		t.Fatalf("drain long TaskID cleanup: %v, want one warning naming the branch", warnings)
 	}
-	if worktreeDirExists(t, projectRoot, taskID) {
-		t.Fatal("long TaskID worktree still exists after drain")
+	if !worktreeDirExists(t, projectRoot, taskID) {
+		t.Fatal("drain deleted the long TaskID worktree")
 	}
-	if exists, err := gitBranchExistsForEffectTest(projectRoot, branch); err != nil || exists {
-		t.Fatalf("long TaskID branch after drain: exists=%v err=%v, want deleted", exists, err)
+	if exists, err := gitBranchExistsForEffectTest(projectRoot, branch); err != nil || !exists {
+		t.Fatalf("long TaskID branch after drain: exists=%v err=%v, want kept", exists, err)
 	}
 	if records, warnings := listRetainedRepositoryEffects(projectRoot); len(warnings) != 0 || len(records) != 0 {
 		t.Fatalf("records after drain=%d warnings=%v, want empty", len(records), warnings)
