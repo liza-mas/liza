@@ -16,7 +16,8 @@ import (
 	"github.com/liza-mas/liza/internal/testhelpers"
 )
 
-func TestReservationOnlyWriterFencedUntilArchitectureCorrectionAdopted(t *testing.T) {
+func setupArchitectureAmendmentCLI(t *testing.T) (string, string) {
+	t.Helper()
 	root, statePath := setupAmendmentCLI(t)
 	const carrier = "specs/architecture.md"
 	writeAmendmentFile(t, root, carrier, "# Architecture\n\n## Scope One\nOwned boundary.\n\n### CONTRACT\nCallers use the reviewed interface.\n")
@@ -25,7 +26,6 @@ func TestReservationOnlyWriterFencedUntilArchitectureCorrectionAdopted(t *testin
 	review := testhelpers.MustGit(t, root, "rev-parse", "HEAD")
 	testhelpers.MustGit(t, root, "branch", "-f", "integration", review)
 	if err := db.For(statePath).Modify(func(s *models.State) error {
-		s.Agents["coder-3"] = mutationTestAgent("coder")
 		for _, role := range []string{"architect", "architecture-reviewer"} {
 			s.Agents[role+"-1"] = mutationTestAgent(role)
 		}
@@ -34,11 +34,23 @@ func TestReservationOnlyWriterFencedUntilArchitectureCorrectionAdopted(t *testin
 		parent.ArchRef = carrier + "#Scope One"
 		parent.Output = []models.OutputEntry{{Desc: "implement boundary", DoneWhen: "reviewed", Scope: "boundary", SpecRef: parent.SpecRef, ArchRef: parent.ArchRef}}
 		parent.ReviewCommit, parent.MergeCommit = &review, &review
-		parent.TransitionsExecuted = map[string]bool{"architecture-to-code-plan": true}
 		s.FindTask("started-consumer").ProviderDependencies[0].Transition = "architecture-to-code-plan"
 		for i := range parent.History {
 			parent.History[i].Commit = &review
 		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return root, statePath
+}
+
+func TestReservationOnlyWriterFencedUntilArchitectureCorrectionAdopted(t *testing.T) {
+	root, statePath := setupArchitectureAmendmentCLI(t)
+	if err := db.For(statePath).Modify(func(s *models.State) error {
+		s.Agents["coder-3"] = mutationTestAgent("coder")
+		parent := s.FindTask("original")
+		parent.TransitionsExecuted = map[string]bool{"architecture-to-code-plan": true}
 		now := time.Now().UTC()
 		child := testhelpers.BuildTaskByStatus("original-cp-0", models.TaskStatusMerged, now)
 		child.Type, child.RolePair = models.TaskTypePlanning, "code-planning-pair"
@@ -97,6 +109,16 @@ func TestReservationOnlyWriterFencedUntilArchitectureCorrectionAdopted(t *testin
 	}
 	// The fenced original is already expanded. Its correction still uses the
 	// ordinary independent architecture review and merge lifecycle.
+	prepareArchitectureCorrectionCLI(t, root, statePath, correction)
+	applyArchitectureCorrectionCLI(t, root, statePath, correction)
+	runAmendmentCLI(t, root, "claim-task", "reservation-ready", "coder-3", "--json")
+	runAmendmentCLI(t, root, "write-checkpoint", "reservation-running", "--intent", "Document reviewed boundary", "--validation-plan", "Review boundary documentation", "--files-to-modify", "README.md", "--tdd-not-required", "Documentation-only candidate; this test covers lifecycle admission", "--agent-id", "coder-1", "--json")
+	runAmendmentCLI(t, root, "submit-for-review", "reservation-running", "HEAD", "--agent-id", "coder-1", "--json")
+}
+
+func prepareArchitectureCorrectionCLI(t *testing.T, root, statePath, correction string) {
+	t.Helper()
+	const carrier = "specs/architecture.md"
 	runAmendmentCLI(t, root, "claim-task", correction, "architect-1", "--json")
 	runAmendmentCLI(t, root, "write-checkpoint", correction, "--intent", "Correct interface prose", "--validation-plan", "Review unchanged ownership and allocation", "--files-to-modify", carrier, "--tdd-not-required", "Reviewed planning prose; this test exercises adoption", "--agent-id", "architect-1", "--json")
 	task := readState(t, statePath).FindTask(correction)
@@ -107,6 +129,10 @@ func TestReservationOnlyWriterFencedUntilArchitectureCorrectionAdopted(t *testin
 	writeAmendmentFile(t, wt, carrier, "# Architecture\n\n## Scope One\nOwned boundary.\n\n### CONTRACT\nCallers use the clarified reviewed interface.\n")
 	testhelpers.MustGit(t, wt, "add", carrier)
 	testhelpers.MustGit(t, wt, "commit", "-m", "fix: clarify existing interface contract", "-m", "Prevention-Cause: the handler had no error path\nPrevention-Concept: internal/handler/handler.go#Handle\nPrevention-Disposition: removed\nPrevention-Class: gap")
+}
+
+func applyArchitectureCorrectionCLI(t *testing.T, root, statePath, correction string) {
+	t.Helper()
 	manifest, err := json.Marshal(readState(t, statePath).FindTask("original").Output)
 	if err != nil {
 		t.Fatal(err)
@@ -121,11 +147,8 @@ func TestReservationOnlyWriterFencedUntilArchitectureCorrectionAdopted(t *testin
 	if _, err := ops.ClaimReviewerTask(ops.ClaimReviewerTaskInput{ProjectRoot: root, TaskID: correction, AgentID: reviewer.ID, Role: "architecture-reviewer", Authority: &reviewer}); err != nil {
 		t.Fatal(err)
 	}
-	review = *readState(t, statePath).FindTask(correction).ReviewCommit
+	review := *readState(t, statePath).FindTask(correction).ReviewCommit
 	runAmendmentCLI(t, root, "submit-verdict", correction, "APPROVED", "--review-commit", review, "--agent-id", reviewer.ID, "--json")
 	runAmendmentCLI(t, root, "wt-merge", correction, "--agent-id", reviewer.ID, "--json")
 	runAmendmentCLI(t, root, "amend-plan", "original", "--apply", correction, "--agent-id", "orchestrator-1", "--json")
-	runAmendmentCLI(t, root, "claim-task", "reservation-ready", "coder-3", "--json")
-	runAmendmentCLI(t, root, "write-checkpoint", "reservation-running", "--intent", "Document reviewed boundary", "--validation-plan", "Review boundary documentation", "--files-to-modify", "README.md", "--tdd-not-required", "Documentation-only candidate; this test covers lifecycle admission", "--agent-id", "coder-1", "--json")
-	runAmendmentCLI(t, root, "submit-for-review", "reservation-running", "HEAD", "--agent-id", "coder-1", "--json")
 }

@@ -546,7 +546,7 @@ func validateOutputSupersedes(state *models.State, plan *models.Task, consumerRo
 		return &PreconditionError{Reason: fmt.Sprintf("output[%d].supersedes references non-existent task %q", index, id)}
 	case id == plan.ID:
 		return &PreconditionError{Reason: fmt.Sprintf("output[%d].supersedes cannot name the planning task itself %q", index, id)}
-	case original.Status.IsTerminal():
+	case original.Status.IsTerminal() && !amendsCompletedReplacement(state, plan, original):
 		return &PreconditionError{Reason: fmt.Sprintf("output[%d].supersedes references terminal task %q (status: %s); delivered or retired work is not replaced", index, id, original.Status)}
 	case !slices.Contains(consumerRolePairs, original.RolePair):
 		return &PreconditionError{Reason: fmt.Sprintf("output[%d].supersedes references %q in role pair %q; this output generates %v children", index, id, original.RolePair, consumerRolePairs)}
@@ -562,4 +562,21 @@ func validateOutputSupersedes(state *models.State, plan *models.Task, consumerRo
 		}
 	}
 	return nil
+}
+
+// A strict amendment must repeat the replacement its parent plan already made.
+// prepareCheckedSetTaskOutput verifies the pending link and entire manifest
+// under the same lock before the write (ADR-0198).
+func amendsCompletedReplacement(state *models.State, plan, original *models.Task) bool {
+	if original.Status != models.TaskStatusSuperseded || plan.AmendsPlan == "" ||
+		(plan.AmendmentMode != models.PlanAmendmentContract && plan.AmendmentMode != models.PlanAmendmentPreserveIdentity) {
+		return false
+	}
+	for _, id := range original.SupersededBy {
+		child := state.FindTask(id)
+		if child != nil && optionalValue(child.Supersedes) == original.ID && slices.Contains(child.EffectiveParentTasks(), plan.AmendsPlan) {
+			return true
+		}
+	}
+	return false
 }

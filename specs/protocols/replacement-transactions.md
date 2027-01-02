@@ -273,7 +273,8 @@ so the retirement barrier sees the original as already retired into it;
 direct declarations and splits keep their barriers. A failure discards
 placement, cap and history changes with the rest of the candidate.
 
-Eligibility is `replace-task`'s source rule: role-pair initial or rejected,
+For a new replacement, eligibility follows the `replace-task` source rule.
+The original must be in the role pair's initial or rejected state,
 `BLOCKED`, or `INTEGRATION_FAILED`, in the child's role pair. It is judged
 three times:
 
@@ -282,6 +283,13 @@ three times:
 | `set-task-output` | Refused (`supersedes` named in the reason); also when the entry's `task_depends_on` names its own original | Accepted |
 | Hand-off classification ([ADR-0159](../architecture/ADR/0159-orchestrator-plan-handoff-disposition.md)) | `needs_review` reports it as the blocker, so `plan-check --pass` is refused; a passed plan becomes `needs_reconciliation`: replan it. A delivered (`MERGED`) original means the plan is stale; delivered work is never superseded | A passed plan waits (`waiting_upstream`); a pass is not refused |
 | Generation (under the state lock) | Transition refused | Transition refused (reachable only through operator admission) |
+
+For a pending `--contract` or `--preserve-output-identity` correction,
+`set-task-output` accepts a historical `supersedes` in the unchanged manifest
+when the `SUPERSEDED` task lists a successor that points back to it and
+belongs to the amended plan. The correction goes through independent review
+and apply without generating another child or repeating the replacement
+([ADR-0198](../architecture/ADR/0198-frozen-interface-corrections-and-direct-coding-allocation.md)).
 
 Generation can also refuse a plan the classifier passed: when the candidate
 fails validation on pre-existing unrelated corruption, on a cycle the planner
