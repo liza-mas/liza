@@ -158,7 +158,9 @@ func TestAwaitRoleGate_StopDuringAutoResumeIsNotRetried(t *testing.T) {
 		return result, err
 	})
 
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	// Stop and AutoResume perform real state and Git writes before the next gate
+	// read. Bound a hung test while allowing that work to finish on busy runners.
+	ctx, cancel := context.WithTimeout(context.Background(), supervisorRunHangGuard)
 	defer cancel()
 	stop, err := awaitRoleGate(ctx, root, "orchestrator", noHeartbeatFailure)
 

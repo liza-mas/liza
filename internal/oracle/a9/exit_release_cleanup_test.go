@@ -113,9 +113,12 @@ func TestOracleA9ExitReleaseCleanup(t *testing.T) {
 		t.Fatal("A9 exit-release probe: working directory")
 	}
 	orchGuard(t)
-	env, err := oracle.ChildEnv(oracle.EnvBase{Home: os.Getenv("HOME"), Path: os.Getenv("PATH"), Tmp: t.TempDir()}, exitReleaseProbeVar+"=1")
+	// The isolation parent already built this CLI. Preserve that exact build in
+	// the nested probe instead of linking it again inside the cleanup deadline.
+	prebuilt := oracle.PrebuiltCLIEnv(t, "./cmd/liza")
+	env, err := oracle.ChildEnv(oracle.EnvBase{Home: os.Getenv("HOME"), Path: os.Getenv("PATH"), Tmp: t.TempDir()}, exitReleaseProbeVar+"=1", prebuilt)
 	if err != nil {
-		t.Fatal("A9 exit-release probe: environment")
+		t.Fatalf("A9 exit-release probe: prepare child environment: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
@@ -157,10 +160,9 @@ func TestOracleA9ExitReleaseCleanupProbe(t *testing.T) {
 	if os.Getenv(exitReleaseProbeVar) == "" {
 		t.Skip("probe of TestOracleA9ExitReleaseCleanup")
 	}
-	// The probe owns its descendants from its first process start. The CLI build
-	// runs `go build`, whose once-a-day telemetry child is detached (setsid) and
-	// outlives it; without this, the parent test, already a subreaper, adopts that
-	// child and counts it as a probe leak.
+	// Own descendants before scenario setup. A direct run of this probe can
+	// build its CLI, whose telemetry child detaches and outlives go build. The
+	// cleanup must reap it before the parent checks for leaked descendants.
 	orchGuard(t)
 	for _, mode := range []string{"failed", "cancelled", "deadline"} {
 		t.Run(mode, func(t *testing.T) {

@@ -26,6 +26,17 @@ const prebuiltEnv = "ORACLE_PREBUILT_CLI"
 // parent to report its outcome.
 const isolateMargin = 10 * time.Second
 
+// PrebuiltCLIEnv builds or reuses the requested CLIs and formats the complete
+// environment pair that hands those exact binaries to a nested test process.
+func PrebuiltCLIEnv(t testing.TB, mainPkgs ...string) string {
+	t.Helper()
+	prebuilt := make([]string, 0, len(mainPkgs))
+	for _, pkg := range mainPkgs {
+		prebuilt = append(prebuilt, pkg+"="+BuildCLI(t, pkg))
+	}
+	return prebuiltEnv + "=" + strings.Join(prebuilt, string(os.PathListSeparator))
+}
+
 // Isolate runs the calling top-level test in a child process of its own and
 // reports whether the caller is the parent, which must then return at once:
 //
@@ -56,10 +67,7 @@ func Isolate(t *testing.T, mainPkgs ...string) bool {
 		t.Fatal("oracle: Isolate needs a top-level test")
 	}
 	t.Parallel()
-	prebuilt := make([]string, 0, len(mainPkgs))
-	for _, pkg := range mainPkgs {
-		prebuilt = append(prebuilt, pkg+"="+BuildCLI(t, pkg))
-	}
+	prebuilt := PrebuiltCLIEnv(t, mainPkgs...)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatalf("oracle: test executable: %v", err)
@@ -92,7 +100,7 @@ func Isolate(t *testing.T, mainPkgs ...string) bool {
 		args = append(args, "-test.timeout="+max(time.Until(deadline)-isolateMargin, time.Second).String())
 	}
 	cmd := exec.CommandContext(ctx, exe, args...)
-	cmd.Env = append(os.Environ(), IsolateEnv+"="+t.Name(), prebuiltEnv+"="+strings.Join(prebuilt, string(os.PathListSeparator)))
+	cmd.Env = append(os.Environ(), IsolateEnv+"="+t.Name(), prebuilt)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("oracle: isolated %s failed: %v\n%s", t.Name(), err, out)

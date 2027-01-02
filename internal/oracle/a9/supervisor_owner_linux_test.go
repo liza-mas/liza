@@ -162,11 +162,14 @@ func TestOracleA9SupervisorOwnershipFailure(t *testing.T) {
 		t.Fatal("A9 owner probe: test executable")
 	}
 	root := t.TempDir()
+	// Reuse the isolated parent's CLI. A fresh build in the probe's clean
+	// environment can time out before the controlled failure ever runs.
+	prebuilt := oracle.PrebuiltCLIEnv(t, "./cmd/liza")
 	env, err := oracle.ChildEnv(oracle.EnvBase{
 		Home: os.Getenv("HOME"), Path: os.Getenv("PATH"), Tmp: root,
-	}, ownerProbeVar+"=1")
+	}, ownerProbeVar+"=1", prebuilt)
 	if err != nil {
-		t.Fatal("A9 owner probe: environment")
+		t.Fatalf("A9 owner probe: prepare child environment: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

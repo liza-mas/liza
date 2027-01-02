@@ -325,12 +325,23 @@ exec sleep 60
 	config := f.config(t, "codex", nil)
 	config.LLMAgent, config.ExecutionTimeout = loggedCLIAgent(t), 30*time.Second
 	config.LogPath = paths.New(f.projectRoot).LogPath()
+	// This test launches a real process, including Codex hook discovery. Give it
+	// time to print its refusal under the race detector before testing the stall.
+	config.ExecutionProgressTimeout = 2 * time.Second
 
 	launch := &sessionLaunch{}
+	started := time.Now()
 	exitCode, _, _, err := executeLaunch(context.Background(), config, "prompt", nil, f.taskID, models.Config{}, launch)
+	elapsed := time.Since(started)
 
 	if err != nil || exitCode == 0 || launch.policyRefusal != policyRefusalWording {
 		t.Fatalf("executeLaunch = exit %d, %v, refusal %q; want a refused session", exitCode, err, launch.policyRefusal)
+	}
+	if !strings.Contains(readAlerts(t, f.projectRoot), alertCategoryProgressTimeout) {
+		t.Fatal("expected the progress watchdog to stop the stalled session")
+	}
+	if elapsed >= config.ExecutionTimeout/2 {
+		t.Fatalf("stalled session lasted %s, want watchdog cancellation before %s", elapsed, config.ExecutionTimeout/2)
 	}
 	if task := f.task(t); task.Status != models.TaskStatusImplementing || task.AssignedTo == nil {
 		t.Fatalf("task = %s assigned %v, want the claim still held", task.Status, task.AssignedTo)

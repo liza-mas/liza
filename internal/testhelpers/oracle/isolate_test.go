@@ -136,6 +136,45 @@ func TestPrebuiltCLI(t *testing.T) {
 	}
 }
 
+func TestPrebuiltCLIEnv(t *testing.T) {
+	const first = "./cmd/a=/fixture/first CLI"
+	const second = "./cmd/b=/fixture/second=CLI"
+	sep := string(os.PathListSeparator)
+	for _, tc := range []struct {
+		name     string
+		packages []string
+		want     string
+	}{
+		{"empty", nil, ""},
+		{"one", []string{"./cmd/a"}, first},
+		{"several", []string{"./cmd/b", "./cmd/a"}, second + sep + first},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// These explicit fixture entries let BuildCLI reuse the parent's paths.
+			t.Setenv(prebuiltEnv, first+sep+second)
+			pair := PrebuiltCLIEnv(t, tc.packages...)
+			name, value, ok := strings.Cut(pair, "=")
+			if !ok || name != prebuiltEnv || value != tc.want {
+				t.Fatal("prebuilt CLI environment serialization differs from the fixture")
+			}
+			t.Setenv(prebuiltEnv, value)
+			for _, pkg := range tc.packages {
+				got, found := prebuiltCLI(pkg)
+				want := "/fixture/first CLI"
+				if pkg == "./cmd/b" {
+					want = "/fixture/second=CLI"
+				}
+				if !found || got != want {
+					t.Fatal("the child did not recover the requested fixture CLI")
+				}
+			}
+			if _, found := prebuiltCLI("./cmd/unlisted"); found {
+				t.Fatal("the child received an unrequested fixture CLI")
+			}
+		})
+	}
+}
+
 // TestIsolateInputProbe reads one variable and one file in its child; it is
 // driven by TestIsolateRecordsChildInputs.
 func TestIsolateInputProbe(t *testing.T) {

@@ -40,7 +40,10 @@ func TestRunSupervisorStartsAReducedConsolidationReview(t *testing.T) {
 	fixture.state.Config.ReviewerPollInterval, fixture.state.Config.ReviewerMaxWait = 1, 1
 	testhelpers.WriteInitialState(t, statePath, fixture.state)
 	recordSupervisorDelays(t, nil)
-	ctx, cancel := context.WithTimeout(context.Background(), supervisorRunHangGuard)
+	// This oversized fixture resolves 115 Git references while rebuilding and
+	// validating its reduced prompt. Reserve three ordinary supervisor hang
+	// budgets for that work under race instrumentation and shared CI load.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*supervisorRunHangGuard)
 	defer cancel()
 	mock := &MockLLMAgent{OnExecute: func(context.Context, string, string, string, string, []string) error {
 		cancel() // one session is enough
@@ -474,7 +477,9 @@ func newOrchestratorSizeRun(t *testing.T, edit func(*models.State)) *orchestrato
 
 func (r *orchestratorSizeRun) run(t *testing.T, mock *MockLLMAgent) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), supervisorRunHangGuard)
+	// Each held turn rereads the million-character state. Use the same race
+	// guard as the large consolidation fixture. The fourth wait ends the run.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*supervisorRunHangGuard)
 	defer cancel()
 	previous := newSupervisorDelayTimer
 	newSupervisorDelayTimer = func(time.Duration) *time.Timer {
