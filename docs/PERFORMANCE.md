@@ -87,6 +87,8 @@ All agents use a hybrid approach: event-driven primary, 30s polling fallback.
 
 **Debouncing**: 50ms delay coalesces rapid events. Atomic rename creates multiple fsnotify events (CREATE, WRITE, RENAME) -- debouncing reduces 3-5 events per `Modify()` to 1.
 
+**Shutdown**: One loop owns the debounce timer, the notifications and channel closure, so every watcher exit cancels pending debounce work before the channels close, including when the backend closes its event or error channel.
+
 **Directory watching**: Watches the `.liza/` directory, not state.yaml directly. Atomic rename creates a new inode; watching the file directly would miss it.
 
 **Cross-platform**: Linux (inotify), macOS (FSEvents), Windows (ReadDirectoryChangesW), BSD (kqueue). Network filesystems (NFS, SMB) may not support notifications -- polling fallback recommended.
