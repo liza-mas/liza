@@ -268,6 +268,7 @@ type PendingCheckpointSummary struct {
 	// Since is the previous checkpoint, or nil when there was none in this
 	// sprint: the automatic summary covers only work merged after it, so its
 	// reading does not grow with the whole run (#171). Obligations recorded
-	// before the field existed lack it and fall back to the sprint start.
+	// before the field existed lack it and fall back to the sprint start. A
+	// sprint rollover sets it to the start of the sprint it replaces.
 	Since *time.Time `yaml:"since,omitempty"`
 }

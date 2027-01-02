@@ -348,6 +348,57 @@ func TestResumeWithSprintAdvance(t *testing.T) {
 	}
 }
 
+// A checkpoint report still owed when its sprint is replaced, as a spending
+// pause can leave it, covers the work of the sprint that owed it: the new
+// sprint starts after that checkpoint, so its own start would leave nothing.
+func TestSprintAdvance_KeepsTheWindowOfAnOwedCheckpointReport(t *testing.T) {
+	t.Parallel()
+	started := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Second)
+	previous := started.Add(time.Hour)
+	for name, tc := range map[string]struct {
+		since     *time.Time
+		wantSince time.Time
+		wantTasks []string
+	}{
+		"first checkpoint of the sprint": {nil, started, []string{"late", "early"}},
+		"after an earlier checkpoint":    {&previous, previous, []string{"late"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tmpDir, stateFile := setupAdvanceTest(t)
+			checkpoint := started.Add(2 * time.Hour)
+			state := testhelpers.CreateValidState()
+			state.Config.Mode = models.SystemModeRunning
+			state.Sprint.Status = models.SprintStatusCheckpoint
+			state.Sprint.Number = 1
+			state.Sprint.Timeline.Started = started
+			for id, at := range map[string]time.Time{"early": started.Add(30 * time.Minute), "late": started.Add(90 * time.Minute)} {
+				task := testhelpers.BuildTaskByStatus(id, models.TaskStatusMerged, at)
+				task.History = append(task.History, models.TaskHistoryEntry{Event: models.TaskEventMerged, Time: at})
+				state.Tasks = append(state.Tasks, task)
+				state.Sprint.Scope.Planned = append(state.Sprint.Scope.Planned, id)
+			}
+			state.PendingCheckpointSummary = &models.PendingCheckpointSummary{At: checkpoint, Since: tc.since}
+			testhelpers.WriteInitialState(t, stateFile, state)
+
+			// CHECKPOINT to COMPLETED, then to the next sprint.
+			for range 2 {
+				if _, err := Resume(tmpDir, "auto-resume"); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			claim, _, err := ClaimCheckpointSummary(db.New(stateFile))
+			if err != nil || claim == nil {
+				t.Fatalf("claim = %+v, %v; want the owed report", claim, err)
+			}
+			if !claim.Scope.Since.Equal(tc.wantSince) || !slices.Equal(claim.Scope.TaskIDs, tc.wantTasks) {
+				t.Errorf("scope = %v since %v, want %v since %v", claim.Scope.TaskIDs, claim.Scope.Since, tc.wantTasks, tc.wantSince)
+			}
+		})
+	}
+}
+
 // TestAdvanceSprint_CarriesMergedPlanningWithUnconsumedOutput is a regression test:
 // a merged planning task with Output[] but no TransitionsExecuted must be carried
 // into the new sprint so the orchestrator can fire PLANNING_COMPLETE.

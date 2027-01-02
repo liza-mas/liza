@@ -133,6 +133,14 @@ func applySprintAdvance(s *models.State, plan *sprintAdvancePlan) {
 		TasksDone: plan.archivedSprint.Metrics.TasksDone,
 	})
 
+	// A checkpoint report still owed covers this sprint's work. Without an
+	// earlier checkpoint its window opens at this sprint's start, which the new
+	// sprint is about to replace.
+	if owed := s.PendingCheckpointSummary; owed != nil && owed.Since == nil {
+		started := plan.archivedSprint.Timeline.Started
+		owed.Since = &started
+	}
+
 	s.Sprint = models.Sprint{
 		ID:      plan.newSprintID,
 		Number:  plan.newNumber,
