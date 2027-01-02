@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,5 +53,25 @@ func TestWorktreeStatusShortDoesNotWriteIndex(t *testing.T) {
 	}
 	if !bytes.Equal(beforeBytes, afterBytes) || !beforeInfo.ModTime().Equal(afterInfo.ModTime()) {
 		t.Fatal("WorktreeStatusShort rewrote the worktree index, want read-only Git status")
+	}
+}
+
+func TestWorktreeStatusShortIncludesUntrackedDespiteRepositoryConfig(t *testing.T) {
+	repoDir := setupTestRepo(t)
+	g := New(repoDir)
+	if _, err := g.CreateWorktree("task-status-untracked", "integration"); err != nil {
+		t.Fatal(err)
+	}
+	worktree := g.GetWorktreePath("task-status-untracked")
+	testhelpers.MustGit(t, worktree, "config", "status.showUntrackedFiles", "no")
+	if err := os.Mkdir(filepath.Join(worktree, "untracked"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(worktree, "untracked", "test.ts"), []byte("new test"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	status, err := g.WorktreeStatusShort(worktree)
+	if err != nil || !strings.Contains(status, "?? untracked/test.ts") {
+		t.Fatalf("untracked source hidden by repository config: %q, %v", status, err)
 	}
 }

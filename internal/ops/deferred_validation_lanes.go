@@ -378,7 +378,7 @@ func (r *deferredValidationRunner) checkClean(ctx context.Context, worktree, rev
 	if strings.TrimSpace(head.raw) != rev {
 		return execResult{exitCode: acceptanceExitUnknown, err: fmt.Errorf("batch worktree HEAD is not %s", rev)}
 	}
-	status := git(ctx, worktree, "--no-optional-locks", "status", "--short")
+	status := git(ctx, worktree, "--no-optional-locks", "status", "--short", "--untracked-files=all")
 	if status.err != nil {
 		return status
 	}

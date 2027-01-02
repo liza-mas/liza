@@ -398,8 +398,9 @@ func (r contextReader) Read(p []byte) (int, error) {
 
 // WorktreeStatusShort returns git status --short output for a worktree path.
 func (g *Git) WorktreeStatusShort(worktreePath string) (string, error) {
-	// Read-only callers must not refresh cached stat data in the worktree index.
-	return g.execInDir(worktreePath, "--no-optional-locks", "status", "--short")
+	// Read-only callers must not refresh cached stat data in the worktree index,
+	// and a repository's status.showUntrackedFiles must not hide untracked work.
+	return g.execInDir(worktreePath, "--no-optional-locks", "status", "--short", "--untracked-files=all")
 }
 
 // WorktreeUntrackedFiles returns untracked, non-ignored paths relative to a worktree.
