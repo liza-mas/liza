@@ -105,11 +105,22 @@ type fleet struct {
 }
 
 // passes lets the supervisors of a blocked provider come round their loop many
-// more times, so that whatever they would start has started.
+// more times, so that whatever they would start has started. One still preparing
+// a start holds a task: passes count only once none does, or a fast supervisor
+// would use them all up meanwhile.
 func (f *fleet) passes(t *testing.T) {
 	t.Helper()
-	until := f.waits.Load() + 20*int64(f.running)
-	eventually(t, "the waiting supervisors come round their loop", func() bool { return f.waits.Load() >= until })
+	enough := func() int64 { return f.waits.Load() + 20*int64(f.running) }
+	until := enough()
+	eventually(t, "the waiting supervisors hold no task and come round their loop", func() bool {
+		for _, agent := range f.state(t).Agents {
+			if agent.CurrentTask != nil {
+				until = enough()
+				return false
+			}
+		}
+		return f.waits.Load() >= until
+	})
 }
 
 const fleetCLI = "codex"
