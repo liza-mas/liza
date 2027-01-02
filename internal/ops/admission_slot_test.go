@@ -905,3 +905,142 @@ func TestAdmissionSlotFollowsTheCommandThatInheritedIt(t *testing.T) {
 		t.Fatal("released slot stayed held by a lingering inheritor")
 	}
 }
+
+func TestAcquireAdmissionSlot_SurvivesQueueLockTimeout(t *testing.T) {
+	shortAdmissionSlotPoll(t)
+	prevTimeout := admissionQueueLockTimeout
+	admissionQueueLockTimeout = 40 * time.Millisecond
+	t.Cleanup(func() { admissionQueueLockTimeout = prevTimeout })
+
+	root := t.TempDir()
+	limit := testAdmissionLimit("contended", 1)
+	dir := filepath.Join(paths.New(root).AdmissionSlotsDir(), limit.Class)
+	queue := filepath.Join(dir, admissionQueueDirName)
+
+	// Hold the only slot so the waiter enters the poll loop.
+	holder := holdAdmissionSlots(t, root, limit)
+
+	type result struct {
+		slot *admissionSlot
+		err  error
+	}
+	resCh := make(chan result, 1)
+	go func() {
+		slot, err := acquireAdmissionSlot(
+			context.Background(),
+			dir,
+			limit,
+			time.Now().Add(5*time.Second),
+			admissionTierLocal,
+			nil,
+			nil,
+		)
+		resCh <- result{slot: slot, err: err}
+	}()
+
+	waitForTickets(t, root, limit.Class, 1)
+
+	// Hold the queue lock until the waiter hits a real acquisition timeout,
+	// then release both the queue lock and the admission slot.
+	timedOut := make(chan struct{})
+	var once sync.Once
+	restoreHook := filelock.SetAcquisitionTimeoutHookForTest(queue, func() {
+		once.Do(func() { close(timedOut) })
+	})
+	defer restoreHook()
+
+	qHeld, acquired, err := filelock.New(queue).TryHold("test-queue-contention")
+	if err != nil {
+		t.Fatalf("TryHold queue: %v", err)
+	}
+	if !acquired {
+		// Retry briefly until the waiter is between polls.
+		deadline := time.Now().Add(time.Second)
+		for !acquired && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+			qHeld, acquired, err = filelock.New(queue).TryHold("test-queue-contention")
+			if err != nil {
+				t.Fatalf("TryHold queue: %v", err)
+			}
+		}
+	}
+	if !acquired {
+		t.Fatal("could not acquire queue lock to simulate contention")
+	}
+
+	select {
+	case <-timedOut:
+	case <-time.After(2 * time.Second):
+		_ = qHeld.Release()
+		t.Fatal("waiter never hit queue lock acquisition timeout")
+	}
+
+	if err := qHeld.Release(); err != nil {
+		t.Fatalf("release queue lock: %v", err)
+	}
+	holder.release()
+
+	select {
+	case res := <-resCh:
+		if res.err != nil {
+			t.Fatalf("acquireAdmissionSlot failed on transient queue lock timeout: %v", res.err)
+		}
+		if res.slot == nil {
+			t.Fatal("acquireAdmissionSlot returned nil slot without error")
+		}
+		t.Cleanup(func() { _ = res.slot.Release() })
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for acquireAdmissionSlot to recover after lock timeout")
+	}
+}
+
+func TestAcquireAdmissionSlot_DeadlineStillFiresUnderQueueLockTimeout(t *testing.T) {
+	shortAdmissionSlotPoll(t)
+	prevTimeout := admissionQueueLockTimeout
+	admissionQueueLockTimeout = 30 * time.Millisecond
+	t.Cleanup(func() { admissionQueueLockTimeout = prevTimeout })
+
+	root := t.TempDir()
+	limit := testAdmissionLimit("contended-deadline", 1)
+	dir := filepath.Join(paths.New(root).AdmissionSlotsDir(), limit.Class)
+	queue := filepath.Join(dir, admissionQueueDirName)
+
+	holder := holdAdmissionSlots(t, root, limit)
+	defer holder.release()
+
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := acquireAdmissionSlot(
+			context.Background(),
+			dir,
+			limit,
+			time.Now().Add(150*time.Millisecond),
+			admissionTierLocal,
+			nil,
+			nil,
+		)
+		errCh <- err
+	}()
+
+	waitForTickets(t, root, limit.Class, 1)
+
+	qHeld, acquired, err := filelock.New(queue).TryHold("test-queue-deadline")
+	for !acquired && err == nil {
+		time.Sleep(5 * time.Millisecond)
+		qHeld, acquired, err = filelock.New(queue).TryHold("test-queue-deadline")
+	}
+	if err != nil {
+		t.Fatalf("TryHold queue: %v", err)
+	}
+	defer func() { _ = qHeld.Release() }()
+
+	select {
+	case err := <-errCh:
+		var waitErr *AdmissionSlotWaitError
+		if !errors.As(err, &waitErr) || waitErr.Err != nil {
+			t.Fatalf("got err %v, want *AdmissionSlotWaitError with nil cause", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for deadline to fire under continuous queue lock timeout")
+	}
+}

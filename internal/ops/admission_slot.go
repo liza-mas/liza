@@ -26,6 +26,10 @@ import (
 // tests shorten it.
 var admissionSlotPollInterval = time.Second
 
+// admissionQueueLockTimeout bounds one queue-lock acquisition attempt while
+// waiting; tests shorten it.
+var admissionQueueLockTimeout = filelock.DefaultLockTimeout
+
 // defaultAdmissionLimitRefreshInterval is the initial admissionLimitRefreshInterval.
 const defaultAdmissionLimitRefreshInterval = 10 * time.Second
 
@@ -424,7 +428,7 @@ func acquireAdmissionSlot(ctx context.Context, dir string, limit models.Admissio
 	}
 	// Creation and pruning share this lock, so no ticket is ever seen
 	// between its creation and its lock.
-	queueLock := filelock.New(queue)
+	queueLock := filelock.New(queue).WithTimeout(admissionQueueLockTimeout)
 	nonce := make([]byte, admissionTicketNonceBytes)
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
@@ -448,11 +452,15 @@ func acquireAdmissionSlot(ctx context.Context, dir string, limit models.Admissio
 	full := false // the head found every slot held
 	var nextRefresh time.Time
 	for {
+		polled := true
 		ahead, err := admissionQueueAhead(queueLock, queue, ticketPath)
 		if err != nil {
-			return nil, err
+			if !filelock.IsLockErrorType(err, filelock.LockErrorTimeout) {
+				return nil, err
+			}
+			polled = false
 		}
-		if ahead == 0 {
+		if polled && ahead == 0 {
 			if full && current != nil && !time.Now().Before(nextRefresh) {
 				nextRefresh = time.Now().Add(admissionLimitRefreshInterval)
 				if maxConcurrent, ok := current(); ok && maxConcurrent != limit.MaxConcurrent {
@@ -464,9 +472,11 @@ func acquireAdmissionSlot(ctx context.Context, dir string, limit models.Admissio
 			var held *admissionSlot
 			held, ahead, err = takeAdmissionSlot(dir, tier.usableSlots(limit.MaxConcurrent), queueLock, queue, ticketPath)
 			if err != nil {
-				return nil, err
-			}
-			if held != nil {
+				if !filelock.IsLockErrorType(err, filelock.LockErrorTimeout) {
+					return nil, err
+				}
+				polled = false
+			} else if held != nil {
 				if logged {
 					log.Printf("admission slot for class %s acquired after %s", limit.Class, time.Since(started).Round(time.Second))
 				}
@@ -493,8 +503,11 @@ func acquireAdmissionSlot(ctx context.Context, dir string, limit models.Admissio
 			log.Printf("waiting for an admission slot of class %s (max %d at once%s), %s", limit.Class, limit.MaxConcurrent, usable, until)
 			logged = true
 		}
-		if queued != nil {
+		if queued != nil && polled {
 			queued(ahead)
+		}
+		if ctx.Err() != nil {
+			return nil, &AdmissionSlotWaitError{Class: limit.Class, Waited: time.Since(started), Dir: dir, Err: context.Cause(ctx)}
 		}
 		select {
 		case <-ctx.Done():
