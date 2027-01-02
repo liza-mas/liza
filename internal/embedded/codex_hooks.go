@@ -60,6 +60,7 @@ func WriteCodexProjectHooksWithOptions(projectRoot string, reader *bufio.Reader,
 			return fmt.Errorf("failed to write codex project config: %w", err)
 		}
 	}
+	recordInstalledHooks(projectRoot, "codex")
 	return nil
 }
 

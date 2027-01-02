@@ -64,5 +64,6 @@ func WriteCopilotProjectHooksWithOptions(projectRoot string, reader *bufio.Reade
 	if err := os.WriteFile(configPath, rendered, 0644); err != nil {
 		return fmt.Errorf("failed to write %s: %w", configPath, err)
 	}
+	recordInstalledHooks(projectRoot, "copilot")
 	return nil
 }

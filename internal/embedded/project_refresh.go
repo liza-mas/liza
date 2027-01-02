@@ -162,6 +162,11 @@ type installedHookSet struct {
 	isAnchor func(string) bool
 	// configOwned: init alone writes the config (a brand-named file).
 	configOwned bool
+	// name is the provider: it names the hooks directory (.<name>/hooks/)
+	// and the set's record of installed hooks.
+	name string
+	// release is the embedded hook config init installs.
+	release []byte
 }
 
 // ownedAssetPresent reports whether an asset of ours sits beside the set's
@@ -189,9 +194,9 @@ func projectHookSets(projectRoot string) ([]installedHookSet, error) {
 		return currentGeneratedCodexHookID(command) == "enforce-init.sh" || obsoleteGeneratedCodexHookID(command) == "enforce-init.sh"
 	}
 	return []installedHookSet{
-		{claudeHooksDir(projectRoot), claudeHookContents, paths.New(projectRoot).ClaudeSettingsPath(), claudeAnchor, false},
-		{codexHooksDir(projectRoot), codexHookContents, filepath.Join(codexDir(projectRoot), "hooks.json"), codexAnchor, false},
-		{copilotHooksDir(projectRoot), copilotHookContents, copilotHooksConfigPath(projectRoot), copilotAnchor, true},
+		{claudeHooksDir(projectRoot), claudeHookContents, paths.New(projectRoot).ClaudeSettingsPath(), claudeAnchor, false, "claude", claudeSettingsContent},
+		{codexHooksDir(projectRoot), codexHookContents, filepath.Join(codexDir(projectRoot), "hooks.json"), codexAnchor, false, "codex", codexHooksContent},
+		{copilotHooksDir(projectRoot), copilotHookContents, copilotHooksConfigPath(projectRoot), copilotAnchor, true, "copilot", copilotHooksContent},
 	}, nil
 }
 
@@ -266,7 +271,8 @@ func (s installedHookSet) installed(report *HookRefreshReport) (bool, error) {
 // installed in projectRoot to this binary's version, the bytes and mode a
 // fresh init writes (DEV-960). A set counts as installed only when its hook
 // config registers enforce-init.sh with a command init generates. Hook
-// configs and files other than the managed scripts are never written, and a
+// configs and files other than the managed scripts are not written here (see
+// RefreshHookRegistrations), and a
 // managed path that is not a regular file, or sits below a linked directory,
 // is never written: it is reported unless what it leads to is already this
 // binary's script.

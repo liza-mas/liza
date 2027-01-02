@@ -137,6 +137,7 @@ func WriteClaudeSettingsWithOptions(projectRoot string, reader *bufio.Reader, op
 	if err := publishFile(existing.path, output, existing.perm, existing.found); err != nil {
 		return fmt.Errorf("failed to write %s: %w", settingsPath, err)
 	}
+	recordInstalledHooks(projectRoot, "claude")
 	return nil
 }
 

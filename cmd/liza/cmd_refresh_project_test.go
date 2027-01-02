@@ -54,7 +54,7 @@ func refreshChecks(t *testing.T, env map[string]any) map[string]map[string]any {
 		case "refresh.asset":
 			path, _ := check["path"].(string)
 			checks[path] = check
-		case "guardrails.invariant-pointer":
+		case "guardrails.invariant-pointer", "refresh.hook":
 		default:
 			t.Fatalf("unexpected check %v", check)
 		}
@@ -364,5 +364,67 @@ func TestRefreshProjectJSONFailsNamingTheUnwritableScript(t *testing.T) {
 	message, _ := errDetail["message"].(string)
 	if env["ok"] != false || !strings.Contains(message, stale) {
 		t.Fatalf("envelope = %v, want ok:false with a message naming %s", env, stale)
+	}
+}
+
+func TestRefreshProjectJSONNamesTheRetiredRuleItRemoves(t *testing.T) {
+	// GIVEN an initialized project whose settings hold a rule since retired
+	f := initRefreshFixture(t)
+	settings := filepath.Join(f.repo, ".claude", "settings.json")
+	content := strings.Replace(readFixtureFile(t, settings), `"allow": [`, `"allow": ["Bash(rtk:*)",`, 1)
+	writeFixtureFile(t, settings, content)
+
+	// WHEN refreshing
+	stdout, _, code := f.run(t, "refresh-project", "--json")
+
+	// THEN the rule is gone and the settings check names it
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0\nstdout:\n%s", code, stdout)
+	}
+	check := refreshChecks(t, decodeSingleEnvelope(t, stdout))[settings]
+	message, _ := check["message"].(string)
+	if check == nil || check["status"] != "ok" || !strings.Contains(message, "Bash(rtk:*)") {
+		t.Errorf("check = %v, want ok naming the rule", check)
+	}
+	if strings.Contains(readFixtureFile(t, settings), `"Bash(rtk:*)"`) {
+		t.Error("the retired rule is still there")
+	}
+}
+
+func TestRefreshProjectWarnsOnceAboutAnEditedHook(t *testing.T) {
+	// GIVEN an initialized project with an edited hook timeout
+	f := initRefreshFixture(t)
+	settings := filepath.Join(f.repo, ".claude", "settings.json")
+	content := readFixtureFile(t, settings)
+	guard := strings.Index(content, "git-guard.sh")
+	if guard < 0 {
+		t.Fatal("no git-guard.sh registration")
+	}
+	edited := content[:guard] + strings.Replace(content[guard:], `"timeout": 5`, `"timeout": 99`, 1)
+	writeFixtureFile(t, settings, edited)
+
+	// WHEN refreshing twice
+	_, _, first := f.run(t, "refresh-project", "--json")
+	stdout, _, second := f.run(t, "refresh-project", "--json")
+
+	// THEN exit 4 the first time only, the later ok check carrying no path
+	if first != exitDegraded || second != 0 {
+		t.Fatalf("exit = %d then %d, want %d then 0\n%s", first, second, exitDegraded, stdout)
+	}
+	found := false
+	for _, check := range envelopeChecks(t, decodeSingleEnvelope(t, stdout)) {
+		if check["id"] != "refresh.hook" {
+			continue
+		}
+		found = true
+		if path, _ := check["path"].(string); check["status"] != "ok" || path != "" {
+			t.Errorf("check = %v, want ok without a path", check)
+		}
+	}
+	if !found {
+		t.Error("no refresh.hook check")
+	}
+	if readFixtureFile(t, settings) != edited {
+		t.Error("the edited settings changed")
 	}
 }

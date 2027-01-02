@@ -115,11 +115,12 @@ liza setup --agent-tools ~/my-agent-tools.md
 
 Then, in each repository you initialized, refresh the files `init` installed
 there: the hook scripts of each agent whose hook config registers the Liza gate,
-and the `system-prompts/` files when the project uses system-prompt mode. It
-lists every file it writes, leaves a hook script that is a symlink or in a
-linked directory alone, never
-edits settings or hook configs, and writes nothing in a repository `init` never
-prepared:
+and the `system-prompts/` files when the project uses system-prompt mode. In
+the settings and hook configs `init` wrote, it removes allow rules a release
+retired, registers new hooks and updates release entries you have not edited;
+it adds no allow rule and keeps your own entries, a hook you removed stays out
+and one you edited is kept. It names every change, leaves a symlinked script or
+config alone, and writes nothing in a repository `init` never prepared:
 
 ```bash
 liza refresh-project

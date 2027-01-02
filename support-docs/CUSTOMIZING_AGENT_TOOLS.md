@@ -351,13 +351,20 @@ these steps, in this order. Do the first in every project that shares the
 installation before the second: the old rule together with the typed prefix skips
 review.
 
-1. In each project, `§BRAND_BINARY_NAME§ init --claude`, without a goal, and accept
-   the settings merge. It removes the retired rules, names them, and adds the guard
-   for reads of RTK's tee files. Declining the merge keeps the old rules.
+1. In each project, `§BRAND_BINARY_NAME§ refresh-project`. It
+   removes the retired rules, names them, and registers the guard for reads of
+   RTK's tee files. If it reports that it left the settings alone (a symlink or
+   invalid JSON), fix the file it names and run it again.
 2. `§BRAND_BINARY_NAME§ setup --force`, which refreshes the installed
    `AGENT_TOOLS.md`.
-3. In each project, `§BRAND_BINARY_NAME§ refresh-project`, which refreshes the hook
-   scripts and any system-prompt files built from the contract.
+3. In each project, `§BRAND_BINARY_NAME§ refresh-project` again, which rebuilds any
+   system-prompt files from the new contract.
+
+`refresh-project` also registers hooks new in a release for Codex and Copilot.
+Codex may ask you to trust a changed `.codex/hooks.json` (`/hooks`) before it
+runs them. A hook you removed or edited stays as you left it and is warned about
+once; `§BRAND_BINARY_NAME§ init` adds a removed one back, and replaces an edited
+one as the warning says.
 
 ## Safer Default Direction For Multi-Agent Use
 

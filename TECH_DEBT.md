@@ -1666,16 +1666,18 @@ Mistral prompt link and `config.toml` setting; the `.claudeignore` and
 does not hold for every repository, so a false "drifted" is likely; the
 orchestrator already repairs index-hook drift for MAS. Bash-policy hooks are
 owned by the external tool and opt-in. Those other files are written by
-`init`, not kept by `refresh-project`, and the hook configs merge user
-entries, so there is no shared plan to compare through and "differs" would
-flag every user edit. Mistral has no repo contract file. The templates are not functional.
+`init`, and the hook configs merge user
+entries, so "differs" would
+flag every user edit. Since DEV-1340 (ADR-0273) `refresh-project` keeps the
+release's entries in the hook configs and reports what it leaves; `doctor`
+does not yet report a stale entry through that plan. Mistral has no repo contract file. The templates are not functional.
 
 **Payback trigger:**
 - A report of stale indexes from present-but-drifted hooks in a pairing repository.
 - A support case where a stale global file after an upgrade went unreported.
 - A support case where missing Mistral or bash-policy activation went unreported.
 - A support case where a stale hook config, OpenCode plugin or pi gate after
-  an upgrade went unreported, or `refresh-project` starting to refresh them.
+  an upgrade went unreported.
 
 ## Doctor counts a contract link to a missing CORE.md as active
 

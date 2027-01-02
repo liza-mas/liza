@@ -64,7 +64,7 @@ check, never a `warnings` string. Exit codes 2, 3 and 42 keep their meanings
 | `toolchain configure --project --agents` | The activation's `init` checks, under `result.checks` beside the configuration; exit 4 when degraded |
 | `toolchain doctor` | `toolchain.<tool-id>` per tool, all `warn`. Report-only: it keeps exit 0, because manual-only tools are never `ok` by design |
 | `doctor` | `doctor.*` and `toolchain.<tool-id>` checks of the end state `setup` and `init` leave ([Doctor](#doctor)); exit 0, 4 or 1 like `init` |
-| `refresh-project` | `refresh.asset` per release-owned project file: `ok` per file written (a missing `INVARIANTS.md` is created, an existing one never written), `failed` per hook script it did not write because it, or a directory above it in the project, is a link or not regular, unless what it leads to is already this release's script, or per hook config it cannot parse (one that is not a regular file, a FIFO or a device, is never read and counts as one; the other providers' hook sets are still refreshed); `guardrails.invariant-pointer` (`manual`) as for `init`. In a repository `init` never prepared, no checks and exit 0. A hard failure's `error.message` names the path and the filesystem error, `INVARIANTS.md` included |
+| `refresh-project` | `refresh.asset` per release-owned project file: `ok` per file written (a missing `INVARIANTS.md` is created, an existing one never written), `failed` per hook script it did not write because it, or a directory above it in the project, is a link or not regular, unless what it leads to is already this release's script, or per hook config it cannot parse (one that is not a regular file, a FIFO or a device, is never read and counts as one; the other providers' hook sets are still refreshed); `guardrails.invariant-pointer` (`manual`) as for `init`; `refresh.asset` `ok` for each settings or hook config it rewrote, the message naming every change, and `refresh.hook` for each release entry to read: `manual` the first time a hook is left out (removed, or never installed), an edit is kept, or a hook is registered again because the file went back; `ok`, without a `path`, on later runs; `failed` when a due change could not be made (a linked config, a hook script that is not this release's, an unreadable record, Git not answering). In a repository `init` never prepared, no checks and exit 0. A hard failure's `error.message` names the path and the filesystem error, `INVARIANTS.md` included |
 
 Workspace `init`'s Deep Review topology guard refuses before freezing the
 pipeline or starting a run. A missing or incomplete Deep Review topology, or
@@ -126,11 +126,14 @@ placement, repair or the Semble model query (which writes a temporary fixture).
 | `doctor.workspace-state` | `--repo`, in a MAS workspace (MAS init's frozen `pipeline.yaml` or `models.yaml` is in the runtime directory; a pairing repository's runtime directory alone does not count) | `state.yaml`: `missing`, or `failed` when it cannot be read | `warn` |
 | `doctor.index-hooks` | `--repo`, when the index plan the matching init uses is active (a MAS workspace without a readable state has no known plan and is not checked) | the index script, dispatcher and managed lifecycle hooks: `missing` names the first absent file | `warn` |
 
-Checks are of presence and link targets, not content, except the files
-`refresh-project` keeps (hook scripts and system-prompt files): those are
+Checks are of presence and link targets, not content, except the hook scripts
+and system-prompt files `refresh-project` keeps: those are
 compared through `refresh-project`'s own plan, in the working tree it
 refreshes (in a linked worktree, the worktree, not the main checkout), so the
-two judge each file the same way. Any other stale file, and a prompt the user
+two judge each file the same way. `refresh-project` also keeps the release's
+entries in the Claude, Codex and Copilot hook configs; doctor checks those
+three files only for presence and that they parse, not for a stale or missing
+entry (`TECH_DEBT.md`). Any other stale file, and a prompt the user
 declined, look installed or missing as they are. Doctor writes no file itself;
 the toolchain probes run the user's installed tools with `--version` and
 `--help`. A new `setup` or `init` step that installs something adds its check
